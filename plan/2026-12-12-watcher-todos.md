@@ -4,7 +4,7 @@ status: active
 tags: [watcher]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Get approval, then dispatch the implementer for the single step.
+next_step: Implementer is building branch watcher-todos; then refactor pass and verification.
 ---
 # Replace watcher suggestions with a to-do list
 
@@ -163,3 +163,6 @@ events plugin and the MCP read-only tool list for `suggest` by name.
 - 2026-12-12: Persist through the host's existing state directory and atomic write
   (`Host.StatePath`, `WriteStateFile`) rather than a file in the cache directory, per the
   user pointing out prs already persists board state.
+- 2026-12-12: To-dos stay in prs, not in agent-plan. They are short-lived, tied to pull
+  requests and deploys rather than a repository's documents, and need to show on the board
+  and reach the watcher as events. A to-do about a plan names it in the detail.
