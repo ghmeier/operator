@@ -1,6 +1,6 @@
 ---
 title: Comment and test judges in prs, and the tidy-up against them
-status: open
+status: closed
 tags: [judges, tests, comments]
 created: 2026-12-12
 updated: 2026-12-12

@@ -1,10 +1,9 @@
 ---
 title: Comment and test judges for prs, and a tidy-up against them
-status: active
+status: completed
 tags: [judges, tests, comments]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: The user merges CoProcure/claude-plugins#2 and runs /plugin update judges; the test judge then reads Go on gh pr create in prs.
 ---
 # Comment and test judges for prs, and a tidy-up against them
 
