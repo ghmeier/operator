@@ -1,10 +1,10 @@
 ---
 title: Replace watcher suggestions with a to-do list
-status: active
+status: completed
 tags: [watcher]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Merge #70 once CI passes, then review a week of watcher transcripts for to-do noise.
+next_step: Merged #70. Next, review a week of watcher transcripts for to-do noise.
 ---
 # Replace watcher suggestions with a to-do list
 
