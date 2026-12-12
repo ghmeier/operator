@@ -4,7 +4,7 @@ status: active
 tags: [watcher]
 created: 2026-12-12
 updated: 2026-12-12
-next_step: Implementer is building branch watcher-todos; then refactor pass and verification.
+next_step: Merge #70 once CI passes, then review a week of watcher transcripts for to-do noise.
 ---
 # Replace watcher suggestions with a to-do list
 
@@ -133,7 +133,7 @@ events plugin and the MCP read-only tool list for `suggest` by name.
 
 ## Steps
 
-1. **Branch `watcher-todos` from `main`**: everything above in one change, since the tool,
+1. **Branch `watcher-todos` from `main`** (done: #70, verified locally 2026-12-12): everything above in one change, since the tool,
    pane, column, and prompt only make sense together. Verify: `go vet ./... && gofmt -l .
    && go test -race ./...`; `XDG_STATE_HOME=<temporary directory> go run . --config
    <temporary file> --once` with the watcher enabled. Tests, by behavior:
@@ -166,3 +166,8 @@ events plugin and the MCP read-only tool list for `suggest` by name.
 - 2026-12-12: To-dos stay in prs, not in agent-plan. They are short-lived, tied to pull
   requests and deploys rather than a repository's documents, and need to show on the board
   and reach the watcher as events. A to-do about a plan names it in the detail.
+- 2026-12-12: Implementation notes from #70. `watcher_todo_done` is the one watcher event
+  that wakes the watcher (`isInteresting` in loop.go). To-dos are newest first; ids are `t`
+  plus the highest stored number plus one. A failed save leaves the list unchanged and the
+  tool returns an error. A to-do without a pull request has no board mark and leaves only
+  through `x` or `resolve_todo`.
