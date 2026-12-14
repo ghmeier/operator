@@ -1,7 +1,7 @@
 ---
 title: Workflow job logs
 status: active
-next_step: Step 1 dispatched on branch job-logs; refactor pass and verification next
+next_step: Step 1 on job-logs (8222c3c, 996beef) is getting fixes from the real-log check; then pull request
 tags: [workflows]
 created: 2026-12-14
 updated: 2026-12-14
@@ -100,3 +100,4 @@ It returns, per job: name, status, the names of failed steps, every error line w
 - 2026-12-14: The person chose both entry points (run screen and `l` on the runs board), search, jumping to a step, and the agent tool.
 - 2026-12-14: `n`/`N` are search matches, following less and vim; errors use `e`/`E`.
 - 2026-12-14: Escape sequences are stripped rather than rendered, so wrapping, search, and selection work on plain text; color comes from the line kind.
+- 2026-12-14: Checked step 1 against a real failed `go test` job. Three fixes went back to the implementer. Lines that start with `[command]` (no `##`) are commands too. The landing and `e`/`E` jumps now put the error line near the bottom of the view, because the failure output sits above the closing error annotation. Styling moved to the visible rows only, so long logs do not stall the update loop.
