@@ -1,7 +1,7 @@
 ---
 title: Workflow job logs
 status: completed
-next_step: Done once #73 merges; see the handoff
+next_step: Done; see the handoff
 tags: [workflows]
 created: 2026-12-14
 updated: 2026-12-14
