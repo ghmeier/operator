@@ -1,7 +1,7 @@
 ---
 title: Workflow job logs
-status: active
-next_step: Steps 2 (job-log-navigation) and 3 (job-log-tool) dispatched in parallel from main
+status: completed
+next_step: Done once #73 merges; see the handoff
 tags: [workflows]
 created: 2026-12-14
 updated: 2026-12-14
@@ -86,8 +86,8 @@ It returns, per job: name, status, the names of failed steps, every error line w
 ## Steps
 
 1. **Provider and log screen** (done, #71) — branch `job-logs` from `main`. `Job.ID`, the log types, `JobLog` in the provider interface and the GitHub provider, the fake provider in `support_test.go`, the log screen with scrolling, error jumps, copying, and reload, and `enter` on a job in the run screen. Verified by provider tests on a canned log (timestamps, markers, escape sequences, byte order mark, the exact `gh` command), screen tests on landing and error jumps, and a manual look at a real failed job.
-2. **Search, steps, and the board key** — branch `job-log-navigation` from step 1. `/` search with `n`/`N`, the run-screen cursor over steps with `enter` on a step, and `l` on the runs board.
-3. **Agent tool** — branch `job-log-tool` from step 1, in parallel with step 2 (different files). `read_job_log` with tests through the tool server.
+2. **Search, steps, and the board key** (done, #73) — branch `job-log-navigation` from step 1. `/` search with `n`/`N`, the run-screen cursor over steps with `enter` on a step, and `l` on the runs board.
+3. **Agent tool** (done, #72) — branch `job-log-tool` from step 1, in parallel with step 2 (different files). `read_job_log` with tests through the tool server.
 
 ## Risks
 
@@ -101,3 +101,8 @@ It returns, per job: name, status, the names of failed steps, every error line w
 - 2026-12-14: `n`/`N` are search matches, following less and vim; errors use `e`/`E`.
 - 2026-12-14: Escape sequences are stripped rather than rendered, so wrapping, search, and selection work on plain text; color comes from the line kind.
 - 2026-12-14: Checked step 1 against a real failed `go test` job. Three fixes went back to the implementer. Lines that start with `[command]` (no `##`) are commands too. The landing and `e`/`E` jumps now put the error line near the bottom of the view, because the failure output sits above the closing error annotation. Styling moved to the visible rows only, so long logs do not stall the update loop.
+- 2026-12-14: The runs-board key is `L`, not `l`: the host reserves `l` for moving focus between panes and rejects an action bound to it.
+- 2026-12-14: The agent tool credits a line to the first step whose completion time plus one second is after the line, so the closing error annotation goes to the failed step, not to "Complete job" (which starts in the same second). Its excerpt ends at the last error line, because post-job cleanup follows it.
+- 2026-12-14: Opening the log at a step lands a few lines early when steps start in the same second (checked: `enter` on Test shows the end of "Check formatting" above it). Accepted, as the risk above expected.
+- 2026-12-14: Fixed in #73: jobs and steps that finished in the second they started were shown as still running, with a duration counting up from their start.
+- 2026-12-14: Left alone: `TestRowsOfEachSectionKindSurviveBeingSavedAndRestored/queue` in `plugins/workflows/saved_test.go` failed in CI on 2026-12-12 and passes locally; it looks flaky on time handling.
