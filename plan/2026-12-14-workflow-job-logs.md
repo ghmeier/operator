@@ -1,7 +1,7 @@
 ---
 title: Workflow job logs
 status: active
-next_step: Step 1 on job-logs (8222c3c, 996beef) is getting fixes from the real-log check; then pull request
+next_step: Steps 2 (job-log-navigation) and 3 (job-log-tool) dispatched in parallel from main
 tags: [workflows]
 created: 2026-12-14
 updated: 2026-12-14
@@ -85,7 +85,7 @@ It returns, per job: name, status, the names of failed steps, every error line w
 
 ## Steps
 
-1. **Provider and log screen** — branch `job-logs` from `main`. `Job.ID`, the log types, `JobLog` in the provider interface and the GitHub provider, the fake provider in `support_test.go`, the log screen with scrolling, error jumps, copying, and reload, and `enter` on a job in the run screen. Verified by provider tests on a canned log (timestamps, markers, escape sequences, byte order mark, the exact `gh` command), screen tests on landing and error jumps, and a manual look at a real failed job.
+1. **Provider and log screen** (done, #71) — branch `job-logs` from `main`. `Job.ID`, the log types, `JobLog` in the provider interface and the GitHub provider, the fake provider in `support_test.go`, the log screen with scrolling, error jumps, copying, and reload, and `enter` on a job in the run screen. Verified by provider tests on a canned log (timestamps, markers, escape sequences, byte order mark, the exact `gh` command), screen tests on landing and error jumps, and a manual look at a real failed job.
 2. **Search, steps, and the board key** — branch `job-log-navigation` from step 1. `/` search with `n`/`N`, the run-screen cursor over steps with `enter` on a step, and `l` on the runs board.
 3. **Agent tool** — branch `job-log-tool` from step 1, in parallel with step 2 (different files). `read_job_log` with tests through the tool server.
 
