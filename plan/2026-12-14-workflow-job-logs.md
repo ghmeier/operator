@@ -1,7 +1,7 @@
 ---
 title: Workflow job logs
 status: active
-next_step: Get approval, then dispatch step 1 (provider and log screen) on branch job-logs
+next_step: Step 1 dispatched on branch job-logs; refactor pass and verification next
 tags: [workflows]
 created: 2026-12-14
 updated: 2026-12-14
