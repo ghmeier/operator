@@ -23,6 +23,29 @@ Without Homebrew, download the archive for your machine from the
 [releases page](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and
 install `gh` yourself.
 
+## Upgrading from prs
+
+`opr` moves a `prs` setup the first time you run it, in an interactive start, `--setup`, or
+`--init`. It moves your configuration directory, your state directory (events history, feed
+state, board cache, and to-dos), and renames the state files that depend on the configuration
+path. It rewrites `[watcher]` as `[operator]` in the configuration file, keeping the original
+beside it as `config.toml.before-opr`, and prints what it moved. `PRS_CONFIG` is no longer read;
+set `OPR_CONFIG` instead. Quit any `prs` that is still running before you start `opr`.
+
+If `[mcp] address` is set, register the server under its new name:
+
+```
+claude mcp remove prs --scope user
+claude mcp add --transport http --scope user opr http://<address>/mcp
+```
+
+Then replace the Homebrew cask:
+
+```
+brew uninstall --cask prs
+brew install --cask ghmeier/tap/opr
+```
+
 ## Setting up
 
 Run `opr --setup` after installing and after every upgrade. It writes the starter configuration file

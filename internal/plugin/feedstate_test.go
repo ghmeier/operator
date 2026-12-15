@@ -36,7 +36,7 @@ func feedStatePath(directory string) string {
 }
 
 func feedStatePathFor(directory, configurationPath string) string {
-	return filepath.Join(directory, stateFileName("feeds", configurationPath))
+	return filepath.Join(directory, StateFileName("feeds", configurationPath))
 }
 
 func writeFeedState(t *testing.T, directory string, records map[string]feedRecord) {

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/migration"
 	"github.com/ghmeier/operator/internal/plugin"
 	_ "github.com/ghmeier/operator/plugins/agentplans"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
@@ -73,6 +74,11 @@ func main() {
 	path, err := config.ResolvePath(*configurationFlag)
 	if err != nil {
 		fail(err)
+	}
+	if !*once {
+		if err := migration.MoveFromPrs(path, os.Stderr); err != nil {
+			fail(err)
+		}
 	}
 	if *initialize {
 		if err := config.WriteStarter(path); err != nil {

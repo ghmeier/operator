@@ -149,6 +149,10 @@ func TestBuildHostRejectsAPluginThatIsNotRegisteredAndListsTheRegisteredOnes(t *
 	assertRejectedNamingTheFileOnce(t, `plugins = ["calendar"]`, `"calendar"`, "pull_requests")
 }
 
+func TestBuildHostTellsAWatcherPluginThatItIsNowOperator(t *testing.T) {
+	assertRejectedNamingTheFileOnce(t, `plugins = ["watcher"]`, `"watcher"`, "[watcher] is now [operator]")
+}
+
 func TestBuildHostRejectsAProviderThatIsNotRegistered(t *testing.T) {
 	assertRejectedNamingTheFileOnce(t, "[pull_requests]\nprovider = \"gitlab\"\n", `"gitlab"`)
 }

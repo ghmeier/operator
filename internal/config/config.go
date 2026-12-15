@@ -162,10 +162,17 @@ func Load(path string) (*File, error) {
 	return file, nil
 }
 
+func RenamedPluginHint(name string) string {
+	if name == "watcher" {
+		return ". [watcher] is now [operator]; run opr once to update the file."
+	}
+	return ""
+}
+
 func (file *File) RejectUnknownSections(known ...string) error {
 	for _, name := range slices.Sorted(maps.Keys(file.sections)) {
 		if !slices.Contains(known, name) {
-			return fmt.Errorf("unknown section [%s]; known sections: editor, mcp, %s", name, strings.Join(known, ", "))
+			return fmt.Errorf("unknown section [%s]; known sections: editor, mcp, %s%s", name, strings.Join(known, ", "), RenamedPluginHint(name))
 		}
 	}
 	return nil
