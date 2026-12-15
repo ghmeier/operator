@@ -4,7 +4,7 @@ status: active
 tags: [rename, release]
 created: 2026-12-15
 updated: 2026-12-15
-next_step: Step 1 (rename) dispatched on branch rename-to-operator; refactor pass and verification next.
+next_step: Step 2 (move a prs setup) dispatched on branch move-prs-setup from rename-to-operator; refactor pass and verification next.
 ---
 # Rename to operator
 
@@ -116,7 +116,7 @@ GitHub redirects the old URL, so the order relative to the branches does not mat
 
 ## Steps
 
-1. **Rename** (branch `rename-to-operator`, from `main`). This is everything in the table above,
+1. **Rename** (branch `rename-to-operator`, from `main`). Done: pull request #74, head 4921283. This is everything in the table above,
    and nothing else. `git mv` the module path and the `plugins/watcher` packages, then update
    imports, identifiers (`watcherPlugin` becomes `operatorPlugin`, and so on), the starter
    configuration, README, `docs/writing-a-plugin.md`, CLAUDE.md, `.claude/` agent and skill
@@ -159,3 +159,9 @@ Both land before the next release tag, because step 1 alone strands an existing 
 
 - 2026-12-15: The user chose `opr` for every machine-facing name, a move on startup, renaming the
   repository and module, and renaming the watcher plugin to `operator`, including its table.
+- 2026-12-15: Step 1 landed as pull request #74. The implementer used `opr` in agent-facing text and for the
+  running process ("This session was started by opr", "A running opr may hold it"), and used "operator" in
+  descriptive prose. The plugin's labels are "Operator" for the tab, chat header, and notices,
+  "the operator agent" in sentences, and `message operator` and `operator to-dos` as action labels. The project
+  lead reworded the opening of CLAUDE.md so that it names the product instead of repeating the command.
+- 2026-12-15: The GitHub repository is already ghmeier/operator, and the local remote points there.
