@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"context"
@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func TestEventsOfInterestWakeOneTurnAfterTheQuietPeriodWithTheWholeBatchInOnePrompt(t *testing.T) {
@@ -36,7 +36,7 @@ func TestEventsOfInterestWakeOneTurnAfterTheQuietPeriodWithTheWholeBatchInOnePro
 	for _, expected := range []string{
 		timeOf + " ci_failed acme/storefront#1: CI failed", "    first line of detail\n    second line of detail",
 		timeOf + " conflict acme/storefront#2: has merge conflicts", timeOf + " session_reply storefront-1: Fixed the test.",
-		"Use the prs tools to look closer before acting.",
+		"Use the opr tools to look closer before acting.",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
@@ -120,7 +120,7 @@ func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 	}
 }
 
-func TestWatcherWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T) {
+func TestOperatorWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.loop.ignoredEvents = append(fixture.loop.ignoredEvents,
 		ignoredEvent{board: "workflows:CI", kind: "run_started"}, ignoredEvent{board: "workflows:Lint"})

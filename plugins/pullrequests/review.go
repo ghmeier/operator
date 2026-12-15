@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 func (event ReviewEvent) key() string {

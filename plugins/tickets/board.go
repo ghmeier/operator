@@ -1,9 +1,9 @@
 package tickets
 
 import (
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const boardName = "tickets"

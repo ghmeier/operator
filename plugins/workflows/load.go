@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 type slots chan struct{}

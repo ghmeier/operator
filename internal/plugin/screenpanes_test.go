@@ -7,7 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 func screenPaneBoard(name string, weight int, screen Screen) Board {

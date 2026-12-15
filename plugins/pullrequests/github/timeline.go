@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 // GitHub leaves the review that holds a reply on a diff thread out of the timeline, so reviews

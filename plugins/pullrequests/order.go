@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 type tier string

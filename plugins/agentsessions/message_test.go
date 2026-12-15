@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 func prefillFor(fixture boardFixture) string {

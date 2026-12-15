@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func descriptionWithConversation(t *testing.T, provider *fakeProvider) *plugin.Model {

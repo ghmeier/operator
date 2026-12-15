@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 var addedLineTarget = CommentTarget{Path: "first.py", Line: 2, Side: CommentSideNew}

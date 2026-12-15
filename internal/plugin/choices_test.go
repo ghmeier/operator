@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 var sizes = []string{"small", "medium", "large"}

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"flag"
@@ -10,10 +10,10 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/agentplans"
-	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/agentplans"
+	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func editorSaves(t *testing.T, text string) *[]string {
@@ -34,8 +34,8 @@ func editorSaves(t *testing.T, text string) *[]string {
 	return opened
 }
 
-func TestMessageWatcherKeyQueuesTheEditedTextForThePullRequest(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMessageOperatorKeyQueuesTheEditedTextForThePullRequest(t *testing.T) {
+	live := startOperator(t, "")
 	edited := live.signIn.MessagePrefill() + "Please look at the failing build."
 	opened := editorSaves(t, edited)
 
@@ -44,14 +44,14 @@ func TestMessageWatcherKeyQueuesTheEditedTextForThePullRequest(t *testing.T) {
 	if prompt := live.nextPrompt(); !strings.Contains(prompt, "The user says:\n"+edited) {
 		t.Fatalf("prompt = %q", prompt)
 	}
-	live.waitFor("Sent to the watcher")
+	live.waitFor("Sent to the operator agent")
 	if len(*opened) != 1 || (*opened)[0] != live.signIn.MessagePrefill() {
 		t.Fatalf("the editor opened with %q", *opened)
 	}
 }
 
-func TestMessageWatcherKeySendsNothingWhenTheEditedTextIsUnchanged(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMessageOperatorKeySendsNothingWhenTheEditedTextIsUnchanged(t *testing.T) {
+	live := startOperator(t, "")
 	editorSaves(t, live.signIn.MessagePrefill())
 
 	live.press("C")
@@ -60,17 +60,17 @@ func TestMessageWatcherKeySendsNothingWhenTheEditedTextIsUnchanged(t *testing.T)
 	live.assertNoTurn()
 }
 
-func TestWatcherMessageSaysItWaitsWhileWakingIsPaused(t *testing.T) {
-	live := startWatcher(t, "")
+func TestOperatorMessageSaysItWaitsWhileWakingIsPaused(t *testing.T) {
+	live := startOperator(t, "")
 	editorSaves(t, live.signIn.MessagePrefill()+"Hold off on merging.")
-	live.showWatcher()
+	live.showOperator()
 	live.press("right", "p")
 	live.waitFor(pausedRowText)
 	live.showPullRequests()
 
 	live.press("C")
 
-	live.waitFor("The watcher is paused; it reads this when it resumes")
+	live.waitFor("The operator agent is paused; it reads this when it resumes")
 }
 
 const (
@@ -78,21 +78,21 @@ const (
 	samplePlanTitle = "Plan the sign-in form"
 )
 
-func (live *liveWatcher) showPlans() {
+func (live *liveOperator) showPlans() {
 	live.press("tab", "tab", "tab")
 	live.waitFor(samplePlanTitle)
 }
 
-func startWatcherOnPlans(t *testing.T) (live *liveWatcher, storefront string) {
+func startOperatorOnPlans(t *testing.T) (live *liveOperator, storefront string) {
 	t.Helper()
 	storefront, settings := agentplanstest.List(t, agentplanstest.Plan{File: samplePlanFile, Title: samplePlanTitle, Updated: "2026-12-10"})
-	live = startWatcherWithPlugins(t, settings, []string{agentplans.BoardName})
+	live = startOperatorWithPlugins(t, settings, []string{agentplans.BoardName})
 	live.showPlans()
 	return live, storefront
 }
 
-func TestMessageWatcherKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefill(t *testing.T) {
-	live, storefront := startWatcherOnPlans(t)
+func TestMessageOperatorKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefill(t *testing.T) {
+	live, storefront := startOperatorOnPlans(t)
 	opening := fmt.Sprintf("About plan: %s\nFile: .apl/%s\nRepository: %s\nStatus: active\n\n", samplePlanTitle, samplePlanFile, filepath.Base(storefront))
 	edited := opening + "Please cover password resets."
 	opened := editorSaves(t, edited)
@@ -133,7 +133,7 @@ func (screen *probeScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	if key, isKey := message.(tea.KeyMsg); isKey {
 		switch key.String() {
 		case "o":
-			return screen, screen.selection.RunOffer("send to watcher", screen.probe.comment)
+			return screen, screen.selection.RunOffer("send to operator", screen.probe.comment)
 		case "esc":
 			return nil, nil
 		}
@@ -149,10 +149,10 @@ func (*probeScreen) Help() []string { return nil }
 
 func (*probeScreen) Status() string { return "" }
 
-func startWithCommentProbe(t *testing.T) (*liveWatcher, *commentProbe) {
+func startWithCommentProbe(t *testing.T) (*liveOperator, *commentProbe) {
 	t.Helper()
 	probe := &commentProbe{}
-	live := startWatcher(t, "", probe)
+	live := startOperator(t, "", probe)
 	probe.comment = pullrequests.Comment{
 		PullRequest: live.signIn,
 		Target:      pullrequests.CommentTarget{Path: "src/sign_in.py", Line: 42, Side: pullrequests.CommentSideNew},
@@ -163,7 +163,7 @@ func startWithCommentProbe(t *testing.T) (*liveWatcher, *commentProbe) {
 	return live, probe
 }
 
-func TestCommentSentToTheWatcherQueuesTheCommentMessage(t *testing.T) {
+func TestCommentSentToTheOperatorQueuesTheCommentMessage(t *testing.T) {
 	live, probe := startWithCommentProbe(t)
 
 	live.press("o")

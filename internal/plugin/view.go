@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func (m *Model) tableRows() int {

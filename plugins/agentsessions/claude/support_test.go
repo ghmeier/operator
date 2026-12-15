@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type fakeClaude struct {

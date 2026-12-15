@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 func vegetablesFirst(row Row) int {

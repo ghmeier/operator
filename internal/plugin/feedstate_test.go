@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 var restartTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
@@ -267,7 +267,7 @@ func TestFeedKeepsWorkingWhenTheStateFileCannotBeWritten(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "blocked"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	useStateDirectoryAt(t, filepath.Join(directory, "blocked", "prs"))
+	useStateDirectoryAt(t, filepath.Join(directory, "blocked", "opr"))
 	first, added := commentEvent("first"), commentEvent("added")
 	source := &feedSource{events: []Event{first}}
 	model, host, recorder := persistentFeedModel(t, source)

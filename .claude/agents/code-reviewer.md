@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: >
-  Review changes from a branch, a series of commits, or a pull request in prs and provide
+  Review changes from a branch, a series of commits, or a pull request in operator and provide
   important, actionable feedback. Use when asked to review changes or a PR.
 skills:
   - code-reviewer

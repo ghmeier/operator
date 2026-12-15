@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
 
 func sessionsOf(t *testing.T) []agentsessions.Session {

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func clampCursor(cursor, count int) int { return max(min(cursor, count-1), 0) }

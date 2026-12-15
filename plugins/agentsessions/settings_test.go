@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
 func TestSettingsDefaultToTheClaudeProviderAndTheHaikuRelayWhenTheTableIsMissing(t *testing.T) {

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 func chatOf(fixture *harness) *chatScreen {

@@ -16,7 +16,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/operator/internal/config"
 )
 
 func (m *Model) ServeTools() (stop func()) {
@@ -49,7 +49,7 @@ func toolsNotServedNotice(address string, err error) string {
 }
 
 func (m *Model) toolHandler(allowedHost string) (http.Handler, error) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "prs"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "opr"}, nil)
 	for _, tool := range m.tools.tools {
 		schema, err := inputSchemaOf(tool)
 		if err != nil {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const reviewTeamName = "engineering"

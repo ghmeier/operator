@@ -3,8 +3,8 @@ package workflows
 import (
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 func runWithStatus(provider *fakeProvider, status RunStatus) Run {

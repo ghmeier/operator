@@ -12,13 +12,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/watcher"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/operator"
 )
 
 func init() {
-	watcher.RegisterProvider("claude", func(settings watcher.ProviderSettings) (watcher.Provider, error) {
+	operator.RegisterProvider("claude", func(settings operator.ProviderSettings) (operator.Provider, error) {
 		return &provider{settings: settings}, nil
 	})
 }
@@ -34,13 +34,13 @@ var newSessionID = func() string {
 }
 
 type provider struct {
-	settings watcher.ProviderSettings
+	settings operator.ProviderSettings
 
 	mutex     sync.Mutex
 	sessionID string
 }
 
-func (provider *provider) Wake(ctx context.Context, prompt string) (watcher.Reply, error) {
+func (provider *provider) Wake(ctx context.Context, prompt string) (operator.Reply, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	if provider.sessionID != "" {
@@ -58,47 +58,47 @@ func (provider *provider) Wake(ctx context.Context, prompt string) (watcher.Repl
 func workingDirectory() (string, error) {
 	cache, err := cacheDirectory()
 	if err != nil {
-		return "", fmt.Errorf("finding a directory for the watcher to run in: %w", err)
+		return "", fmt.Errorf("finding a directory for the operator agent to run in: %w", err)
 	}
-	directory := filepath.Join(cache, "prs", "watcher")
+	directory := filepath.Join(cache, "opr", "operator")
 	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return "", fmt.Errorf("making the watcher's directory: %w", err)
+		return "", fmt.Errorf("making the operator agent's directory: %w", err)
 	}
 	return directory, nil
 }
 
 // run passes the prompt on standard input, because the lists that --tools and --allowed-tools
 // take would swallow it as an argument; those flags use the = form for the same reason.
-func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (watcher.Reply, error) {
+func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (operator.Reply, error) {
 	directory, err := workingDirectory()
 	if err != nil {
-		return watcher.Reply{}, err
+		return operator.Reply{}, err
 	}
 	instructions, err := provider.settings.Instructions()
 	if err != nil {
-		return watcher.Reply{}, err
+		return operator.Reply{}, err
 	}
 	servers, err := json.Marshal(map[string]any{
-		"mcpServers": map[string]any{"prs": map[string]string{"type": "http", "url": provider.settings.ToolServerURL}},
+		"mcpServers": map[string]any{"opr": map[string]string{"type": "http", "url": provider.settings.ToolServerURL}},
 	})
 	if err != nil {
-		return watcher.Reply{}, err
+		return operator.Reply{}, err
 	}
 	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model}
 	if provider.settings.Effort != "" {
 		arguments = append(arguments, "--effort", provider.settings.Effort)
 	}
 	arguments = append(arguments,
-		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__prs", "--disallowed-tools=mcp__prs__reply", "--tools=",
-		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "prs-watcher")
+		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__opr", "--disallowed-tools=mcp__opr__reply", "--tools=",
+		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "opr-operator")
 	output, err := shell.RunInWithInputContext(ctx, directory, prompt, arguments...)
 	if err != nil {
-		return watcher.Reply{}, err
+		return operator.Reply{}, err
 	}
 	return parseStream(output)
 }
 
-const toolPrefix = "mcp__prs__"
+const toolPrefix = "mcp__opr__"
 
 type streamLine struct {
 	Type    string `json:"type"`
@@ -119,8 +119,8 @@ type contentBlock struct {
 	IsError   bool            `json:"is_error"`
 }
 
-func parseStream(output []byte) (watcher.Reply, error) {
-	var reply watcher.Reply
+func parseStream(output []byte) (operator.Reply, error) {
+	var reply operator.Reply
 	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
 	for _, text := range strings.Split(string(output), "\n") {
@@ -138,7 +138,7 @@ func parseStream(output []byte) (watcher.Reply, error) {
 				switch {
 				case block.Type == "tool_use":
 					positions[block.ID] = len(reply.ToolUses)
-					reply.ToolUses = append(reply.ToolUses, watcher.ToolUse{
+					reply.ToolUses = append(reply.ToolUses, operator.ToolUse{
 						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: compactInput(block.Input),
 					})
 				case block.Type == "tool_result" && block.IsError:
@@ -150,9 +150,9 @@ func parseStream(output []byte) (watcher.Reply, error) {
 		case "result":
 			if line.IsError {
 				if line.Result == "" {
-					return watcher.Reply{}, errors.New("claude reported an error without saying what it was")
+					return operator.Reply{}, errors.New("claude reported an error without saying what it was")
 				}
-				return watcher.Reply{}, errors.New(line.Result)
+				return operator.Reply{}, errors.New(line.Result)
 			}
 			reply.Text = line.Result
 			return reply, nil
@@ -160,9 +160,9 @@ func parseStream(output []byte) (watcher.Reply, error) {
 	}
 	first := ui.FirstLineOfText(string(output))
 	if first == "" {
-		return watcher.Reply{}, errors.New("claude printed no result")
+		return operator.Reply{}, errors.New("claude printed no result")
 	}
-	return watcher.Reply{}, fmt.Errorf("claude printed no result: %s", first)
+	return operator.Reply{}, fmt.Errorf("claude printed no result: %s", first)
 }
 
 func compactInput(input json.RawMessage) string {

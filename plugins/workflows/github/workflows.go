@@ -7,8 +7,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 const workflowFilesQuery = `query($owner: String!, $name: String!) {

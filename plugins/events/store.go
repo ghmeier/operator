@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 
 	// The driver is pure Go, because releases are built without cgo.
 	_ "modernc.org/sqlite"

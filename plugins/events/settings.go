@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/operator/internal/config"
 )
 
 const defaultKeepDays = 30

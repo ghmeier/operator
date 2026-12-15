@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config"
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 // buildHostFromText writes the text as a configuration file and builds the host from it,
@@ -119,7 +119,7 @@ func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 	text = replaceInStarter(t, text, "plugins = [\"pull_requests\"]\n", "plugins = ["+strings.Join(names, ", ")+"]\n")
 	text = replaceInStarter(t, text, `repositories = ["~/git/your-repository"]`, "repositories = ["+strconv.Quote(checkout)+"]")
 	text = replaceInStarter(t, text, `database = ""`, "database = "+strconv.Quote(filepath.Join(directory, "events.db")))
-	for _, example := range []string{"[agent_plans]", "[agent_sessions]", "[watcher]", "[events]", "[workflows]", "[tickets]", "[mcp]", "[[workflows.sections]]"} {
+	for _, example := range []string{"[agent_plans]", "[agent_sessions]", "[operator]", "[events]", "[workflows]", "[tickets]", "[mcp]", "[[workflows.sections]]"} {
 		if !strings.Contains(text, "\n"+example+"\n") {
 			t.Fatalf("the starter has no %s table to try; the examples were not uncommented", example)
 		}

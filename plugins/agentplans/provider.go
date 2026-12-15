@@ -1,6 +1,6 @@
 package agentplans
 
-import "github.com/ghmeier/pr-tui/internal/registry"
+import "github.com/ghmeier/operator/internal/registry"
 
 type Provider interface {
 	Logins(directory string, commitByEmail map[string]string) (map[string]string, error)

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func (github *provider) Diff(pr pullrequests.PullRequest) (string, string, error) {
@@ -74,7 +74,7 @@ func requestJSON(method, endpoint string, payload any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.CreateTemp("", "prs-request-*.json")
+	file, err := os.CreateTemp("", "opr-request-*.json")
 	if err != nil {
 		return nil, err
 	}

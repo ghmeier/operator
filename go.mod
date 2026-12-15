@@ -1,4 +1,4 @@
-module github.com/ghmeier/pr-tui
+module github.com/ghmeier/operator
 
 go 1.26.6
 

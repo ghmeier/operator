@@ -3,7 +3,7 @@ package plugin
 import (
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type cellClick struct {

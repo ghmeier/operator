@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func markColumn(within, mark string, keys ...string) Column {

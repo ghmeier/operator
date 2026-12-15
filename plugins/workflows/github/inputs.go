@@ -3,7 +3,7 @@ package github
 import (
 	"gopkg.in/yaml.v3"
 
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 func parseInputs(text string) []workflows.WorkflowInput {

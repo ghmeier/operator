@@ -6,11 +6,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
-// The terminal's own selection spans the whole screen while prs has the mouse.
+// The terminal's own selection spans the whole screen while operator has the mouse.
 type dragSelection struct {
 	ui.LineSelection
 	onOldSide bool

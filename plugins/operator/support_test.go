@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"context"
@@ -12,11 +12,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/agentsessions"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 type fakeProvider struct {
@@ -272,9 +272,9 @@ func (publisher *publisherPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
-func hostWithWatcher(t *testing.T, extra string, others ...plugin.Plugin) (*plugin.Host, error) {
+func hostWithOperator(t *testing.T, extra string, others ...plugin.Plugin) (*plugin.Host, error) {
 	t.Helper()
-	names := []string{"watcher"}
+	names := []string{"operator"}
 	for _, other := range others {
 		names = append(names, other.Name())
 	}

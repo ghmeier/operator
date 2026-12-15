@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const (
@@ -34,7 +34,7 @@ type foundEvent struct {
 func searchTool(history *lazyStore) plugin.Tool {
 	return plugin.Tool{
 		Name:        "search_events",
-		Description: "Searches the history of board events (pull request, workflow, watcher, and session events) that prs keeps on disk, newest first.",
+		Description: "Searches the history of board events (pull request, workflow, operator, and session events) that opr keeps on disk, newest first.",
 		Input:       searchInput{},
 		ReadOnly:    true,
 		Run: func(call plugin.ToolCall) plugin.ToolResult {

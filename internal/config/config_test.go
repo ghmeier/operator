@@ -51,7 +51,7 @@ func isolateEnvironment(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("PRS_CONFIG", "")
+	t.Setenv("OPR_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	return home
 }
@@ -217,8 +217,8 @@ func TestLoadOfAMissingFileSaysToRunInit(t *testing.T) {
 
 	_, err := Load(path)
 
-	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "prs --setup") {
-		t.Fatalf("error = %v, expected it to name %s and prs --setup", err, path)
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "opr --setup") {
+		t.Fatalf("error = %v, expected it to name %s and opr --setup", err, path)
 	}
 }
 
@@ -300,7 +300,7 @@ func TestSectionDecodesAMissingTableAsEmpty(t *testing.T) {
 }
 
 func TestWriteStarterCreatesTheDirectoryAndAFileThatLoads(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nested", "prs", "config.toml")
+	path := filepath.Join(t.TempDir(), "nested", "opr", "config.toml")
 
 	err := WriteStarter(path)
 
@@ -329,7 +329,7 @@ func TestWriteStarterRefusesToOverwriteAnExistingFile(t *testing.T) {
 
 func TestResolvePathPrefersTheFlagOverTheEnvironment(t *testing.T) {
 	isolateEnvironment(t)
-	t.Setenv("PRS_CONFIG", "/from/environment.toml")
+	t.Setenv("OPR_CONFIG", "/from/environment.toml")
 	t.Setenv("XDG_CONFIG_HOME", "/from/xdg")
 
 	path, err := ResolvePath("/from/flag.toml")
@@ -344,24 +344,24 @@ func TestResolvePathFallsThroughPRSConfigThenXDGConfigHomeThenHome(t *testing.T)
 		environment, xdgConfigHome string
 		expected                   func(home string) string
 	}{
-		"PRS_CONFIG wins over the configuration directories": {
+		"OPR_CONFIG wins over the configuration directories": {
 			"/from/environment.toml", "/from/xdg",
 			func(string) string { return "/from/environment.toml" },
 		},
-		"XDG_CONFIG_HOME is used when PRS_CONFIG is unset": {
+		"XDG_CONFIG_HOME is used when OPR_CONFIG is unset": {
 			"", "/from/xdg",
-			func(string) string { return filepath.Join("/from/xdg", "prs", "config.toml") },
+			func(string) string { return filepath.Join("/from/xdg", "opr", "config.toml") },
 		},
 		"the configuration directory in home is the last resort": {
 			"", "",
-			func(home string) string { return filepath.Join(home, ".config", "prs", "config.toml") },
+			func(home string) string { return filepath.Join(home, ".config", "opr", "config.toml") },
 		},
 	}
 
 	for description, example := range cases {
 		t.Run(description, func(t *testing.T) {
 			home := isolateEnvironment(t)
-			t.Setenv("PRS_CONFIG", example.environment)
+			t.Setenv("OPR_CONFIG", example.environment)
 			t.Setenv("XDG_CONFIG_HOME", example.xdgConfigHome)
 
 			path, err := ResolvePath("")

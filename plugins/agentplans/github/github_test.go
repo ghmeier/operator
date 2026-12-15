@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type stubbedCommands struct {

@@ -3,7 +3,7 @@ package github
 import (
 	"testing"
 
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 var deployWorkflow = workflows.Workflow{

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func newProviderFromText(t *testing.T, text string) (pullrequests.Provider, error) {

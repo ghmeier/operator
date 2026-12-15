@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func reviewStateFrom(text string) (state pullrequests.ReviewState, submitted bool) {

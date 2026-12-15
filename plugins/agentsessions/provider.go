@@ -1,6 +1,6 @@
 package agentsessions
 
-import "github.com/ghmeier/pr-tui/internal/registry"
+import "github.com/ghmeier/operator/internal/registry"
 
 type Provider interface {
 	Sessions() ([]Session, error)

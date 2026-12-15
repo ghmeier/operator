@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 const maximumCandidates = 10

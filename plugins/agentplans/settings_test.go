@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
 func checkoutIn(t *testing.T, parent, name string) string {

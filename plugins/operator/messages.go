@@ -1,18 +1,18 @@
-package watcher
+package operator
 
 import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func messageAction(loop *turnLoop, prefill func(row plugin.Row) string) plugin.Action {
 	return plugin.Action{
 		Key:   "C",
-		Label: "message watcher",
+		Label: "message operator",
 		Run: func(selection plugin.Selection) plugin.Effect {
 			opening := prefill(selection.Row)
 			return plugin.Effect{Edit: &plugin.Edit{
@@ -33,7 +33,7 @@ func commentAction(loop *turnLoop) plugin.Action {
 	return plugin.Action{
 		Key:   "w",
 		Takes: pullrequests.CommentKind,
-		Label: "send to watcher",
+		Label: "send to operator",
 		Run: func(selection plugin.Selection) plugin.Effect {
 			comment, isComment := selection.Value.(pullrequests.Comment)
 			if !isComment {
@@ -54,7 +54,7 @@ func commentAction(loop *turnLoop) plugin.Action {
 
 func sentNotice(loop *turnLoop) string {
 	if loop.isPaused() {
-		return "The watcher is paused; it reads this when it resumes"
+		return "The operator agent is paused; it reads this when it resumes"
 	}
-	return "Sent to the watcher"
+	return "Sent to the operator agent"
 }

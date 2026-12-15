@@ -11,7 +11,7 @@ import (
 )
 
 func TestRunKeepsTheKindOfFailureWhenTheProgramIsNotInstalled(t *testing.T) {
-	_, err := Run("prs-test-program-that-does-not-exist")
+	_, err := Run("opr-test-program-that-does-not-exist")
 
 	if !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("error = %v, expected it to wrap exec.ErrNotFound", err)

@@ -1,6 +1,6 @@
 version: 2
 
-project_name: prs
+project_name: opr
 
 before:
   hooks:
@@ -8,7 +8,7 @@ before:
     - go test ./...
 
 builds:
-  - binary: prs
+  - binary: opr
     env:
       - CGO_ENABLED=0
     goos:
@@ -35,10 +35,10 @@ changelog:
       - "^test:"
 
 homebrew_casks:
-  - name: prs
+  - name: opr
     binaries:
-      - prs
-    homepage: https://github.com/ghmeier/pr-tui
+      - opr
+    homepage: https://github.com/ghmeier/operator
     description: Terminal board for pull requests and other work, built from plugins
     dependencies:
       - formula: gh
@@ -53,5 +53,5 @@ homebrew_casks:
       post:
         install_steps: |
           on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/prs"]
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/opr"]
           end

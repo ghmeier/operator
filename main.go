@@ -9,20 +9,20 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
 
-	"github.com/ghmeier/pr-tui/internal/config"
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	_ "github.com/ghmeier/pr-tui/plugins/agentplans"
-	_ "github.com/ghmeier/pr-tui/plugins/agentplans/github"
-	_ "github.com/ghmeier/pr-tui/plugins/agentsessions"
-	_ "github.com/ghmeier/pr-tui/plugins/agentsessions/claude"
-	_ "github.com/ghmeier/pr-tui/plugins/events"
-	_ "github.com/ghmeier/pr-tui/plugins/pullrequests"
-	_ "github.com/ghmeier/pr-tui/plugins/pullrequests/github"
-	_ "github.com/ghmeier/pr-tui/plugins/tickets"
-	_ "github.com/ghmeier/pr-tui/plugins/watcher"
-	_ "github.com/ghmeier/pr-tui/plugins/watcher/claude"
-	_ "github.com/ghmeier/pr-tui/plugins/workflows"
-	_ "github.com/ghmeier/pr-tui/plugins/workflows/github"
+	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/plugin"
+	_ "github.com/ghmeier/operator/plugins/agentplans"
+	_ "github.com/ghmeier/operator/plugins/agentplans/github"
+	_ "github.com/ghmeier/operator/plugins/agentsessions"
+	_ "github.com/ghmeier/operator/plugins/agentsessions/claude"
+	_ "github.com/ghmeier/operator/plugins/events"
+	_ "github.com/ghmeier/operator/plugins/operator"
+	_ "github.com/ghmeier/operator/plugins/operator/claude"
+	_ "github.com/ghmeier/operator/plugins/pullrequests"
+	_ "github.com/ghmeier/operator/plugins/pullrequests/github"
+	_ "github.com/ghmeier/operator/plugins/tickets"
+	_ "github.com/ghmeier/operator/plugins/workflows"
+	_ "github.com/ghmeier/operator/plugins/workflows/github"
 )
 
 var version = "dev"
@@ -61,7 +61,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("prs", version)
+		fmt.Println("opr", version)
 		return
 	}
 
@@ -82,7 +82,7 @@ func main() {
 		return
 	}
 	if *setup {
-		fmt.Println("prs", version)
+		fmt.Println("opr", version)
 		if plugin.WriteSetup(os.Stdout, path, plugin.Registered()) {
 			os.Exit(1)
 		}

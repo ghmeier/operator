@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
+	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
 )
 
 func TestPluginPassesTheConfiguredRelayModelToTheProvider(t *testing.T) {

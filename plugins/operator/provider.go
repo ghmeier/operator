@@ -1,9 +1,9 @@
-package watcher
+package operator
 
 import (
 	"context"
 
-	"github.com/ghmeier/pr-tui/internal/registry"
+	"github.com/ghmeier/operator/internal/registry"
 )
 
 type Provider interface {
@@ -30,7 +30,7 @@ type ProviderSettings struct {
 
 type ProviderFactory func(settings ProviderSettings) (Provider, error)
 
-var providers = registry.New[ProviderFactory](pluginName, "watcher provider")
+var providers = registry.New[ProviderFactory](pluginName, "operator provider")
 
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)

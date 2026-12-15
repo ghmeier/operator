@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
 
 const transcriptTail = 2 << 20

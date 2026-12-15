@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 func reviewerMenu(model *plugin.Model) []string {

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"encoding/json"
@@ -10,14 +10,14 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests/pullrequeststest"
+	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
 )
 
-type liveWatcher struct {
+type liveOperator struct {
 	t        *testing.T
 	provider *fakeProvider
 	observed *plugintest.ObservedModel
@@ -29,17 +29,17 @@ type liveWatcher struct {
 	tidy     pullrequests.PullRequest
 }
 
-func startWatcher(t *testing.T, watcherSettings string, extras ...plugin.Plugin) *liveWatcher {
+func startOperator(t *testing.T, operatorSettings string, extras ...plugin.Plugin) *liveOperator {
 	t.Helper()
-	return startWatcherWithPlugins(t, watcherSettings, nil, extras...)
+	return startOperatorWithPlugins(t, operatorSettings, nil, extras...)
 }
 
-func startWatcherWithPlugins(t *testing.T, watcherSettings string, registeredNames []string, extras ...plugin.Plugin) *liveWatcher {
+func startOperatorWithPlugins(t *testing.T, operatorSettings string, registeredNames []string, extras ...plugin.Plugin) *liveOperator {
 	t.Helper()
-	return startWatcherSavingTodosIn(t, t.TempDir(), watcherSettings, registeredNames, extras...)
+	return startOperatorSavingTodosIn(t, t.TempDir(), operatorSettings, registeredNames, extras...)
 }
 
-func startWatcherSavingTodosIn(t *testing.T, stateHome, watcherSettings string, registeredNames []string, extras ...plugin.Plugin) *liveWatcher {
+func startOperatorSavingTodosIn(t *testing.T, stateHome, operatorSettings string, registeredNames []string, extras ...plugin.Plugin) *liveOperator {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", stateHome)
 	original := settleDelay
@@ -53,22 +53,22 @@ func startWatcherSavingTodosIn(t *testing.T, stateHome, watcherSettings string, 
 	tidy := pullrequests.PullRequest{Repository: source, Number: 2, Title: "Tidy the build scripts", URL: "https://example.test/pull/2", Author: "viewer", UpdatedAt: updated.Add(-time.Hour)}
 	pullRequestProvider := &pullrequeststest.Provider{Source: source, Open: []pullrequests.PullRequest{signIn, tidy}}
 	publisher := &publisherPlugin{}
-	names := []string{`"` + pullrequests.BoardName + `"`, `"watcher"`, `"publisher"`}
+	names := []string{`"` + pullrequests.BoardName + `"`, `"operator"`, `"publisher"`}
 	for _, name := range registeredNames {
 		names = append(names, fmt.Sprintf("%q", name))
 	}
 	for _, extra := range extras {
 		names = append(names, fmt.Sprintf("%q", extra.Name()))
 	}
-	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[watcher]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
-		strings.Join(names, ", "), pullrequeststest.Register(t, pullRequestProvider), watcherSettings, plugintest.FreeAddress(t))
+	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[operator]\nprovider = \"fake\"\n%s[mcp]\naddress = %q\n",
+		strings.Join(names, ", "), pullrequeststest.Register(t, pullRequestProvider), operatorSettings, plugintest.FreeAddress(t))
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), append(append(plugin.Registered(), publisher), extras...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	model := host.Model()
 	observed := plugintest.Observe(model)
-	live := &liveWatcher{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, seen: publisher.seen, signIn: signIn, tidy: tidy}
+	live := &liveOperator{t: t, provider: provider, observed: observed, publish: publisher.host.Publish, seen: publisher.seen, signIn: signIn, tidy: tidy}
 	t.Cleanup(model.ServeTools())
 	live.program = plugintest.RunProgram(t, observed)
 	live.program.Send(tea.WindowSizeMsg{Width: 400, Height: 30})
@@ -77,18 +77,18 @@ func startWatcherSavingTodosIn(t *testing.T, stateHome, watcherSettings string, 
 	return live
 }
 
-func (live *liveWatcher) press(keys ...string) {
+func (live *liveOperator) press(keys ...string) {
 	for _, key := range keys {
 		live.program.Send(plugintest.KeyMessage(key))
 	}
 }
 
-func (live *liveWatcher) waitFor(text string) {
+func (live *liveOperator) waitFor(text string) {
 	live.t.Helper()
 	live.observed.WaitForScreen(live.t, text)
 }
 
-func (live *liveWatcher) waitUntilGone(text string) {
+func (live *liveOperator) waitUntilGone(text string) {
 	live.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for strings.Contains(live.observed.Screen(), text) {
@@ -99,28 +99,28 @@ func (live *liveWatcher) waitUntilGone(text string) {
 	}
 }
 
-func (live *liveWatcher) showWatcher() {
+func (live *liveOperator) showOperator() {
 	live.press("tab")
 	live.waitFor(todoHeader)
-	live.waitFor("Message the watcher")
+	live.waitFor("Message the operator agent")
 }
 
-func (live *liveWatcher) focusTodos() {
+func (live *liveOperator) focusTodos() {
 	live.press("right")
 }
 
-func (live *liveWatcher) showPullRequests() {
+func (live *liveOperator) showPullRequests() {
 	live.press("shift+tab")
 	live.waitFor(live.signIn.Title)
 }
 
-func (live *liveWatcher) wakeWith(kind string) plugin.Event {
+func (live *liveOperator) wakeWith(kind string) plugin.Event {
 	event := plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: kind, Summary: "storefront #1: " + kind}
 	live.publish(event)
 	return event
 }
 
-func (live *liveWatcher) waitForEvent(kind string) {
+func (live *liveOperator) waitForEvent(kind string) {
 	live.t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
@@ -135,7 +135,7 @@ func (live *liveWatcher) waitForEvent(kind string) {
 	}
 }
 
-func (live *liveWatcher) nextPrompt() string {
+func (live *liveOperator) nextPrompt() string {
 	live.t.Helper()
 	select {
 	case prompt := <-live.provider.prompts:
@@ -146,12 +146,12 @@ func (live *liveWatcher) nextPrompt() string {
 	}
 }
 
-func (live *liveWatcher) addTodo(title, detail string) (string, bool) {
+func (live *liveOperator) addTodo(title, detail string) (string, bool) {
 	live.t.Helper()
 	return live.client.Call(live.t, "add_todo", map[string]any{"title": title, "detail": detail, "pull_request": live.signIn.URL})
 }
 
-func (live *liveWatcher) resolveTodo(id, reason string) (string, bool) {
+func (live *liveOperator) resolveTodo(id, reason string) (string, bool) {
 	live.t.Helper()
 	return live.client.Call(live.t, "resolve_todo", map[string]any{"id": id, "reason": reason})
 }
@@ -169,7 +169,7 @@ const todoHeader = "To-do"
 
 const pausedRowText = "Press p to resume"
 
-func (live *liveWatcher) say(text string) {
+func (live *liveOperator) say(text string) {
 	live.press("enter")
 	for _, character := range text {
 		live.press(string(character))
@@ -183,8 +183,8 @@ var actingToolUse = ToolUse{Name: "enable_auto_merge", Input: `{"pull_request":"
 var readOnlyToolUse = ToolUse{Name: "list_pull_requests"}
 
 func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *testing.T) {
-	live := startWatcher(t, "max_turns_per_hour = 1\n")
-	live.showWatcher()
+	live := startOperator(t, "max_turns_per_hour = 1\n")
+	live.showOperator()
 	live.wakeWith(pullrequests.EventCIFailed)
 	live.nextPrompt()
 	live.wakeWith(pullrequests.EventApproved)
@@ -202,10 +202,10 @@ func TestMessageTypedInTheChatStartsATurnAtOnceEvenWhenTheHourlyCapIsReached(t *
 }
 
 func TestEnterInTheChatStartsTypingWithoutSendingAndLettersBeforeItAreNotTyped(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 	live.press("z", "x", "y")
-	live.waitFor("Message the watcher")
+	live.waitFor("Message the operator agent")
 	if screen := live.observed.Screen(); strings.Contains(screen, "> zxy") {
 		t.Fatalf("the input took the letters:\n%s", screen)
 	}
@@ -217,8 +217,8 @@ func TestEnterInTheChatStartsTypingWithoutSendingAndLettersBeforeItAreNotTyped(t
 }
 
 func TestTypedTextIsSentWhenEnterIsPressedAndTheChatKeepsTyping(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 	live.press("enter", "h", "i")
 
 	live.press("enter")
@@ -230,8 +230,8 @@ func TestTypedTextIsSentWhenEnterIsPressedAndTheChatKeepsTyping(t *testing.T) {
 }
 
 func TestEscapeWhileTypingStopsTypingAndKeepsTheDraftUnsent(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 	live.press("enter", "d", "r", "a", "f", "t")
 
 	live.press("esc")
@@ -242,8 +242,8 @@ func TestEscapeWhileTypingStopsTypingAndKeepsTheDraftUnsent(t *testing.T) {
 }
 
 func TestBlankMessageInTheChatSendsNothing(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 
 	live.say("   ")
 
@@ -251,16 +251,16 @@ func TestBlankMessageInTheChatSendsNothing(t *testing.T) {
 }
 
 func TestChatShowsTheMessageTheReplyAndTheActionsButNotTheReads(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.provider.setOutcome("Turned on auto-merge for storefront #1.", nil)
 	live.provider.setToolUses(readOnlyToolUse, actingToolUse)
-	live.showWatcher()
+	live.showOperator()
 
 	live.say("Merge the sign-in form when it is green.")
 
 	live.waitFor("Turned on auto-merge for storefront #1.")
 	screen := live.observed.Screen()
-	for _, shown := range []string{"You · ", "Watcher · ", "Merge the sign-in form when it is green.", actingToolUse.Name, actingToolUse.Input} {
+	for _, shown := range []string{"You · ", "Operator · ", "Merge the sign-in form when it is green.", actingToolUse.Name, actingToolUse.Input} {
 		if !strings.Contains(screen, shown) {
 			t.Fatalf("the chat lacks %q:\n%s", shown, screen)
 		}
@@ -271,10 +271,10 @@ func TestChatShowsTheMessageTheReplyAndTheActionsButNotTheReads(t *testing.T) {
 }
 
 func TestChatLeavesOutATurnThatOnlyFoundNothingToDoAfterEvents(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.provider.release = make(chan struct{})
 	live.provider.setOutcome("Nothing to do.", nil)
-	live.showWatcher()
+	live.showOperator()
 	live.wakeWith(pullrequests.EventCIFailed)
 	live.nextPrompt()
 	live.provider.release <- struct{}{}
@@ -285,29 +285,29 @@ func TestChatLeavesOutATurnThatOnlyFoundNothingToDoAfterEvents(t *testing.T) {
 
 	live.waitFor("Only the review.")
 
-	if screen := live.observed.Screen(); strings.Contains(screen, "Nothing to do") || strings.Count(screen, "Watcher · ") != 1 {
+	if screen := live.observed.Screen(); strings.Contains(screen, "Nothing to do") || strings.Count(screen, "Operator · ") != 1 {
 		t.Fatalf("the chat shows the idle turn:\n%s", screen)
 	}
 }
 
 func TestChatShowsATurnWokenByEventsThatActed(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.provider.setOutcome("Nothing to do", nil)
 	live.provider.setToolUses(actingToolUse)
-	live.showWatcher()
+	live.showOperator()
 
 	live.wakeWith(pullrequests.EventApproved)
 
 	live.waitFor(actingToolUse.Name)
-	live.waitFor("Watcher · ")
+	live.waitFor("Operator · ")
 }
 
 func TestChatMarksAToolUseThatFailed(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	failed := actingToolUse
 	failed.Failed = true
 	live.provider.setToolUses(failed)
-	live.showWatcher()
+	live.showOperator()
 
 	live.say("Merge it.")
 
@@ -316,9 +316,9 @@ func TestChatMarksAToolUseThatFailed(t *testing.T) {
 }
 
 func TestChatShowsAFailedTurnWithItsError(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.provider.setOutcome("", errors.New("claude is not logged in"))
-	live.showWatcher()
+	live.showOperator()
 
 	live.say("Hello?")
 
@@ -326,8 +326,8 @@ func TestChatShowsAFailedTurnWithItsError(t *testing.T) {
 }
 
 func TestChatShowsAMessageAsWaitingWhileWakingIsPaused(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 	live.focusTodos()
 	live.press("p")
 	live.waitFor(pausedRowText)
@@ -340,11 +340,11 @@ func TestChatShowsAMessageAsWaitingWhileWakingIsPaused(t *testing.T) {
 	live.assertNoTurn()
 }
 
-func TestWatcherTabShowsTheChatInputBesideTheTodos(t *testing.T) {
-	live := startWatcher(t, "")
+func TestOperatorTabShowsTheChatInputBesideTheTodos(t *testing.T) {
+	live := startOperator(t, "")
 	live.addTodo("Decide on the retarget", "Retarget or keep it on main?")
 
-	live.showWatcher()
+	live.showOperator()
 	live.waitFor("Decide on the retarget")
 
 	screen := live.observed.Screen()
@@ -356,16 +356,16 @@ func TestWatcherTabShowsTheChatInputBesideTheTodos(t *testing.T) {
 	if separator := strings.Index(header, "│"); separator < 0 || separator > strings.Index(header, todoHeader) {
 		t.Errorf("the to-dos header is not right of the chat: %q", header)
 	}
-	if !strings.Contains(screen, "> Message the watcher") {
+	if !strings.Contains(screen, "> Message the operator agent") {
 		t.Errorf("the chat input is not drawn:\n%s", screen)
 	}
 }
 
 func TestTodoTitleLongerThanThePaneWrapsInsteadOfBeingCut(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.addTodo(strings.Repeat("The migration has to run before the deploy. ", 8)+"Run it now.", "Steps.")
 
-	live.showWatcher()
+	live.showOperator()
 
 	live.waitFor("now.")
 }
@@ -382,8 +382,8 @@ func lineContaining(t *testing.T, screen, text string) string {
 }
 
 func TestPausingKeepsEventsQueuedAndResumingRunsOneTurnWithAllOfThem(t *testing.T) {
-	live := startWatcher(t, "")
-	live.showWatcher()
+	live := startOperator(t, "")
+	live.showOperator()
 	live.focusTodos()
 	live.press("p")
 	live.waitFor(pausedRowText)
@@ -401,7 +401,7 @@ func TestPausingKeepsEventsQueuedAndResumingRunsOneTurnWithAllOfThem(t *testing.
 }
 
 func TestAddTodoShowsARowAndAMarkOnThePullRequestAndResolveTodoDropsBoth(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 
 	text, failed := live.addTodo("Run the backfill", "Run it after the deploy finishes.")
 
@@ -409,7 +409,7 @@ func TestAddTodoShowsARowAndAMarkOnThePullRequestAndResolveTodoDropsBoth(t *test
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 	live.waitFor(todoMark)
-	live.showWatcher()
+	live.showOperator()
 	live.waitFor("Run the backfill")
 	if screen := live.observed.Screen(); !strings.Contains(screen, live.signIn.Label()) {
 		t.Fatalf("screen = %s", screen)
@@ -425,7 +425,7 @@ func TestAddTodoShowsARowAndAMarkOnThePullRequestAndResolveTodoDropsBoth(t *test
 	live.waitUntilGone(todoMark)
 }
 
-func (live *liveWatcher) departedPullRequest(change func(*pullrequests.PullRequest)) pullrequests.Row {
+func (live *liveOperator) departedPullRequest(change func(*pullrequests.PullRequest)) pullrequests.Row {
 	pullRequest := live.signIn
 	pullRequest.Number = 9
 	pullRequest.Title = "Remove the old checkout"
@@ -436,11 +436,11 @@ func (live *liveWatcher) departedPullRequest(change func(*pullrequests.PullReque
 	return pullrequests.Row{PullRequest: pullRequest, Viewer: "viewer"}
 }
 
-func (live *liveWatcher) publishAbout(row pullrequests.Row, kind string) {
+func (live *liveOperator) publishAbout(row pullrequests.Row, kind string) {
 	live.publish(plugin.Event{Board: pullrequests.BoardName, RowKey: row.Key(), Kind: kind, Summary: row.PullRequest.Title + ": " + kind, Row: row})
 }
 
-func (live *liveWatcher) assertNoTurn() {
+func (live *liveOperator) assertNoTurn() {
 	live.t.Helper()
 	select {
 	case prompt := <-live.provider.prompts:
@@ -449,8 +449,8 @@ func (live *liveWatcher) assertNoTurn() {
 	}
 }
 
-func TestMergedPullRequestOfTheTiersWakesTheWatcherAfterItLeftTheBoard(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMergedPullRequestOfTheTiersWakesTheOperatorAfterItLeftTheBoard(t *testing.T) {
+	live := startOperator(t, "")
 	merged := live.departedPullRequest(nil)
 
 	live.publishAbout(merged, pullrequests.EventMerged)
@@ -465,8 +465,8 @@ func TestMergedPullRequestOfTheTiersWakesTheWatcherAfterItLeftTheBoard(t *testin
 	live.assertNoTurn()
 }
 
-func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheWatcher(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheOperator(t *testing.T) {
+	live := startOperator(t, "")
 	merged := live.departedPullRequest(func(pullRequest *pullrequests.PullRequest) { pullRequest.Author = "someone-else" })
 
 	live.publishAbout(merged, pullrequests.EventMerged)
@@ -475,7 +475,7 @@ func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheWatcher(t *testing.T) {
 }
 
 func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	text, _ := live.addTodo("Answer the question", "First wording.")
 	id := addedTodoID(t, text)
 
@@ -484,7 +484,7 @@ func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) 
 	if failed || !strings.Contains(text, "\"updated\":true") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
-	live.showWatcher()
+	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Answer the question")
 	if screen := live.observed.Screen(); strings.Count(screen, "Answer the question") != 1 {
@@ -494,25 +494,25 @@ func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) 
 	live.waitFor("Second wording.")
 }
 
-func TestTodosAreLoadedByANewWatcherThatSharesTheStateDirectory(t *testing.T) {
+func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 	stateHome := t.TempDir()
 	t.Run("earlier run", func(t *testing.T) {
-		first := startWatcherSavingTodosIn(t, stateHome, "", nil)
+		first := startOperatorSavingTodosIn(t, stateHome, "", nil)
 		first.addTodo("Turn off the feature flag", "After the release.")
 	})
 
-	second := startWatcherSavingTodosIn(t, stateHome, "", nil)
-	second.showWatcher()
+	second := startOperatorSavingTodosIn(t, stateHome, "", nil)
+	second.showOperator()
 
 	second.waitFor("Turn off the feature flag")
 	second.showPullRequests()
 	second.waitFor(todoMark)
 }
 
-func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheWatcher(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOperator(t *testing.T) {
+	live := startOperator(t, "")
 	live.addTodo("Tell me when the release is in production", "Watch the deploy.")
-	live.showWatcher()
+	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Tell me when the release")
 
@@ -526,9 +526,9 @@ func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheWat
 }
 
 func TestEnterOnATodoShowsItsDetailAndItsPullRequest(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.addTodo("Decide on the retarget", "Retarget it onto the release branch, or keep it on main?")
-	live.showWatcher()
+	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Decide on the retarget")
 
@@ -540,17 +540,17 @@ func TestEnterOnATodoShowsItsDetailAndItsPullRequest(t *testing.T) {
 }
 
 func TestWOnAPullRequestShowsEveryTodoOfItAndIsNotOfferedWithoutOne(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	live.press("w")
-	live.showWatcher()
-	if screen := live.observed.Screen(); strings.Contains(screen, "watcher to-dos") || strings.Contains(screen, live.signIn.URL) {
+	live.showOperator()
+	if screen := live.observed.Screen(); strings.Contains(screen, "operator to-dos") || strings.Contains(screen, live.signIn.URL) {
 		t.Fatalf("screen = %s", screen)
 	}
 	live.showPullRequests()
 	live.addTodo("Run the backfill", "Run it after the deploy.")
 	live.addTodo("Check the dashboards", "Look at the error rate for an hour.")
 	live.waitFor(todoMark)
-	live.waitFor("watcher to-dos")
+	live.waitFor("operator to-dos")
 
 	live.press("w")
 
@@ -559,11 +559,11 @@ func TestWOnAPullRequestShowsEveryTodoOfItAndIsNotOfferedWithoutOne(t *testing.T
 	live.waitFor(live.signIn.URL)
 }
 
-func TestMessageWatcherKeyOnATodoOpensTheEditorWithTheTodoAndItsPullRequest(t *testing.T) {
-	live := startWatcher(t, "")
+func TestMessageOperatorKeyOnATodoOpensTheEditorWithTheTodoAndItsPullRequest(t *testing.T) {
+	live := startOperator(t, "")
 	opened := editorSaves(t, "")
 	live.addTodo("Decide on the retarget", "Retarget or keep it?")
-	live.showWatcher()
+	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Decide on the retarget")
 
@@ -576,21 +576,21 @@ func TestMessageWatcherKeyOnATodoOpensTheEditorWithTheTodoAndItsPullRequest(t *t
 }
 
 func TestAddTodoForAPullRequestNotOnTheBoardIsAToolError(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 
 	text, failed := live.client.Call(t, "add_todo", map[string]any{"title": "Look at it", "detail": "Details.", "pull_request": "https://example.test/pull/99"})
 
 	if !failed || !strings.Contains(text, "https://example.test/pull/99") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
-	live.showWatcher()
+	live.showOperator()
 	if strings.Contains(live.observed.Screen(), "Look at it") {
 		t.Fatalf("screen = %s", live.observed.Screen())
 	}
 }
 
-func TestEventAboutAPullRequestWakesTheWatcherOnlyInsideItsTiers(t *testing.T) {
-	live := startWatcher(t, "tiers = [\"my_awaiting_review\"]\n")
+func TestEventAboutAPullRequestWakesTheOperatorOnlyInsideItsTiers(t *testing.T) {
+	live := startOperator(t, "tiers = [\"my_awaiting_review\"]\n")
 
 	event := live.wakeWith(pullrequests.EventCIFailed)
 
@@ -604,7 +604,7 @@ func TestEventAboutAPullRequestWakesTheWatcherOnlyInsideItsTiers(t *testing.T) {
 }
 
 func TestEventAboutAPullRequestThatLeftTheBoardIsDroppedButASessionReplyStillWakes(t *testing.T) {
-	live := startWatcher(t, "")
+	live := startOperator(t, "")
 	gone := plugin.Event{Board: pullrequests.BoardName, RowKey: "https://example.test/pull/99", Kind: pullrequests.EventApproved, Summary: "storefront #99: approved"}
 	reply := replyEvent("storefront-1: Fixed the test.")
 
@@ -617,12 +617,12 @@ func TestEventAboutAPullRequestThatLeftTheBoardIsDroppedButASessionReplyStillWak
 	}
 }
 
-func TestAddTodoForAPullRequestOutsideTheWatchersTiersIsAToolError(t *testing.T) {
-	live := startWatcher(t, "tiers = [\"my_drafts\"]\n")
+func TestAddTodoForAPullRequestOutsideTheOperatorsTiersIsAToolError(t *testing.T) {
+	live := startOperator(t, "tiers = [\"my_drafts\"]\n")
 
 	text, failed := live.addTodo("Merge it", "Approved and CI passed.")
 
-	if !failed || !strings.Contains(text, "[watcher] tiers") || !strings.Contains(text, "storefront #1") {
+	if !failed || !strings.Contains(text, "[operator] tiers") || !strings.Contains(text, "storefront #1") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 }

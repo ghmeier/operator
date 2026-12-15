@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
 const tablePrefix = "[workflows]\n" + bothRepositories + "\n"

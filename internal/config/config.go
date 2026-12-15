@@ -71,17 +71,17 @@ func ResolvePath(flagValue string) (string, error) {
 	if flagValue != "" {
 		return flagValue, nil
 	}
-	if fromEnvironment := os.Getenv("PRS_CONFIG"); fromEnvironment != "" {
+	if fromEnvironment := os.Getenv("OPR_CONFIG"); fromEnvironment != "" {
 		return fromEnvironment, nil
 	}
 	if directory := os.Getenv("XDG_CONFIG_HOME"); directory != "" {
-		return filepath.Join(directory, "prs", "config.toml"), nil
+		return filepath.Join(directory, "opr", "config.toml"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "prs", "config.toml"), nil
+	return filepath.Join(home, ".config", "opr", "config.toml"), nil
 }
 
 func StateDirectory() (string, error) {
@@ -93,7 +93,7 @@ func StateDirectory() (string, error) {
 		}
 		stateHome = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(stateHome, "prs"), nil
+	return filepath.Join(stateHome, "opr"), nil
 }
 
 func ExpandHome(path string) (string, error) {
@@ -121,7 +121,7 @@ func ResolveInDirectory(path, directory string) (string, error) {
 func Load(path string) (*File, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("no configuration file at %s; run prs --setup to create one and check the machine, or prs --init to only create one", path)
+		return nil, fmt.Errorf("no configuration file at %s; run opr --setup to create one and check the machine, or opr --init to only create one", path)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -270,19 +270,19 @@ func validate(raw rawFile) (*File, error) {
 	return result, nil
 }
 
-const starterConfiguration = `# Configuration for prs, a board of open pull requests.
+const starterConfiguration = `# Configuration for operator, a board of open pull requests.
 
 # Which parts of the board to show: "pull_requests", and optionally "agent_plans",
-# "agent_sessions", "workflows", "events", and "watcher".
+# "agent_sessions", "workflows", "events", and "operator".
 plugins = ["pull_requests"]
-# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events", "watcher"]
+# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
 
-# Where prs serves its tools to Claude Code and other agents, on this machine only. Default "", off.
+# Where operator serves its tools to Claude Code and other agents, on this machine only. Default "", off.
 # The host must be 127.0.0.1, ::1, or localhost, with a port. Add it to Claude Code with:
-#   claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp
+#   claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
 # [mcp]
 # address = "127.0.0.1:7341"
 
@@ -294,9 +294,9 @@ command = "code"
 # always one executable, even if it contains spaces.
 # command = ["code", "--reuse-window"]
 # Where comments, reviews, and descriptions are written. Leave it out to hand the terminal to $VISUAL or
-# $EDITOR. A command runs beside prs instead, with the file's path added at the end; prs stays usable and
-# reads the file when the command exits. For a kitty split (needs remote control on a socket in kitty.conf;
-# see the README):
+# $EDITOR. A command runs beside operator instead, with the file's path added at the end; operator stays
+# usable and reads the file when the command exits. For a kitty split (needs remote control on a socket
+# in kitty.conf; see the README):
 # text_command = ["kitty", "@", "launch", "--type=window", "--location=vsplit", "--cwd=current", "--wait-for-child-to-exit", "nvim"]
 
 [pull_requests]
@@ -315,7 +315,7 @@ clone_root = "~/git"
 # one follows its parent either way.
 # order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]
 
-# The tiers whose pull requests agents may change through prs's tools, which is the hard limit for
+# The tiers whose pull requests agents may change through opr's tools, which is the hard limit for
 # every agent. The tiers are the same as for order, but here a pull request counts when it fits any
 # of them. An empty list lets agents change nothing. Widen it by adding tiers, such as "others".
 # agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
@@ -348,18 +348,18 @@ repositories = ["your-organization/your-repository"]
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
 # The command that opens a new terminal window or tab for a session that the start_session tool starts.
-# prs adds the session's command line at the end and replaces {directory} in any argument with the pull
-# request's checkout. The command must return once the window or tab is open, not run until the session
-# ends; prs stops it after two minutes. Leave it out to turn start_session off. For a kitty tab (needs
-# remote control on in kitty.conf; see the README):
+# operator adds the session's command line at the end and replaces {directory} in any argument with the
+# pull request's checkout. The command must return once the window or tab is open, not run until the
+# session ends; operator stops it after two minutes. Leave it out to turn start_session off. For a kitty
+# tab (needs remote control on in kitty.conf; see the README):
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
 
-# Only read when "watcher" is in the plugins list above. Needs [mcp] address above, because the
-# watcher reads the board through prs's tools. It wakes an agent when a pull request's CI fails, a
+# Only read when "operator" is in the plugins list above. Needs [mcp] address above, because the
+# operator agent reads the board through opr's tools. It wakes an agent when a pull request's CI fails, a
 # conflict appears, or changes are requested, to message the session working on it, and to turn on
 # auto-merge for your approved pull requests. It never marks a pull request ready or merges it; when
 # you have to decide or do something, it raises a to-do on its own tab, which is saved across restarts.
-# [watcher]
+# [operator]
 # Where the agent comes from. Only "claude" is supported today; it uses the login of claude.
 # provider = "claude"
 # The model that runs each turn.
@@ -367,15 +367,15 @@ repositories = ["your-organization/your-repository"]
 # How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
 # leaves it to claude.
 # effort = ""
-# The pull request tiers the watcher acts on and wakes for; see agent_tiers above for the names. A
-# pull request outside them is only read, and its events do not wake the watcher. Agents are held to
-# agent_tiers whatever this says, so a tier here that agent_tiers lacks cannot be acted on.
+# The pull request tiers the operator agent acts on and wakes for; see agent_tiers above for the names.
+# A pull request outside them is only read, and its events do not wake the operator agent. Agents are
+# held to agent_tiers whatever this says, so a tier here that agent_tiers lacks cannot be acted on.
 # tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
-# The watcher wakes for every event that boards and plugins report, except its own and those listed
-# here. Each entry is a table with a board, a kind, or both; a missing one matches everything. The
-# default ignores a pull request opening, leaving, and closing. Setting it replaces the default, and an
-# empty list ignores nothing. The watcher's to-dos report watcher_todo, watcher_todo_resolved, and
-# watcher_todo_done, and only watcher_todo_done wakes it.
+# The operator agent wakes for every event that boards and plugins report, except its own and those
+# listed here. Each entry is a table with a board, a kind, or both; a missing one matches everything.
+# The default ignores a pull request opening, leaving, and closing. Setting it replaces the default, and
+# an empty list ignores nothing. The operator agent's to-dos report operator_todo,
+# operator_todo_resolved, and operator_todo_done, and only operator_todo_done wakes it.
 # ignored_events = [
 #   { board = "pull_requests", kind = "opened" },
 #   { board = "pull_requests", kind = "left" },
@@ -383,20 +383,20 @@ repositories = ["your-organization/your-repository"]
 # ]
 # At most this many turns start in an hour, at least 1. Events wait for the next turn after that.
 # max_turns_per_hour = 30
-# A file of more instructions, after the watcher's own and before instructions below. A leading ~ is
-# your home directory, and a relative path is from the directory of this file. It must exist at
+# A file of more instructions, after the operator agent's own and before instructions below. A leading ~
+# is your home directory, and a relative path is from the directory of this file. It must exist at
 # startup, and it is read again at the start of every turn, so edits apply without a restart.
 # instructions_file = ""
-# Added to the watcher's own instructions.
+# Added to the operator agent's own instructions.
 # instructions = ""
 
 # Only read when "events" is in the plugins list above. The events board and the search_events tool
-# read a history that is kept in a SQLite file, so it survives restarts and is shared by every prs
+# read a history that is kept in a SQLite file, so it survives restarts and is shared by every opr
 # that uses the same file.
 # [events]
 # Where the history is kept. A leading ~ is your home directory, and a relative path is from the
-# directory of this file. Leave it out or empty to use $XDG_STATE_HOME/prs/events.db, or
-# ~/.local/state/prs/events.db when XDG_STATE_HOME is not set. Its directory is created if missing.
+# directory of this file. Leave it out or empty to use $XDG_STATE_HOME/opr/events.db, or
+# ~/.local/state/opr/events.db when XDG_STATE_HOME is not set. Its directory is created if missing.
 # database = ""
 # Events older than this many days are deleted when the history is first used and once a day
 # after. 0 keeps them forever.
@@ -414,7 +414,7 @@ repositories = ["your-organization/your-repository"]
 # so do sections of tabs that are not on screen. A Go duration, at least 1s; leave it out to use
 # the refresh_interval above.
 # refresh_interval = "30s"
-# Workflows an agent may start through prs's tools, by name or file name, in any of the
+# Workflows an agent may start through opr's tools, by name or file name, in any of the
 # repositories above. Empty, the default, allows none.
 # agent_workflows = []
 #

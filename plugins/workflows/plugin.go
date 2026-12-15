@@ -3,7 +3,7 @@ package workflows
 import (
 	"flag"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const pluginName = "workflows"

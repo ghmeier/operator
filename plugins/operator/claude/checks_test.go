@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 func withClaudeOnThePath(t *testing.T, installed bool) {
@@ -43,11 +43,11 @@ func TestChecksReportClaudeMissingFromThePathAsAProblemWithAFixAndPassWhenItIsTh
 	}
 }
 
-func TestAdviceSuggestsTheWatcherWhenClaudeIsOnThePathAndNothingWhenItIsNot(t *testing.T) {
+func TestAdviceSuggestsTheOperatorWhenClaudeIsOnThePathAndNothingWhenItIsNot(t *testing.T) {
 	withClaudeOnThePath(t, true)
-	found := suggestWatcher()
+	found := suggestOperator()
 	withClaudeOnThePath(t, false)
-	missing := suggestWatcher()
+	missing := suggestOperator()
 
 	if len(found) != 1 || found[0].Severity != plugin.Suggestion || !strings.Contains(found[0].Fix, "[mcp] address") {
 		t.Fatalf("with claude: %+v", found)

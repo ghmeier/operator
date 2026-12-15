@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
 func TestSettingsDefaultToTheStateDirectoryOrTheHomeDirectoryAndThirtyDays(t *testing.T) {
@@ -14,7 +14,7 @@ func TestSettingsDefaultToTheStateDirectoryOrTheHomeDirectoryAndThirtyDays(t *te
 
 	loaded, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err != nil || loaded.databasePath != filepath.Join(state, "prs", "events.db") || loaded.keepDays != 30 {
+	if err != nil || loaded.databasePath != filepath.Join(state, "opr", "events.db") || loaded.keepDays != 30 {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
 
@@ -24,7 +24,7 @@ func TestSettingsDefaultToTheStateDirectoryOrTheHomeDirectoryAndThirtyDays(t *te
 
 	fallback, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	if expected := filepath.Join(home, ".local", "state", "prs", "events.db"); err != nil || fallback.databasePath != expected {
+	if expected := filepath.Join(home, ".local", "state", "opr", "events.db"); err != nil || fallback.databasePath != expected {
 		t.Fatalf("path = %q, error = %v, expected %q", fallback.databasePath, err, expected)
 	}
 }

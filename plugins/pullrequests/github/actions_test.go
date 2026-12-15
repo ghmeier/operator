@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const cannedChangedFiles = `{"filename": "kept.py", "status": "modified"}

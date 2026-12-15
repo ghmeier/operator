@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: >
-  Implement one focused task in prs inside its own git worktree. Use when delegated a task by
+  Implement one focused task in operator inside its own git worktree. Use when delegated a task by
   a project lead, or asked to "implement this", "fix this bug", or "add this plugin, column,
   action, or provider". Sets up a worktree, follows existing patterns, writes code and tests,
   verifies, commits, and reports.
@@ -91,7 +91,7 @@ go vet ./... && gofmt -l . && go test ./...
 
 When the change affects what a board shows, write a temporary configuration file and run
 `go run . --config <file> --once`. That is read-only. Do not press keys that change real
-data, and do not read or change the user's own `~/.config/prs/config.toml`.
+data, and do not read or change the user's own `~/.config/opr/config.toml`.
 
 ### 6. Commit and report
 

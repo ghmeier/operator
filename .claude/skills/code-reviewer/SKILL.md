@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: >
-  Review a branch, a series of commits, or a pull request in prs and give important, actionable
+  Review a branch, a series of commits, or a pull request in operator and give important, actionable
   feedback. Use when asked to review changes, review a PR, or give feedback on local commits.
 ---
 

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"flag"
@@ -8,22 +8,22 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/agentplans"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/agentplans"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
-const pluginName = "watcher"
+const pluginName = "operator"
 
 func init() {
-	plugin.Register(&watcherPlugin{})
+	plugin.Register(&operatorPlugin{})
 }
 
-type watcherPlugin struct{}
+type operatorPlugin struct{}
 
-func (*watcherPlugin) Name() string { return pluginName }
+func (*operatorPlugin) Name() string { return pluginName }
 
-func (*watcherPlugin) Description() string {
+func (*operatorPlugin) Description() string {
 	return "an agent that acts on board events, such as comments and failing checks; needs [mcp] address and claude."
 }
 
@@ -33,17 +33,17 @@ func RegisterAdvice(advice func() []plugin.Finding) {
 	adviceSources.Register(advice)
 }
 
-func (*watcherPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
+func (*operatorPlugin) Advice() []plugin.Finding { return adviceSources.Advice() }
 
-func (*watcherPlugin) Flags(*flag.FlagSet) {}
+func (*operatorPlugin) Flags(*flag.FlagSet) {}
 
-func (*watcherPlugin) Setup(host *plugin.Host) error {
+func (*operatorPlugin) Setup(host *plugin.Host) error {
 	loaded, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}
 	if host.ToolServerURL() == "" {
-		return fmt.Errorf("[%s] needs [mcp] address, because the watcher reads the board through prs's tools", pluginName)
+		return fmt.Errorf("[%s] needs [mcp] address, because the operator agent reads the board through opr's tools", pluginName)
 	}
 	provider, err := newProvider(loaded.providerName, ProviderSettings{
 		Model: loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
@@ -67,7 +67,7 @@ func (*watcherPlugin) Setup(host *plugin.Host) error {
 	loop.openTodos = todos.all
 	host.AddTool(addTodoTool(todos, loaded.tiers, host.Publish))
 	host.AddTool(resolveTodoTool(todos, host.Publish))
-	board := &watcherBoard{loop: loop, todos: todos, readOnly: host.ToolIsReadOnly, publish: host.Publish}
+	board := &operatorBoard{loop: loop, todos: todos, readOnly: host.ToolIsReadOnly, publish: host.Publish}
 	host.AddBoard(board.chatSpec())
 	host.AddBoard(board.todosSpec())
 	if host.Enabled(pullrequests.BoardName) {

@@ -1,18 +1,18 @@
-package watcher
+package operator
 
 import (
 	"errors"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const BoardName = pluginName
 
 const chatBoardName = pluginName + "_chat"
 
-const tabTitle = "Watcher"
+const tabTitle = "Operator"
 
 const (
 	sectionPause = iota
@@ -27,7 +27,7 @@ type pausedRow struct{ since time.Time }
 
 func (pausedRow) Key() string { return "paused" }
 
-type watcherBoard struct {
+type operatorBoard struct {
 	loop               *turnLoop
 	todos              *todoBook
 	readOnly           func(name string) bool
@@ -35,7 +35,7 @@ type watcherBoard struct {
 	pullRequestPrefill func(url string) string
 }
 
-func (board *watcherBoard) load() ([]plugin.Row, error) {
+func (board *operatorBoard) load() ([]plugin.Row, error) {
 	var rows []plugin.Row
 	if paused, since := board.loop.pauseState(); paused {
 		rows = append(rows, pausedRow{since: since})
@@ -54,7 +54,7 @@ func section(row plugin.Row) int {
 	return sectionTodos
 }
 
-func (board *watcherBoard) chatSpec() plugin.Board {
+func (board *operatorBoard) chatSpec() plugin.Board {
 	return plugin.Board{
 		Name:   chatBoardName,
 		Title:  "Chat",
@@ -66,7 +66,7 @@ func (board *watcherBoard) chatSpec() plugin.Board {
 	}
 }
 
-func (board *watcherBoard) todosSpec() plugin.Board {
+func (board *operatorBoard) todosSpec() plugin.Board {
 	return plugin.Board{
 		Name:    BoardName,
 		Title:   "To-dos",
@@ -96,9 +96,9 @@ func (board *watcherBoard) todosSpec() plugin.Board {
 			{Key: "enter", Label: "view", Run: board.view},
 			{Key: "p", WithoutRow: true, Label: "pause / resume", Run: func(plugin.Selection) plugin.Effect {
 				if board.loop.togglePause() {
-					return plugin.Effect{Notice: "Watcher paused", Refresh: true}
+					return plugin.Effect{Notice: "Operator paused", Refresh: true}
 				}
-				return plugin.Effect{Notice: "Watcher resumed", Refresh: true, Then: wakeChat}
+				return plugin.Effect{Notice: "Operator resumed", Refresh: true, Then: wakeChat}
 			}},
 			{Key: "x", Label: "done", Applies: isTodoRow, Run: board.markDone},
 			board.messageAboutTodo(),
@@ -121,7 +121,7 @@ func isTodoRow(selection plugin.Selection) bool {
 	return isTodo
 }
 
-func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
+func (board *operatorBoard) view(selection plugin.Selection) plugin.Effect {
 	switch row := selection.Row.(type) {
 	case todoRow:
 		return plugin.Effect{Screen: newDetailScreen(selection, todoDetail([]todo{row.todo}))}
@@ -129,7 +129,7 @@ func (board *watcherBoard) view(selection plugin.Selection) plugin.Effect {
 	return plugin.Effect{}
 }
 
-func (board *watcherBoard) markDone(selection plugin.Selection) plugin.Effect {
+func (board *operatorBoard) markDone(selection plugin.Selection) plugin.Effect {
 	row := selection.Row.(todoRow)
 	done, err := board.todos.remove(row.ID)
 	if errors.Is(err, errTodoNotOpen) {
@@ -144,7 +144,7 @@ func (board *watcherBoard) markDone(selection plugin.Selection) plugin.Effect {
 	return plugin.Effect{Notice: "To-do done", Refresh: true}
 }
 
-func (board *watcherBoard) messageAboutTodo() plugin.Action {
+func (board *operatorBoard) messageAboutTodo() plugin.Action {
 	action := messageAction(board.loop, func(row plugin.Row) string {
 		about := row.(todoRow)
 		opening := "About to-do " + about.ID + ": " + about.Title + "\n"

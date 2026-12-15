@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 const (

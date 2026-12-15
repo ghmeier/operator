@@ -1,7 +1,7 @@
 ---
 name: refactorer
 description: >
-  Refactor pass on an implementer's branch in prs: simplify the changed code and bring it in
+  Refactor pass on an implementer's branch in operator: simplify the changed code and bring it in
   line with the repository's conventions, without changing behavior.
 skills:
   - simplify

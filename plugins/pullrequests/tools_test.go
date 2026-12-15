@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 func (s setup) servedBoard(t *testing.T) *plugintest.ToolClient {

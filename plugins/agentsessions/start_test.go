@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin/plugintest"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentplans/agentplanstest"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
 )
 
 type windowCommands struct {
@@ -111,7 +111,7 @@ func TestStartSessionRunsTheWindowCommandInTheCheckoutWithTheProvidersCommandLin
 	_, failed := startSession(t, client, fixture.signIn.URL)
 
 	name := fixture.source.Name + "-1"
-	prompt := "CI failed on the lint step. Fix it.\n\nThis session was started by prs for " + fixture.signIn.URL +
+	prompt := "CI failed on the lint step. Fix it.\n\nThis session was started by opr for " + fixture.signIn.URL +
 		". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
 	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
@@ -279,7 +279,7 @@ func TestStartSessionForADocumentRunsTheWindowCommandInTheDocumentsCheckoutNamed
 	_, failed := startDocumentSession(t, client, fixture.source.Name, samplePlan)
 
 	name := fixture.source.Name + "-2026-11-25-sign-in"
-	prompt := "Carry out the plan.\n\nThis session was started by prs for .apl/" + samplePlan + " in " + fixture.source.Name + ". " + answerLine(name)
+	prompt := "Carry out the plan.\n\nThis session was started by opr for .apl/" + samplePlan + " in " + fixture.source.Name + ". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + planCheckout, "fake-agent", "--name", name, prompt}
 	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
@@ -326,7 +326,7 @@ func TestStartSessionForARepositoryRunsTheWindowCommandInTheCheckoutOfARowWithIt
 	_, failed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
 
 	name := fixture.source.Name + "-1204-1000"
-	prompt := "Look into the flaky tests.\n\nThis session was started by prs in " + fixture.source.Name + ". " + answerLine(name)
+	prompt := "Look into the flaky tests.\n\nThis session was started by opr in " + fixture.source.Name + ". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
 	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)

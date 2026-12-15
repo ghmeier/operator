@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"os"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
 func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
@@ -21,7 +21,7 @@ func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
 }
 
 func TestSettingsReadEveryKey(t *testing.T) {
-	text := "[watcher]\nprovider = \"other\"\nmodel = \"opus\"\nmax_turns_per_hour = 5\ninstructions = \"Be brief.\"\n"
+	text := "[operator]\nprovider = \"other\"\nmodel = \"opus\"\nmax_turns_per_hour = 5\ninstructions = \"Be brief.\"\n"
 
 	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 
@@ -32,25 +32,25 @@ func TestSettingsReadEveryKey(t *testing.T) {
 }
 
 func TestSettingsRejectAnEmptyModelNamingTheTableAndKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\nmodel = \"\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	_, err := loadSettings(configtest.Load(t, "[operator]\nmodel = \"\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err == nil || !strings.Contains(err.Error(), "[watcher] model") {
+	if err == nil || !strings.Contains(err.Error(), "[operator] model") {
 		t.Fatalf("error = %v", err)
 	}
 }
 
 func TestSettingsRejectFewerThanOneTurnPerHourNamingTheTableAndKey(t *testing.T) {
 	for _, value := range []string{"0", "-3"} {
-		_, err := loadSettings(configtest.Load(t, "[watcher]\nmax_turns_per_hour = "+value+"\n").Section, configtest.ResolveIn(t.TempDir()))
+		_, err := loadSettings(configtest.Load(t, "[operator]\nmax_turns_per_hour = "+value+"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-		if err == nil || !strings.Contains(err.Error(), "[watcher] max_turns_per_hour") {
+		if err == nil || !strings.Contains(err.Error(), "[operator] max_turns_per_hour") {
 			t.Fatalf("value %s: error = %v", value, err)
 		}
 	}
 }
 
 func TestSettingsReadIgnoredEventsWithABoardAKindOrBothAndReplaceTheDefault(t *testing.T) {
-	text := "[watcher]\nignored_events = [\n  { board = \"workflows:CI\" },\n  { kind = \"run_started\" },\n  { board = \"workflows:Deploys\", kind = \"run_failed\" },\n]\n"
+	text := "[operator]\nignored_events = [\n  { board = \"workflows:CI\" },\n  { kind = \"run_started\" },\n  { board = \"workflows:Deploys\", kind = \"run_failed\" },\n]\n"
 
 	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 
@@ -61,7 +61,7 @@ func TestSettingsReadIgnoredEventsWithABoardAKindOrBothAndReplaceTheDefault(t *t
 }
 
 func TestSettingsIgnoreNothingForAnEmptyIgnoredEventsList(t *testing.T) {
-	loaded, err := loadSettings(configtest.Load(t, "[watcher]\nignored_events = []\n").Section, configtest.ResolveIn(t.TempDir()))
+	loaded, err := loadSettings(configtest.Load(t, "[operator]\nignored_events = []\n").Section, configtest.ResolveIn(t.TempDir()))
 
 	if err != nil || len(loaded.ignoredEvents) != 0 {
 		t.Fatalf("ignored events = %+v, error = %v", loaded.ignoredEvents, err)
@@ -69,11 +69,11 @@ func TestSettingsIgnoreNothingForAnEmptyIgnoredEventsList(t *testing.T) {
 }
 
 func TestSettingsRejectAnIgnoredEventsEntryWithNeitherBoardNorKindNamingTheEntry(t *testing.T) {
-	text := "[watcher]\nignored_events = [{ kind = \"opened\" }, {}]\n"
+	text := "[operator]\nignored_events = [{ kind = \"opened\" }, {}]\n"
 
 	_, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 
-	if err == nil || !strings.Contains(err.Error(), "[watcher] ignored_events entry 2") {
+	if err == nil || !strings.Contains(err.Error(), "[operator] ignored_events entry 2") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestNewProviderBuildsTheRegisteredProviderWithTheSettings(t *testing.T) {
 }
 
 func TestSettingsReadTiersAndEffort(t *testing.T) {
-	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ntiers = [\"my_drafts\", \"others\"]\neffort = \"xhigh\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	loaded, err := loadSettings(configtest.Load(t, "[operator]\ntiers = [\"my_drafts\", \"others\"]\neffort = \"xhigh\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
 	if err != nil || !reflect.DeepEqual(loaded.tiers, []string{"my_drafts", "others"}) || loaded.effort != "xhigh" {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
@@ -99,18 +99,18 @@ func TestSettingsReadTiersAndEffort(t *testing.T) {
 
 func TestSettingsRejectAnUnknownOrRepeatedTierNamingTheKeyAndListingTheValidOnes(t *testing.T) {
 	for _, list := range []string{"[\"nonsense\"]", "[\"others\", \"others\"]"} {
-		_, err := loadSettings(configtest.Load(t, "[watcher]\ntiers = "+list+"\n").Section, configtest.ResolveIn(t.TempDir()))
+		_, err := loadSettings(configtest.Load(t, "[operator]\ntiers = "+list+"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-		if err == nil || !strings.Contains(err.Error(), "[watcher] tiers") || !strings.Contains(err.Error(), "my_drafts") {
+		if err == nil || !strings.Contains(err.Error(), "[operator] tiers") || !strings.Contains(err.Error(), "my_drafts") {
 			t.Fatalf("list %s: error = %v", list, err)
 		}
 	}
 }
 
 func TestSettingsRejectAnEffortThatIsNotOneOfTheLevelsNamingTheKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\neffort = \"extreme\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	_, err := loadSettings(configtest.Load(t, "[operator]\neffort = \"extreme\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err == nil || !strings.Contains(err.Error(), "[watcher] effort") || !strings.Contains(err.Error(), "xhigh") {
+	if err == nil || !strings.Contains(err.Error(), "[operator] effort") || !strings.Contains(err.Error(), "xhigh") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func TestSettingsResolveTheInstructionsFileAgainstTheConfigurationDirectoryOrThe
 		t.Fatal(err)
 	}
 
-	loaded, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"more.md\"\n").Section, configtest.ResolveIn(directory))
+	loaded, err := loadSettings(configtest.Load(t, "[operator]\ninstructions_file = \"more.md\"\n").Section, configtest.ResolveIn(directory))
 
 	if err != nil || loaded.instructionsFile != filepath.Join(directory, "more.md") {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
@@ -133,7 +133,7 @@ func TestSettingsResolveTheInstructionsFileAgainstTheConfigurationDirectoryOrThe
 		t.Fatal(err)
 	}
 
-	fromHome, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"~/more.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	fromHome, err := loadSettings(configtest.Load(t, "[operator]\ninstructions_file = \"~/more.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
 	if err != nil || fromHome.instructionsFile != filepath.Join(home, "more.md") {
 		t.Fatalf("settings = %+v, error = %v", fromHome, err)
@@ -141,9 +141,9 @@ func TestSettingsResolveTheInstructionsFileAgainstTheConfigurationDirectoryOrThe
 }
 
 func TestSettingsRejectAMissingInstructionsFileNamingTheKey(t *testing.T) {
-	_, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = \"missing.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
+	_, err := loadSettings(configtest.Load(t, "[operator]\ninstructions_file = \"missing.md\"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err == nil || !strings.Contains(err.Error(), "[watcher] instructions_file") {
+	if err == nil || !strings.Contains(err.Error(), "[operator] instructions_file") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -151,9 +151,9 @@ func TestSettingsRejectAMissingInstructionsFileNamingTheKey(t *testing.T) {
 func TestSettingsRejectAnInstructionsFileThatIsADirectory(t *testing.T) {
 	directory := t.TempDir()
 
-	_, err := loadSettings(configtest.Load(t, "[watcher]\ninstructions_file = "+strconv.Quote(directory)+"\n").Section, configtest.ResolveIn(t.TempDir()))
+	_, err := loadSettings(configtest.Load(t, "[operator]\ninstructions_file = "+strconv.Quote(directory)+"\n").Section, configtest.ResolveIn(t.TempDir()))
 
-	if err == nil || !strings.Contains(err.Error(), "[watcher] instructions_file") {
+	if err == nil || !strings.Contains(err.Error(), "[operator] instructions_file") {
 		t.Fatalf("error = %v", err)
 	}
 }

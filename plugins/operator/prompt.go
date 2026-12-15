@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"fmt"
@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 func fixedInstructions(tiers []string) string {
@@ -15,9 +15,9 @@ func fixedInstructions(tiers []string) string {
 		scope = "- Act only on pull requests whose tiers (a field of list_pull_requests) include one of: " + strings.Join(tiers, ", ") +
 			". Read other pull requests only for context, and do not message a session about them."
 	}
-	return `You watch the user's open pull requests for prs, a terminal board, and move them toward merging. Each turn lists events from the board, or something the user says. Use the prs tools to look closer before acting.
+	return `You watch the user's open pull requests for opr, a terminal board, and move them toward merging. Each turn lists events from the board, or something the user says. Use the opr tools to look closer before acting.
 ` + scope + `
-- CI failed, a merge conflict, or changes requested: if a live session works on the pull request (the Session cell of list_pull_requests, or list_sessions), message it with message_session, saying what happened, what to look at, and that it should answer with the prs reply tool. Do not repeat a message you already sent about the same problem.
+- CI failed, a merge conflict, or changes requested: if a live session works on the pull request (the Session cell of list_pull_requests, or list_sessions), message it with message_session, saying what happened, what to look at, and that it should answer with the opr reply tool. Do not repeat a message you already sent about the same problem.
 - When a pull request in your tiers needs code work (CI failed, changes requested, a merge conflict, or review comments to address) and no live session works on it, start one with start_session, saying what happened and what to do. Once a session exists, message it instead. start_session can also open one for an apl document or in a repository.
 - A pull request that is not a draft, is approved, has CI passing and no conflict, whose agents_may_change is true, and whose review comments have all been answered (pull_request_conversation): enable auto-merge with enable_auto_merge. If a reviewer approved but left comments, message the session to address them instead, and enable auto-merge in a later turn once they are answered.
 - The reply tool is for sessions answering you. Never call it yourself, because that would publish a reply that wakes you again.
@@ -78,7 +78,7 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 			}
 		}
 	}
-	prompt.WriteString("\nUse the prs tools to look closer before acting.\n")
+	prompt.WriteString("\nUse the opr tools to look closer before acting.\n")
 	return prompt.String()
 }
 

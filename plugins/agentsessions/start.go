@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentplans"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentplans"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const startCooldown = 10 * time.Minute
@@ -77,7 +77,7 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 		return refuseStart("%v", err)
 	}
 	if startedAt, recent := starter.claim(target.cooldownKey); recent {
-		return refuseStart("prs started a session for %s at %s, and it may still be starting", target.subject, startedAt.Format("15:04"))
+		return refuseStart("opr started a session for %s at %s, and it may still be starting", target.subject, startedAt.Format("15:04"))
 	}
 	return plugin.ToolResult{Command: func() (any, error) {
 		result, err := starter.start(target, prompt)
@@ -211,7 +211,7 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 	if info, err := os.Stat(target.checkout); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("the checkout %s does not exist; no session was started", target.checkout)
 	}
-	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by prs %s. %s", prompt, target.introduction, answerLine(target.sessionName))
+	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by opr %s. %s", prompt, target.introduction, answerLine(target.sessionName))
 	commandLine := make([]string, 0, len(starter.windowCommand)+4)
 	for _, argument := range starter.windowCommand {
 		commandLine = append(commandLine, strings.ReplaceAll(argument, "{directory}", target.checkout))

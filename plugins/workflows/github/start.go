@@ -3,8 +3,8 @@ package github
 import (
 	"strconv"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 func (*provider) StartWorkflow(workflow workflows.Workflow, branch string, values map[string]string) error {

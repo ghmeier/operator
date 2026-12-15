@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 func TestRepositoryChecksReportAnUnreadableRepositoryAsAProblemAndPassTheReadableOne(t *testing.T) {

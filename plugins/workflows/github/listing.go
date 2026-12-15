@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 // A request that sends the entity tag and gets 304 back does not count against the rate limit.

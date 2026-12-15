@@ -1,6 +1,6 @@
 package workflows
 
-import "github.com/ghmeier/pr-tui/internal/registry"
+import "github.com/ghmeier/operator/internal/registry"
 
 type Provider interface {
 	Runs(query RunQuery) ([]Run, error)

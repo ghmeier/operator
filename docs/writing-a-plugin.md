@@ -41,8 +41,8 @@ package tickets
 import (
 	"flag"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func init() {
@@ -202,9 +202,9 @@ it with a lock, or better, put what a cell needs on the row.
 package tickets
 
 import (
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const boardName = "tickets"
@@ -314,9 +314,9 @@ All external commands go through `shell.Run`, which is what tests replace.
 package tickets
 
 import (
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const ticketColumnHeader = "Ticket"
@@ -390,7 +390,7 @@ A blank import in `main.go` registers the plugin:
 `main.go`:
 
 ```go
-_ "github.com/ghmeier/pr-tui/plugins/tickets"
+_ "github.com/ghmeier/operator/plugins/tickets"
 ```
 
 Then name it in the configuration file, as shown above. Registered plugins are all built, and
@@ -514,7 +514,7 @@ An event says what happened, such as a pull request being merged or a run failin
 
 `host.Subscribe(handler)` receives every event that boards and plugins report, one batch per load
 or `Publish`. The handler runs on the update loop, so it returns quickly, and slow work goes in
-the command it returns. The `events` and `watcher` plugins are subscribers.
+the command it returns. The `events` and `operator` plugins are subscribers.
 
 ## Feeds
 
@@ -547,7 +547,7 @@ string, so that the result can grow, and use `plugin.ToolError` for a call that 
 
 ## Setup checks
 
-`prs --setup` checks the machine and the accounts it reads. A plugin registers a `Check` with
+`opr --setup` checks the machine and the accounts it reads. A plugin registers a `Check` with
 `host.AddCheck`, or registers every check of a provider with `host.AddChecksOf(provider)`. A
 check has a `Title` and a `Run` that returns `Finding`s on a background goroutine: a severity
 (`Passed`, `Suggestion`, `Warning`, or `Problem`), what was found, naming the table and key when a

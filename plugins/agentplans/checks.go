@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type aplVersion [3]int

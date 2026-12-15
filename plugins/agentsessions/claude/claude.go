@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
 
 func init() {
@@ -165,7 +165,7 @@ func (provider) StartCommand(name, prompt string) []string {
 }
 
 // SendMessage matches names by prefix, so the relay's name must not start with a real session's name.
-const relayName = "prs board relay (answer with the prs reply tool)"
+const relayName = "opr board relay (answer with the opr reply tool)"
 
 const relayTimeout = 5 * time.Minute
 

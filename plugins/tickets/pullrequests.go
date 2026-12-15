@@ -1,9 +1,9 @@
 package tickets
 
 import (
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const ticketColumnHeader = "Ticket"

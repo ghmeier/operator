@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentplans"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentplans"
 )
 
 type Plan struct {

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"context"
@@ -9,17 +9,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const (
-	eventTurn         = "watcher_turn"
-	eventFailed       = "watcher_failed"
-	eventPaused       = "watcher_paused"
-	eventTodo         = "watcher_todo"
-	eventTodoResolved = "watcher_todo_resolved"
-	eventTodoDone     = "watcher_todo_done"
+	eventTurn         = "operator_turn"
+	eventFailed       = "operator_failed"
+	eventPaused       = "operator_paused"
+	eventTodo         = "operator_todo"
+	eventTodoResolved = "operator_todo_resolved"
+	eventTodoDone     = "operator_todo_done"
 )
 
 var settleDelay = 30 * time.Second

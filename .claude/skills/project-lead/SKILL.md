@@ -1,7 +1,7 @@
 ---
 name: project-lead
 description: >
-  Coordinates larger changes to prs: a new plugin, provider, or host capability, or any change
+  Coordinates larger changes to operator: a new plugin, provider, or host capability, or any change
   that spans packages. Use when asked to "plan this", "coordinate this", "break this down", or
   to add a plugin or provider, and when continuing an existing plan in `.apl/` across sessions.
 ---

@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"strings"
@@ -9,8 +9,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const chatRefresh = time.Second
@@ -39,7 +39,7 @@ type chatScreen struct {
 func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(name string) bool) *chatScreen {
 	input := textinput.New()
 	input.Prompt = "> "
-	input.Placeholder = "Message the watcher"
+	input.Placeholder = "Message the operator agent"
 	input.Cursor.SetMode(cursor.CursorStatic)
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
@@ -178,13 +178,13 @@ func (screen *chatScreen) conversationLines(state conversation) []string {
 		for _, message := range finished.messages {
 			entries = append(entries, screen.messageEntry(message, when))
 		}
-		entries = append(entries, screen.watcherEntry(finished, when))
+		entries = append(entries, screen.operatorEntry(finished, when))
 	}
 	for _, message := range state.queued {
 		entries = append(entries, screen.messageEntry(message, "waiting"))
 	}
 	if state.working {
-		entries = append(entries, []string{ui.DimStyle.Render("Watcher is working…")})
+		entries = append(entries, []string{ui.DimStyle.Render("Operator is working…")})
 	}
 	if state.paused {
 		entries = append(entries, []string{ui.DimStyle.Render("Paused: messages wait until you resume with p in the to-dos list.")})
@@ -239,8 +239,8 @@ func (screen *chatScreen) messageEntry(message, when string) []string {
 	return append([]string{chatHeader("You", when)}, screen.wrapped(message)...)
 }
 
-func (screen *chatScreen) watcherEntry(finished turn, when string) []string {
-	entry := []string{chatHeader("Watcher", when)}
+func (screen *chatScreen) operatorEntry(finished turn, when string) []string {
+	entry := []string{chatHeader("Operator", when)}
 	if finished.failure != "" {
 		for _, line := range screen.wrapped("Failed: " + finished.failure) {
 			entry = append(entry, ui.RedStyle.Render(line))

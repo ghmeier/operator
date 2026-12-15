@@ -9,8 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 var RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
@@ -35,7 +35,7 @@ type editFinishedMessage struct {
 }
 
 func (m *Model) startEdit(index int, edit *Edit) tea.Cmd {
-	file, err := os.CreateTemp("", "prs-edit-*.md")
+	file, err := os.CreateTemp("", "opr-edit-*.md")
 	if err == nil {
 		_, err = file.WriteString(edit.Text)
 		err = cmp.Or(err, file.Close())

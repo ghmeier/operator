@@ -1,4 +1,4 @@
-# prs
+# operator
 
 A terminal board for the work you are waiting on, built from plugins. The first board lists
 open pull requests across the repositories you configure. It shows each one's review state,
@@ -11,8 +11,8 @@ most recently updated.
 With [Homebrew](https://brew.sh), on macOS or Linux:
 
 ```
-brew install --cask ghmeier/tap/prs
-prs --init           # writes a starter configuration file to edit
+brew install --cask ghmeier/tap/opr
+opr --init           # writes a starter configuration file to edit
 ```
 
 This also installs [`gh`](https://cli.github.com), which the GitHub provider uses. Sign in
@@ -20,26 +20,26 @@ once with `gh auth login`. The `v` key also needs [worktrunk](https://worktrunk.
 everything else works without it.
 
 Without Homebrew, download the archive for your machine from the
-[releases page](https://github.com/ghmeier/pr-tui/releases), put `prs` on your `PATH`, and
+[releases page](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and
 install `gh` yourself.
 
 ## Setting up
 
-Run `prs --setup` after installing and after every upgrade. It writes the starter configuration file
+Run `opr --setup` after installing and after every upgrade. It writes the starter configuration file
 when there is none, checks the file and what the enabled plugins need from the machine and your
 accounts, such as a signed-in gh, readable repositories, clones, and claude, and says what to fix.
 It lists the plugins that are off with what each needs, suggests the ones this machine is ready for,
 and exits with status 1 when it finds a problem. It changes nothing else: you or an agent edit the
-file. To hand the job to an agent: "Run prs --setup, fix every problem it reports by editing the
-configuration file it names, consult prs --reference for settings, and run it again until it reports
+file. To hand the job to an agent: "Run opr --setup, fix every problem it reports by editing the
+configuration file it names, consult opr --reference for settings, and run it again until it reports
 no problems."
 
 ## Configuration
 
-`prs` reads a TOML file. Run `prs --init` to write a commented starter file and print its
+`opr` reads a TOML file. Run `opr --init` to write a commented starter file and print its
 path; it will not overwrite an existing file. The file is found at, in order: the
-`--config <path>` flag, `$PRS_CONFIG`, `$XDG_CONFIG_HOME/prs/config.toml`, and
-`~/.config/prs/config.toml`.
+`--config <path>` flag, `$OPR_CONFIG`, `$XDG_CONFIG_HOME/opr/config.toml`, and
+`~/.config/opr/config.toml`.
 
 ```toml
 plugins = ["pull_requests"]        # the plugins to enable, in order; default ["pull_requests"]
@@ -70,22 +70,22 @@ provider = "claude"                # only "claude" is supported; default "claude
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
-[watcher]                          # read only when "watcher" is in plugins; needs [mcp] address
+[operator]                         # read only when "operator" is in plugins; needs [mcp] address
 provider = "claude"                # only "claude" is supported; default "claude"
 model = "sonnet"                   # the model that runs each turn; default "sonnet"
 effort = ""                        # low, medium, high, xhigh or max; default "", which passes no flag
 max_turns_per_hour = 30            # default 30, at least 1
-tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the watcher's scope; this is the default
+tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the operator agent's scope; this is the default
 ignored_events = [                 # events that never wake it; this is the default
   { board = "pull_requests", kind = "opened" },
   { board = "pull_requests", kind = "left" },
   { board = "pull_requests", kind = "closed" },
 ]
 instructions_file = ""             # more instructions, read again every turn; default ""
-instructions = ""                  # added to the watcher's own instructions; default ""
+instructions = ""                  # added to the operator agent's own instructions; default ""
 
 [events]                           # read only when "events" is in plugins; every key is optional
-database = ""                      # default "", which is $XDG_STATE_HOME/prs/events.db or ~/.local/state/prs/events.db
+database = ""                      # default "", which is $XDG_STATE_HOME/opr/events.db or ~/.local/state/opr/events.db
 keep_days = 30                     # events older than this are deleted when the history is first used and once a day after; 0 keeps them forever
 
 [workflows]                        # read only when "workflows" is in plugins
@@ -99,15 +99,15 @@ The repositories and the review team belong to the provider, so they live in the
 after it. Without `review_team`, the `t` key is disabled and no team is highlighted or counted
 as waiting on you.
 
-A path in the file, which is `clone_root`, an `[agent_plans]` repository, `[watcher] instructions_file`,
+A path in the file, which is `clone_root`, an `[agent_plans]` repository, `[operator] instructions_file`,
 and `[events] database`, may start with `~` for your home directory. A relative one is from the
-directory of the configuration file, not the directory `prs` was started in.
+directory of the configuration file, not the directory `opr` was started in.
 
 By default, writing a comment, a review, or a description hands the whole terminal to `$VISUAL` or
-`$EDITOR`. Set `text_command` to run a command beside prs instead, so the diff stays visible
-and usable while you write. The file's path is added as the last argument, and prs reads the file when the
-command exits. With kitty, the example above opens a split next to prs. Turn on remote control over a socket
-in `kitty.conf` and restart kitty:
+`$EDITOR`. Set `text_command` to run a command beside operator instead, so the diff stays visible and
+usable while you write. The file's path is added as the last argument, and operator reads the file when
+the command exits. With kitty, the example above opens a split next to operator. Turn on remote control
+over a socket in `kitty.conf` and restart kitty:
 
 ```
 allow_remote_control socket-only
@@ -115,7 +115,7 @@ listen_on unix:/tmp/kitty
 ```
 
 Use a socket rather than `allow_remote_control yes` alone: without one, `kitty @` talks to kitty
-through the terminal that prs is reading keys from. `--location=vsplit` splits only in kitty's
+through the terminal that operator is reading keys from. `--location=vsplit` splits only in kitty's
 Splits layout (`enabled_layouts splits`). Other terminals can use a wrapper script that opens a
 pane and waits for the editor to exit.
 
@@ -125,15 +125,15 @@ is reported at startup with the file, the table, and the key.
 ## Use
 
 ```
-prs                    # interactive board
-prs --once             # print every board and exit
-prs --bots             # start on bot-authored pull requests
-prs --repo storefront  # start with only this repository selected, as a name or owner/name (repeatable)
-prs --config <path>    # use a configuration file at this path
-prs --init             # write a starter configuration file
-prs --setup            # check the configuration and the machine; exits 1 on a problem
-prs --reference        # print the commented starter, which shows every setting
-prs --version          # print the version
+opr                    # interactive board
+opr --once             # print every board and exit
+opr --bots             # start on bot-authored pull requests
+opr --repo storefront  # start with only this repository selected, as a name or owner/name (repeatable)
+opr --config <path>    # use a configuration file at this path
+opr --init             # write a starter configuration file
+opr --setup            # check the configuration and the machine; exits 1 on a problem
+opr --reference        # print the commented starter, which shows every setting
+opr --version          # print the version
 ```
 
 The State column uses these marks:
@@ -148,7 +148,7 @@ The State column uses these marks:
 | ⏩ | Auto-merge enabled |
 | 💥 | Merge conflicts with the base branch |
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
-| ☐ | The watcher raised a to-do about it. Needs `watcher`. |
+| ☐ | The operator agent raised a to-do about it. Needs `operator`. |
 
 The board's Branch column shows each pull request's head branch, and the Base column the branch it merges into.
 
@@ -203,7 +203,7 @@ Diff view keys:
 | `↑` / `↓`, mouse wheel | Move the line cursor by a line |
 | `pgup` / `pgdn`, `b` / `space` | Move the line cursor by a page |
 | `s` | Toggle split and unified layouts; a file that was added or deleted opens unified, and the key changes only that file |
-| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`) or, when the watcher plugin is on, to the watcher (`w`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, with the same choice as on a line, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
+| `c` | Write a comment in your editor on the line under the cursor, then choose where it goes: post it now (`p`), add it to the pending review (`r`), or, when the agent sessions plugin finds a session working on the pull request, send it to that session (`s`) or, when the operator plugin is on, to the operator agent (`w`). Esc keeps the text for the next `c` on that line. Each file starts with a dim "whole file" row; `c` on it comments on the file as a whole, with the same choice as on a line, and comments already on the file show under that row. On a posted thread it replies, with the same choice minus the review (a reply is posted at once when nothing else is offered), and on a pending comment it edits it (saving nothing removes it) |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
 | `m` | Merge now (squash, after a confirmation, key `m`), or enable or disable auto-merge (squash, key `a`). A draft is marked ready for review first |
@@ -214,7 +214,7 @@ In the diff view, dragging over lines (or double-clicking one) copies their code
 markers and line numbers, from the side of a split row where the drag started. Clicking a line
 moves the cursor to it, and clicking a file in the list shows that file.
 
-Pending comments are kept in memory, so they are lost when `prs` quits. They are posted together when
+Pending comments are kept in memory, so they are lost when `opr` quits. They are posted together when
 you submit a review with `a`.
 
 The description view shows the description, then the pull request's conversation under a "Comments"
@@ -229,7 +229,7 @@ Description view keys:
 | --- | --- |
 | `j` / `k` | Select the next or previous comment, and scroll to it; `k` from the first comment selects none. Scrolling with the arrow keys, the mouse wheel, `space`, `b`, `home`, or `end` does not change the selection |
 | `↑` / `↓`, `pgup` / `pgdn`, `space` / `b` | Scroll by a line or a page; `home` and `end` go to the ends, and the status line shows which lines are on screen |
-| `c` | Write a comment on the conversation in your editor. With a comment selected it is a reply: the editor opens with `@author` and the start of that comment quoted, as the quote reply on github.com does. A conversation has no threads, so the reply is a new comment. Saving asks where it goes: post it to the pull request, or hand it to another plugin's action when one is offered, such as sending it to the watcher (`w`) when the watcher plugin is on. Escaping that question keeps the text for the next `c` on the same comment |
+| `c` | Write a comment on the conversation in your editor. With a comment selected it is a reply: the editor opens with `@author` and the start of that comment quoted, as the quote reply on github.com does. A conversation has no threads, so the reply is a new comment. Saving asks where it goes: post it to the pull request, or hand it to another plugin's action when one is offered, such as sending it to the operator agent (`w`) when the operator plugin is on. Escaping that question keeps the text for the next `c` on the same comment |
 | `e` | Edit the title and the description in your editor: the title on the first line, a blank line, then the description. Saving changes either or both; an empty title is refused. Comments are not part of what you edit |
 | `d` | Mark a draft ready for review, or convert a ready pull request back to draft; the help line shows which |
 | `t` | Request review from the team or one of its members, as on the board; hidden when nobody is left to ask |
@@ -244,7 +244,7 @@ in your local checkouts, newest first, with the pull request numbers each docume
 tags, and its author (whoever first added it to the docs branch, read with git from the checkout's
 `.apl` directory; blank when git cannot say). The author is shown as the account the pull request
 board shows, which the `github` provider looks up with `gh` from the checkout's `origin` remote,
-once per author until `prs` restarts; an author GitHub cannot match, or any author when the lookup
+once per author until `opr` restarts; an author GitHub cannot match, or any author when the lookup
 fails, shows the name git records. It needs `apl` on your `PATH` and is off until you add
 `"agent_plans"` to `plugins`. Each entry of `repositories` must be a directory with a `.apl`
 directory inside, and two entries cannot have the same directory name, because the name is how the
@@ -263,7 +263,7 @@ When `pull_requests` is on too, its board gets a `Plan` column with the title of
 
 When `agent_sessions` is on too, a document that a live agent session has mentioned gets a 🤖 at the
 end of its Status column, and `c` messages that session, from the board or from the document. When
-`watcher` is on too, `C` writes the same message and queues it for the watcher instead, from the
+`operator` is on too, `C` writes the same message and queues it for the operator agent instead, from the
 board or from the document.
 
 ## Agent sessions
@@ -274,7 +274,7 @@ that are working on each pull request, and sends them a message. It is off until
 pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
 
 A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
-session matches a pull request when it has mentioned the pull request's address (prs reads the last
+session matches a pull request when it has mentioned the pull request's address (operator reads the last
 2 MiB of the session's transcript under `~/.claude/projects`), or when it is on the pull request's
 head branch in a checkout of the same repository. A session in a worktree counts as a session of the
 main checkout. On the plans board, a document is marked when a session in a checkout of the same
@@ -284,14 +284,14 @@ and its status.
 `c` writes a message about the selected pull request in your editor, opened on a few lines naming
 the pull request, its address, and its branch, and sends what you save to the session. With several
 matching sessions it asks which one first. Saving the text unchanged sends nothing. Claude Code has
-no command to send a message, so prs runs a one-shot `claude -p` that can only call `SendMessage`,
+no command to send a message, so operator runs a one-shot `claude -p` that can only call `SendMessage`,
 on the model `relay_model`, which takes a few seconds. A session is addressed by its name, so a send
 fails when two live sessions share one; rename one with `/rename`.
 
 When the `[mcp] address` tool server is on, agents can also start a session with the `start_session`
 tool, for a pull request, an apl document, or a repository, when no live session works on it. It opens
 a new terminal tab in the checkout running an interactive `claude` session, with the agent's prompt and
-a line saying how to answer `prs`. A pull request (`pull_request`, its address) uses its checkout
+a line saying how to answer `opr`. A pull request (`pull_request`, its address) uses its checkout
 (`<clone_root>/<repository name>`) and the session name `<repository>-<number>`. A document
 (`repository` and `file`, as the agent plans board names them) uses the checkout that holds it and
 the name `<repository>-<file name without .md>`. A repository alone uses the checkout of any pull
@@ -299,9 +299,9 @@ request or document of that repository on the boards, and the name `<repository>
 an unknown repository is refused with the names the boards have. Only pull requests are limited to
 `agent_tiers`.
 Opening windows depends on your terminal, so it is off until you set `window_command`: the command
-that opens a window or tab. `prs` adds the session's command line at the end and replaces
+that opens a window or tab. `opr` adds the session's command line at the end and replaces
 `{directory}` in any argument with the checkout. The command must return once the window or tab is
-open, as kitty's remote launch does, and not run until the session ends: `prs` stops a command that has
+open, as kitty's remote launch does, and not run until the session ends: `opr` stops a command that has
 not returned after two minutes. For kitty, which needs remote control enabled in
 `kitty.conf` (`allow_remote_control socket-only` with `listen_on`, as described under the editor
 above):
@@ -338,7 +338,7 @@ repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
 # How often a runs or merge queue section refreshes while something in it is in progress. Otherwise
 # sections refresh at the top-level refresh_interval, and so do tabs that are not on screen.
 refresh_interval = "30s"           # a Go duration, at least 1s; default: the top-level refresh_interval
-# Workflows an agent may start through prs's tools, by name or file name, in any of the
+# Workflows an agent may start through opr's tools, by name or file name, in any of the
 # repositories above. Empty, the default, allows none.
 agent_workflows = ["migrate.yml"]
 
@@ -370,7 +370,7 @@ match the names, the statuses, and the triggers that the section lists.
 
 Runs and workflows sections report an event when a run starts and when it finishes: `run_started`,
 `run_succeeded`, `run_failed`, and `run_cancelled`, with who started the run. That covers deploys,
-CI, scheduled jobs, and runs you start from `prs`. Events come from the 50 most recent runs of each
+CI, scheduled jobs, and runs you start from `opr`. Events come from the 50 most recent runs of each
 repository that a section covers, whatever its `status` filter and `limit`, under the board name
 `workflows`, and once for each attempt of a run. See [Events](#events).
 
@@ -434,11 +434,11 @@ dragging copies lines. `/` searches the log, ignoring case: `enter` keeps the qu
 
 ## Tools for agents
 
-`prs` can serve its data and actions to Claude Code, and to any other client of the Model Context
+`opr` can serve its data and actions to Claude Code, and to any other client of the Model Context
 Protocol, so that an agent reads the board as you see it and acts on it. It is off until
 `[mcp] address` is set. The address must be on this machine: `127.0.0.1`, `::1`, or `localhost`,
 with a port. The server runs while the board does, and `--once` never starts it. When the address is
-already in use, `prs` starts without the server and says so in the status line.
+already in use, `opr` starts without the server and says so in the status line.
 
 ```toml
 [mcp]
@@ -448,11 +448,11 @@ address = "127.0.0.1:7341"
 Add it to Claude Code with:
 
 ```sh
-claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp
+claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
 ```
 
 `--scope user` adds it for every directory, which a session needs to use the tools and to answer a
-message that `prs` sent it, wherever it runs. The server accepts only requests addressed to that host and
+message that `opr` sent it, wherever it runs. The server accepts only requests addressed to that host and
 port, and refuses a request from a web page on another site.
 
 The tools:
@@ -466,13 +466,13 @@ The tools:
 | `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), an apl document, or a repository, when no live session works on it. Needs `agent_sessions` and its `window_command`. |
-| `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[watcher] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `watcher`. |
-| `resolve_todo` | Removes an open to-do, with a one-sentence reason. Needs `watcher`. |
+| `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[operator] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `operator`. |
+| `resolve_todo` | Removes an open to-do, with a one-sentence reason. Needs `operator`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
 | `list_workflows` | The workflows that can be started by hand in the configured repositories, with their inputs and whether agents may start them. Needs `workflows`. |
 | `read_job_log` | Why a job of a run failed: its failed steps, the log's error lines with the step each falls in, and an excerpt of the log that ends at its last error line, or at the end of the log when it has none (`lines` long, default 100, at most 1000). It reads the run's failed jobs, or the one named by `job`. Needs `workflows`. |
 | `start_workflow` | Starts a manual run of a workflow, on a branch and with inputs. It only starts the workflows listed in `[workflows] agent_workflows`, and refuses any other. Needs `workflows`. |
-| `reply` | A session's answer to a message from `prs`: it appears as a `session_reply` event. Needs `agent_sessions`. |
+| `reply` | A session's answer to a message from `opr`: it appears as a `session_reply` event. Needs `agent_sessions`. |
 
 `[pull_requests] agent_tiers` is the hard limit on what any agent may change, whichever client calls the
 tools: a tool that changes a pull request refuses one that is in none of the listed tiers, with an error
@@ -482,16 +482,16 @@ defaults to your own pull requests, and widening it is a change to this one line
 agents change nothing. `list_pull_requests` shows `tiers` and `agents_may_change` for each pull request.
 
 There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
-`[mcp] address` is set, every message that `prs` sends to a session ends with the line `To answer,
-call the prs tool reply with session "<name>".`, so a session that has the server added can answer.
+`[mcp] address` is set, every message that `opr` sends to a session ends with the line `To answer,
+call the opr tool reply with session "<name>".`, so a session that has the server added can answer.
 
-## Watcher
+## Operator
 
-The `watcher` plugin runs an agent that wakes when boards report events and moves your pull requests
-toward merging. It is off until you add `"watcher"` to `plugins`, and it needs `[mcp] address`, because
-the agent reads and acts only through the tools that `prs` serves (see "Tools for agents"). It runs
+The `operator` plugin runs an agent that wakes when boards report events and moves your pull requests
+toward merging. It is off until you add `"operator"` to `plugins`, and it needs `[mcp] address`, because
+the agent reads and acts only through the tools that `opr` serves (see "Tools for agents"). It runs
 `claude -p` with your `claude` login, on the model `model`, with those tools as the only ones it may
-use. The first turn of a run of `prs` starts a conversation and later turns continue it, so the agent
+use. The first turn of a run of `opr` starts a conversation and later turns continue it, so the agent
 remembers what it already told a session.
 
 What it does on its own:
@@ -503,59 +503,60 @@ What it does on its own:
   review comment has been answered, it turns on auto-merge. When a reviewer approved but left comments, it
   messages the session to address them first.
 - When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
-- It only acts on pull requests in its tiers, which `[watcher] tiers` sets, and only reads the rest.
+- It only acts on pull requests in its tiers, which `[operator] tiers` sets, and only reads the rest.
 
 What it never does: mark a pull request ready for review, merge one, turn off auto-merge, or request
-reviewers. `prs` has no tool for any of them, and the agent is told to leave them to you. When you have
+reviewers. `opr` has no tool for any of them, and the agent is told to leave them to you. When you have
 to decide or do something, such as a question that a session passes up, a manual step after a merge or
 deploy, or one of those actions, it calls the `add_todo` tool with a title and a detail that carries the
 steps or the question. It raises a to-do for marking ready or merging only when there is a reason beyond
-passing CI or an approval, such as an order to merge in or a timing window. A to-do shows as a row on the
-Watcher board and as a ☐ in the pull request's To-do column, and it stays until you mark it done or the
-watcher resolves it with `resolve_todo`, because the events show you did it or it no longer applies.
-Each turn's prompt lists the open to-dos, so the watcher updates one instead of raising a second. To-dos
-are saved in a file in `$XDG_STATE_HOME/prs` (or `~/.local/state/prs`), so they survive restarting `prs`. On
-the pull request board, `w` opens the to-dos for the selected pull request; the key is only offered while
-there is one. `C` writes a message about the selected pull request in your editor, opened on the same few
-lines as `c` does for a session, and queues it for the watcher, which reads it on its next turn; saving
-it unchanged sends nothing. It works for any pull request, whether or not a session works on it, and on
-the plans board with the lines that name the document, which the watcher reads with `read_document`.
+passing CI or an approval, such as an order to merge in or a timing window. A to-do shows as a row on
+the Operator board and as a ☐ in the pull request's To-do column, and it stays until you mark it done or
+the operator agent resolves it with `resolve_todo`, because the events show you did it or it no longer
+applies. Each turn's prompt lists the open to-dos, so the operator agent updates one instead of raising
+a second. To-dos are saved in a file in `$XDG_STATE_HOME/opr` (or `~/.local/state/opr`), so they survive
+restarting `opr`. On the pull request board, `w` opens the to-dos for the selected pull request; the key
+is only offered while there is one. `C` writes a message about the selected pull request in your editor,
+opened on the same few lines as `c` does for a session, and queues it for the operator agent, which
+reads it on its next turn; saving it unchanged sends nothing. It works for any pull request, whether or
+not a session works on it, and on the plans board with the lines that name the document, which the
+operator agent reads with `read_document`.
 
-Its scope is `[watcher] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is
-the hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and
-raised to-dos for but not changed. A pull request outside `tiers` is only read, an event about it does
-not wake the watcher, and `add_todo` refuses it. The agent is told the tiers, and told that enabling
+Its scope is `[operator] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is the
+hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and raised
+to-dos for but not changed. A pull request outside `tiers` is only read, an event about it does not wake
+the operator agent, and `add_todo` refuses it. The agent is told the tiers, and told that enabling
 auto-merge also needs `agents_may_change` to be true. `effort`, when set, is passed to `claude` as
-`--effort`. `instructions_file` names a file of more instructions, placed after the watcher's own
+`--effort`. `instructions_file` names a file of more instructions, placed after the operator agent's own
 and before `instructions`. A leading `~` is your home directory and a relative path is from the
-directory of the configuration file. It must exist at startup and is read again at the start of
-every turn, so an edit applies to the next turn, and a turn fails if the file cannot be read then.
+directory of the configuration file. It must exist at startup and is read again at the start of every
+turn, so an edit applies to the next turn, and a turn fails if the file cannot be read then.
 
-The watcher wakes on every event that boards and plugins report, such as workflow runs and a
-session's reply, except its own (other than a done to-do) and those `ignored_events` lists. Each entry is a table with a
-`board`, a `kind`, or both; a missing one matches everything. By default it ignores a pull request
-opening, leaving, and closing without a merge. Setting `ignored_events` replaces that list, and an
-empty list ignores nothing. A pull request event wakes the watcher only while its pull request is in
-`tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that was closed
-without merging does not. Your own messages always wake it. It waits for 30 seconds without a new
-event, then starts one turn with everything that arrived. If events keep arriving, it starts the
-turn after 2 minutes anyway. It runs one turn at a time and holds events that arrive during a turn
-for the next. `max_turns_per_hour` limits how many turns start in an hour; at the limit it says on
-the Events board when the next turn may run. Each turn's result appears there too, as a
-`watcher_turn` event with the agent's summary, or a `watcher_failed` event with the error. A to-do the
-watcher raises or updates is a `watcher_todo` event, one it resolves is a `watcher_todo_resolved` event,
-and one you mark done is a `watcher_todo_done` event, which wakes the watcher, so a to-do such as "tell
-me when this is in production" lets it carry on. List `watcher_todo_done` in `ignored_events` to stop
-that. Add the `events` plugin to see them all.
+The operator agent wakes on every event that boards and plugins report, such as workflow runs and a
+session's reply, except its own (other than a done to-do) and those `ignored_events` lists. Each entry
+is a table with a `board`, a `kind`, or both; a missing one matches everything. By default it ignores a
+pull request opening, leaving, and closing without a merge. Setting `ignored_events` replaces that list,
+and an empty list ignores nothing. A pull request event wakes the operator agent only while its pull
+request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
+was closed without merging does not. Your own messages always wake it. It waits for 30 seconds without a
+new event, then starts one turn with everything that arrived. If events keep arriving, it starts the
+turn after 2 minutes anyway. It runs one turn at a time and holds events that arrive during a turn for
+the next. `max_turns_per_hour` limits how many turns start in an hour; at the limit it says on the
+Events board when the next turn may run. Each turn's result appears there too, as a `operator_turn`
+event with the agent's summary, or an `operator_failed` event with the error. A to-do the operator agent
+raises or updates is an `operator_todo` event, one it resolves is an `operator_todo_resolved` event, and
+one you mark done is an `operator_todo_done` event, which wakes the operator agent, so a to-do such as
+"tell me when this is in production" lets it carry on. List `operator_todo_done` in `ignored_events` to
+stop that. Add the `events` plugin to see them all.
 
-The Watcher tab is split side by side. The chat is on the left, two thirds of the width, and the
+The Operator tab is split side by side. The chat is on the left, two thirds of the width, and the
 to-dos are on the right, one third; on a terminal too narrow for two panes, the to-dos sit
 below the chat. The chat has the focus when the tab opens, and it does not hold the keyboard: press
-`enter` to start typing. It shows your messages and the watcher's replies, oldest first, with each
-action the watcher took and whether it failed. Tools that only read are left out, and so are turns
+`enter` to start typing. It shows your messages and the operator agent's replies, oldest first, with each
+action the operator agent took and whether it failed. Tools that only read are left out, and so are turns
 that woke on events and found nothing to do. You type in the line at the bottom of the chat, and it
 follows the newest message until you scroll up. The chat keeps the last 200 turns of this run of
-prs. The to-do list shows each to-do: when it was raised, the pull request it names, such as
+operator. The to-do list shows each to-do: when it was raised, the pull request it names, such as
 `storefront #12`, and its title. When waking is paused, a row at the top
 says so. Until you press `enter`, the chat behaves like any other pane: `←`/`→` move between the
 chat and the to-dos, as on any tab with several boards, and `q` quits. While you type, every
@@ -570,9 +571,9 @@ in the input.
 | `←`/`→` | Move between the chat and the to-dos, unless you are typing |
 | `p` | On the to-dos, pause or resume waking. While paused a row at the top says so, events and messages keep queueing, and no turn starts. On resume, a queued message from you starts a turn at once, and queued events start one after the usual wait. |
 | `x` | Mark the to-do under the cursor done |
-| `C` | Message the watcher about the to-do under the cursor, in your editor |
+| `C` | Message the operator agent about the to-do under the cursor, in your editor |
 
-A session can only answer when the `prs` server is added to it, as described in "Tools for agents".
+A session can only answer when the `opr` server is added to it, as described in "Tools for agents".
 Without it the agent still messages the session, but the session cannot reply.
 
 ## Events
@@ -595,35 +596,35 @@ the board name `workflows`.
 The `events` plugin shows the latest 500 of them on an Events board, like a log: the newest is at
 the bottom, and the cursor follows new events while it is on the last row. Each shows the time, the
 board, and a one-line summary. It is off until you add `"events"` to `plugins`. Events are kept in
-a SQLite file, so the history survives restarts, and `prs` processes that use the same file share
+a SQLite file, so the history survives restarts, and `opr` processes that use the same file share
 it. The `[events]` table sets `database`, the file's path (a relative path is from the
-configuration file's directory; the default is `$XDG_STATE_HOME/prs/events.db`, or
-`~/.local/state/prs/events.db`), and `keep_days`, how many days of events are kept (default 30;
+configuration file's directory; the default is `$XDG_STATE_HOME/opr/events.db`, or
+`~/.local/state/opr/events.db`), and `keep_days`, how many days of events are kept (default 30;
 `0` keeps them forever). Events older than that are deleted when the history is first used, which
 is when the Events board first loads or an event is first saved, and once a day after. With
 `[mcp] address` set, agents can search the whole history with the `search_events` tool, by words
 in the summary or detail, board, kind, a start time, and a limit. The first load of a board only
-sets the baseline, so nothing is reported for the pull requests that were already open when `prs`
+sets the baseline, so nothing is reported for the pull requests that were already open when `opr`
 started. Other plugins can subscribe to the same events through `Host.Subscribe`.
 
 What the feeds report, which are the comments, reviews, and pushes on a pull request and the
-workflow runs, is also caught up when `prs` starts again: it reports the events that were listed
+workflow runs, is also caught up when `opr` starts again: it reports the events that were listed
 while it was closed, from up to 24 hours back. To do that it saves, for each feed, which events it
-had seen and when its last successful poll started, in a file in `$XDG_STATE_HOME/prs` (or
-`~/.local/state/prs`). Each configuration file has its own saved state, named
-`feeds-<twelve characters>.json` after a hash of the file's path, so `--config` and `$PRS_CONFIG`
+had seen and when its last successful poll started, in a file in `$XDG_STATE_HOME/opr` (or
+`~/.local/state/opr`). Each configuration file has its own saved state, named
+`feeds-<twelve characters>.json` after a hash of the file's path, so `--config` and `$OPR_CONFIG`
 do not share it. A feed with no saved state, or a file that cannot be read, starts from a
 baseline as before. A change of state on a board, such as CI turning red, is not caught up. Run
-with `--once`, `prs` neither reads nor writes the file.
+with `--once`, `opr` neither reads nor writes the file.
 
 The pull request, agent plans, and workflow boards also keep their rows from the last session, so
-that `prs` shows them at once instead of "Loading…" and replaces them when the first load lands. The
+that `opr` shows them at once instead of "Loading…" and replaces them when the first load lands. The
 status line then reads "saved 09:15 · refreshing…" until that load finishes, with the date when the
 rows were saved on another day. A few columns keep their values the same way: the CI and line
 counts of a pull request, the last run of a workflow, and the plan and session of an agent plan.
 These are saved after each load that succeeds, in `boards-<twelve characters>.json` beside the feeds
 file, and nothing in them is reported as a change. A file that cannot be read is ignored. Run with
-`--once`, `prs` neither reads nor writes it.
+`--once`, `opr` neither reads nor writes it.
 
 ## Extending
 
@@ -641,7 +642,7 @@ to `plugins` to see it. `CLAUDE.md` describes the package layout and the convent
 Requires Go.
 
 ```
-make install   # builds to ~/.local/bin/prs
+make install   # builds to ~/.local/bin/opr
 make test
 ```
 

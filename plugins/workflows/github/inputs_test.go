@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 const dispatchWithEveryKind = `name: Run Command

@@ -1,9 +1,9 @@
-package watcher
+package operator
 
 import (
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type turn struct {

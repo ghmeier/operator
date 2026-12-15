@@ -1,4 +1,4 @@
-package watcher
+package operator
 
 import (
 	"encoding/json"
@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
-const todoStateKind = "watcher-todos"
+const todoStateKind = "operator-todos"
 
 const todoMark = "☐"
 
@@ -150,7 +150,7 @@ type resolveTodoInput struct {
 func addTodoTool(book *todoBook, tiers []string, publish func(events ...plugin.Event)) plugin.Tool {
 	return plugin.Tool{
 		Name:        "add_todo",
-		Description: "Raises a to-do for something only the person can do or decide. It stays on the Watcher board, and as a mark on its pull request, until the person marks it done or you resolve it, and it survives restarting prs. The detail must stand on its own, because the person may read it hours later. To change an open to-do, pass its id instead of adding a second one about the same thing.",
+		Description: "Raises a to-do for something only the person can do or decide. It stays on the Operator board, and as a mark on its pull request, until the person marks it done or you resolve it, and it survives restarting opr. The detail must stand on its own, because the person may read it hours later. To change an open to-do, pass its id instead of adding a second one about the same thing.",
 		Input:       addTodoInput{},
 		Run: func(call plugin.ToolCall) plugin.ToolResult {
 			input := call.Arguments.(addTodoInput)
@@ -220,7 +220,7 @@ func labelOfPullRequestInTiers(call plugin.ToolCall, tiers []string, url string)
 		}
 		label := row.PullRequest.Label()
 		if !inTiers(row, tiers) {
-			return "", fmt.Errorf("%s is outside [%s] tiers, so the watcher does not raise to-dos for it", label, pluginName)
+			return "", fmt.Errorf("%s is outside [%s] tiers, so the operator agent does not raise to-dos for it", label, pluginName)
 		}
 		return label, nil
 	}
@@ -247,7 +247,7 @@ func todoColumn(book *todoBook) plugin.Column {
 func todoAction(book *todoBook) plugin.Action {
 	return plugin.Action{
 		Key:   "w",
-		Label: "watcher to-dos",
+		Label: "operator to-dos",
 		Applies: func(selection plugin.Selection) bool {
 			return book.has(selection.Row.Key())
 		},

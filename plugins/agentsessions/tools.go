@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const EventSessionReply = "session_reply"
@@ -21,9 +21,9 @@ func (provider replyLineProvider) Send(session Session, message string) error {
 }
 
 func answerLine(sessionName string) string {
-	return fmt.Sprintf("To answer, call the prs tool reply with session %q. "+
-		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like prs-… are unrelated. "+
-		"If you do not have the prs reply tool, tell the user your answer instead.", sessionName)
+	return fmt.Sprintf("To answer, call the opr tool reply with session %q. "+
+		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like opr-… are unrelated. "+
+		"If you do not have the opr reply tool, tell the user your answer instead.", sessionName)
 }
 
 func tools(host *plugin.Host, provider Provider) []plugin.Tool {
@@ -47,7 +47,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 		},
 		{
 			Name:        "reply",
-			Description: "Answers a message that prs sent to this session. It shows the answer in prs, where the person and any watching agent see it.",
+			Description: "Answers a message that opr sent to this session. It shows the answer in opr, where the person and any watching agent see it.",
 			Input:       replyInput{},
 			Run: func(call plugin.ToolCall) plugin.ToolResult {
 				return publishReply(host, call.Arguments.(replyInput))

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/config"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type describedPlugin struct {
@@ -200,7 +200,7 @@ func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
 	if problems {
 		t.Fatalf("a suggestion is not a problem:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http --scope user prs http://127.0.0.1:7341/mcp"})
+	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp"})
 	if strings.Contains(output, "text_command") {
 		t.Fatalf("text_command is checked only when it is set:\n%s", output)
 	}
@@ -214,7 +214,7 @@ func TestMCPAddressIsAWarningWhenInUseAndPassesWhenFree(t *testing.T) {
 	}{
 		"in use": {
 			listenError: errors.New("address already in use"),
-			expected:    []string{"Warnings\n  [mcp] address \"127.0.0.1:7777\" cannot be listened on: address already in use. A running prs may hold it."},
+			expected:    []string{"Warnings\n  [mcp] address \"127.0.0.1:7777\" cannot be listened on: address already in use. A running opr may hold it."},
 			absent:      "is free to serve on",
 		},
 		"free": {
@@ -241,7 +241,7 @@ func TestMCPAddressIsAWarningWhenInUseAndPassesWhenFree(t *testing.T) {
 }
 
 func TestSetupWritesTheStarterWhenThereIsNoFileAndSaysSo(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prs", "config.toml")
+	path := filepath.Join(t.TempDir(), "opr", "config.toml")
 	var output bytes.Buffer
 
 	WriteSetup(&output, path, nil)

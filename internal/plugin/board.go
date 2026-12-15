@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type fetchOrigin struct {

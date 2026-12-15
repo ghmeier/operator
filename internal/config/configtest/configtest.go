@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/operator/internal/config"
 )
 
 func ResolveIn(directory string) func(path string) (string, error) {

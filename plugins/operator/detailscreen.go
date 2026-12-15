@@ -1,12 +1,12 @@
-package watcher
+package operator
 
 import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 const timestampLayout = "2006-01-02 15:04:05"

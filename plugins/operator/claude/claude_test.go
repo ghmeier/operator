@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/watcher"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/operator"
 )
 
 type fakeShell struct {
@@ -54,7 +54,7 @@ func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
 }
 
 func newProvider() *provider {
-	return &provider{settings: watcher.ProviderSettings{
+	return &provider{settings: operator.ProviderSettings{
 		Model: "sonnet", Instructions: func() (string, error) { return "Watch the pull requests.", nil },
 		ToolServerURL: "http://127.0.0.1:7341/mcp",
 	}}
@@ -92,7 +92,7 @@ func TestWakeAsksForTheInstructionsOnEveryTurnAndFailsWhenTheyCannotBeRead(t *te
 	if firstErr != nil || secondErr != nil || thirdErr == nil || !strings.Contains(thirdErr.Error(), "cannot be read") {
 		t.Fatalf("errors = %v, %v, %v", firstErr, secondErr, thirdErr)
 	}
-	if len(fake.commands) != 2 || !strings.HasSuffix(strings.Join(fake.commands[0], " "), "first instructions --name prs-watcher") ||
+	if len(fake.commands) != 2 || !strings.HasSuffix(strings.Join(fake.commands[0], " "), "first instructions --name opr-operator") ||
 		!strings.Contains(strings.Join(fake.commands[1], " "), "edited instructions") {
 		t.Fatalf("commands = %q", fake.commands)
 	}
@@ -112,13 +112,13 @@ func TestFirstWakeStartsAConversationAndLaterOnesResumeIt(t *testing.T) {
 	}
 	line := func(sessionFlag string) string {
 		return "claude -p " + sessionFlag + " session-1 --model sonnet --setting-sources=project --strict-mcp-config " +
-			`--mcp-config={"mcpServers":{"prs":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
-			"--allowed-tools=mcp__prs --disallowed-tools=mcp__prs__reply --tools= --output-format stream-json --verbose --append-system-prompt Watch the pull requests. --name prs-watcher"
+			`--mcp-config={"mcpServers":{"opr":{"type":"http","url":"http://127.0.0.1:7341/mcp"}}} ` +
+			"--allowed-tools=mcp__opr --disallowed-tools=mcp__opr__reply --tools= --output-format stream-json --verbose --append-system-prompt Watch the pull requests. --name opr-operator"
 	}
 	if len(fake.commands) != 2 || strings.Join(fake.commands[0], " ") != line("--session-id") || strings.Join(fake.commands[1], " ") != line("--resume") {
 		t.Fatalf("commands = %q", fake.commands)
 	}
-	expectedDirectory := filepath.Join(fake.cache, "prs", "watcher")
+	expectedDirectory := filepath.Join(fake.cache, "opr", "operator")
 	if info, err := os.Stat(expectedDirectory); err != nil || !info.IsDir() {
 		t.Fatalf("the working directory %s was not made: %v", expectedDirectory, err)
 	}
@@ -144,11 +144,11 @@ func TestWakeFailsWithoutRunningClaudeWhenThereIsNoCacheDirectory(t *testing.T) 
 const stream = `{"type":"system","subtype":"init"}
 
 not json at all
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01","name":"mcp__prs__list_pull_requests","input":{},"caller":{"type":"direct"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01","name":"mcp__opr__list_pull_requests","input":{},"caller":{"type":"direct"}}]}}
 {"type":"rate_limit_event"}
 {"type":"user","message":{"content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"[...]"}]}}
 {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"","signature":"x"}]}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_02","name":"mcp__prs__enable_auto_merge","input":{"url": "https://github.com/acme/storefront/pull/1"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_02","name":"mcp__opr__enable_auto_merge","input":{"url": "https://github.com/acme/storefront/pull/1"}}]}}
 {"type":"user","message":{"content":[{"tool_use_id":"toolu_02","type":"tool_result","content":"refused","is_error":true}]}}
 {"type":"user","message":{"content":"a plain string"}}
 {"type":"assistant","message":{"content":[{"type":"text","text":"Nothing to do"}]}}
@@ -160,7 +160,7 @@ func TestWakeReturnsTheToolCallsInOrderWithTheNamesAndInputsTidied(t *testing.T)
 
 	reply, err := newProvider().Wake(context.Background(), "prompt")
 
-	expected := []watcher.ToolUse{
+	expected := []operator.ToolUse{
 		{Name: "list_pull_requests"},
 		{Name: "enable_auto_merge", Input: `{"url":"https://github.com/acme/storefront/pull/1"}`, Failed: true},
 	}

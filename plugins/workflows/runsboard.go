@@ -3,8 +3,8 @@ package workflows
 import (
 	"slices"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type RunRow struct {

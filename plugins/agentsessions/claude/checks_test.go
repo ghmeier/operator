@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 const toolServerURL = "http://127.0.0.1:7341/mcp"
@@ -26,7 +26,7 @@ func stubClaude(t *testing.T, installed bool, registration *string) *[][]string 
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		*commands = append(*commands, arguments)
 		if registration == nil {
-			return nil, errors.New("No MCP server found with name: prs.")
+			return nil, errors.New("No MCP server found with name: opr.")
 		}
 		return []byte(*registration), nil
 	}
@@ -42,7 +42,7 @@ func runChecks(provider provider) []plugin.Finding {
 }
 
 func registrationAt(url string) *string {
-	registration := "prs:\n  Scope: User config (available in all your projects)\n  Status: Connected\n  Type: http\n  URL: " + url + "\n"
+	registration := "opr:\n  Scope: User config (available in all your projects)\n  Status: Connected\n  Type: http\n  URL: " + url + "\n"
 	return &registration
 }
 
@@ -62,10 +62,10 @@ func TestChecksWarnWithTheAddCommandWhenClaudeCodeHasNoServerNamedPrs(t *testing
 	findings := runChecks(provider{toolServerURL: toolServerURL})
 
 	last := findings[len(findings)-1]
-	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user prs "+toolServerURL) {
+	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user opr "+toolServerURL) {
 		t.Fatalf("findings = %+v", findings)
 	}
-	if expected := []string{"claude", "mcp", "get", "prs"}; !slices.Equal((*commands)[0], expected) {
+	if expected := []string{"claude", "mcp", "get", "opr"}; !slices.Equal((*commands)[0], expected) {
 		t.Fatalf("command = %v, expected %v", (*commands)[0], expected)
 	}
 }
@@ -76,7 +76,7 @@ func TestChecksWarnWhenTheServerNamedPrsPointsAtAnotherAddress(t *testing.T) {
 	findings := runChecks(provider{toolServerURL: toolServerURL})
 
 	last := findings[len(findings)-1]
-	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user prs "+toolServerURL) {
+	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user opr "+toolServerURL) {
 		t.Fatalf("findings = %+v", findings)
 	}
 }

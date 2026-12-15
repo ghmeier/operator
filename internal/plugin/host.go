@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/config"
+	"github.com/ghmeier/operator/internal/config"
 )
 
 var reservedKeys = []string{"up", "k", "down", "j", "pgup", "pgdown", "home", "end", "f", "r", "q", "tab", "shift+tab", "left", "right", "h", "l", "ctrl+c"}

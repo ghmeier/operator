@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/ui"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func TestDurationTextKeepsSecondsOnlyForShortDurations(t *testing.T) {

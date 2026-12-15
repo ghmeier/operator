@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ghmeier/pr-tui/internal/plugin"
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/agentsessions"
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
 
 func init() {
@@ -22,7 +22,7 @@ func (provider provider) Checks() []plugin.Check {
 		})}
 	}}}
 	if provider.toolServerURL != "" {
-		checks = append(checks, plugin.Check{Title: "claude mcp prs", Run: provider.checkRegistration})
+		checks = append(checks, plugin.Check{Title: "claude mcp opr", Run: provider.checkRegistration})
 	}
 	return checks
 }
@@ -32,24 +32,24 @@ func (provider provider) checkRegistration() []plugin.Finding {
 		return nil
 	}
 	url := provider.toolServerURL
-	add := "claude mcp add --transport http --scope user prs " + url
-	output, err := shell.Run("claude", "mcp", "get", "prs")
+	add := "claude mcp add --transport http --scope user opr " + url
+	output, err := shell.Run("claude", "mcp", "get", "opr")
 	switch {
 	case err != nil:
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
-			Text:     "Claude Code has no MCP server named prs, so your own Claude sessions cannot read the boards.",
+			Text:     "Claude Code has no MCP server named opr, so your own Claude sessions cannot read the boards.",
 			Fix:      "Run: " + add,
 		}}
 	// The output layout is Claude Code's to change, so the address is searched for, not parsed.
 	case !strings.Contains(string(output), url):
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
-			Text:     fmt.Sprintf("Claude Code's MCP server named prs is not at %s, so your own Claude sessions cannot read the boards.", url),
-			Fix:      "Run: claude mcp remove prs --scope user, then: " + add,
+			Text:     fmt.Sprintf("Claude Code's MCP server named opr is not at %s, so your own Claude sessions cannot read the boards.", url),
+			Fix:      "Run: claude mcp remove opr --scope user, then: " + add,
 		}}
 	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: "Claude Code has an MCP server named prs at " + url + "."}}
+	return []plugin.Finding{{Severity: plugin.Passed, Text: "Claude Code has an MCP server named opr at " + url + "."}}
 }
 
 func suggestAgentSessions() []plugin.Finding {

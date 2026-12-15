@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/config"
-	"github.com/ghmeier/pr-tui/internal/shell"
+	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 type Check struct {
@@ -118,7 +118,7 @@ func mcpAddressFindings(address string) []Finding {
 		return []Finding{{
 			Severity: Suggestion,
 			Text:     "[mcp] address is not set, so agents cannot read the boards.",
-			Fix: fmt.Sprintf("Set [mcp] address = %q, then run: claude mcp add --transport http --scope user prs http://%s/mcp",
+			Fix: fmt.Sprintf("Set [mcp] address = %q, then run: claude mcp add --transport http --scope user opr http://%s/mcp",
 				recommendedMCPAddress, recommendedMCPAddress),
 		}}
 	}
@@ -126,8 +126,8 @@ func mcpAddressFindings(address string) []Finding {
 	if err != nil {
 		return []Finding{{
 			Severity: Warning,
-			Text:     fmt.Sprintf("[mcp] address %q cannot be listened on: %v. A running prs may hold it.", address, err),
-			Fix:      "Quit the other prs, or set [mcp] address to a port that is free.",
+			Text:     fmt.Sprintf("[mcp] address %q cannot be listened on: %v. A running opr may hold it.", address, err),
+			Fix:      "Quit the other opr, or set [mcp] address to a port that is free.",
 		}}
 	}
 	listener.Close()
@@ -162,7 +162,7 @@ func (host *Host) runChecks() []Finding {
 			checked = []Finding{{
 				Severity: Warning,
 				Text:     fmt.Sprintf("The check %q did not finish within %s.", check.Title, checkTimeLimit),
-				Fix:      "Run prs --setup again; if it keeps timing out, check the network and the tools the check uses.",
+				Fix:      "Run opr --setup again; if it keeps timing out, check the network and the tools the check uses.",
 			}}
 		}
 		for _, finding := range checked {
@@ -188,12 +188,12 @@ func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding,
 	}
 }
 
-const referenceLine = "Every setting, with comments: prs --reference"
+const referenceLine = "Every setting, with comments: opr --reference"
 
 func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) {
 	created, err := writeStarterIfMissing(path)
 	if created {
-		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run prs --setup again)\n\n", path)
+		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run opr --setup again)\n\n", path)
 	} else {
 		fmt.Fprintf(out, "Configuration: %s\n\n", path)
 	}

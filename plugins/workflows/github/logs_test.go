@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ghmeier/pr-tui/plugins/workflows"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 const jobLogResponse = "\ufeff2026-12-12T23:19:36.5048219Z Current runner version: '2.338.2'\n" +

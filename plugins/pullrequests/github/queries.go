@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ghmeier/pr-tui/internal/shell"
-	"github.com/ghmeier/pr-tui/plugins/pullrequests"
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 // GitHub returns at most 100 pull requests per query, so the order decides which ones a large repository lists.

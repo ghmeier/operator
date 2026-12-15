@@ -4,23 +4,23 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-`prs` is a terminal board for monitoring work, written in Go with
-[Bubble Tea](https://github.com/charmbracelet/bubbletea). Its first board lists open pull
-requests across configured repositories and lets you read diffs, comment, and act on them.
-Everything a person can vary lives in a configuration file, and features are plugins.
+operator is a terminal board for monitoring work, written in Go with
+[Bubble Tea](https://github.com/charmbracelet/bubbletea). You start it with `opr`. Its first
+board lists open pull requests across configured repositories and lets you read diffs, comment, and
+act on them. Everything a person can vary lives in a configuration file, and features are plugins.
 
 ## Commands
 
 ```bash
 make test                          # go test -race ./...
-make install                       # builds to ~/.local/bin/prs
+make install                       # builds to ~/.local/bin/opr
 go vet ./... && gofmt -l .         # both must be clean before a commit
 go test ./internal/plugin/ -run TestName   # one package or one test while iterating
 go run . --config <file> --once    # print every board and exit; read-only
 git tag v0.2.0 && git push origin v0.2.0   # release: builds binaries and updates the Homebrew tap
 ```
 
-Never run a bare `go build ./...` or `go build .` in the repository: it writes a `pr-tui`
+Never run a bare `go build ./...` or `go build .` in the repository: it writes an `operator`
 binary into the working tree. Use `make install`, or pass `-o` with a path outside the
 repository.
 
@@ -39,8 +39,8 @@ plugins/pullrequests/pullrequeststest  a small fake provider for tests of plugin
 plugins/workflows              the workflow runs plugin: one board per configured section, its run screen, and the Provider interface
 plugins/workflows/github       the GitHub Actions provider; the only other package that runs gh
 plugins/events                 the events plugin: a board of the latest events that boards and plugins report
-plugins/watcher                the watcher plugin: wakes an agent on board events, its loop, and the Provider interface
-plugins/watcher/claude         the Claude provider; the only watcher package that runs claude
+plugins/operator               the operator plugin: wakes an agent on board events, its loop, and the Provider interface
+plugins/operator/claude        the Claude provider; the only operator package that runs claude
 plugins/tickets                the example plugin from the guide; ships disabled, built from main.go
 docs                           the guide to writing a plugin; its code blocks are plugins/tickets
 ```
@@ -91,7 +91,7 @@ A provider is a data source behind a plugin. The pull request plugin only talks 
 
 ## Configuration
 
-The file is `~/.config/prs/config.toml`, or the path given by `--config`, `$PRS_CONFIG`, or
+The file is `~/.config/opr/config.toml`, or the path given by `--config`, `$OPR_CONFIG`, or
 `$XDG_CONFIG_HOME`. The top level holds `plugins`, `refresh_interval`, and `[editor]`.
 Every other table belongs to exactly one plugin or provider, which decodes it strictly
 through `host.Section`. An unknown key or table is an error that names the file once.
