@@ -1,10 +1,10 @@
 ---
 title: Rename to operator
-status: draft
+status: active
 tags: [rename, release]
 created: 2026-12-15
 updated: 2026-12-15
-next_step: Get approval, then dispatch step 1 (the rename) on branch rename-to-operator from main.
+next_step: Step 1 (rename) dispatched on branch rename-to-operator; refactor pass and verification next.
 ---
 # Rename to operator
 
