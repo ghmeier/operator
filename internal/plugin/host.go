@@ -79,7 +79,7 @@ func (host *Host) setUp(file *config.File, available []Plugin) error {
 	for _, name := range file.Plugins {
 		index := slices.Index(names, name)
 		if index < 0 {
-			return fmt.Errorf("plugins contains unknown plugin %q; registered plugins: %s", name, strings.Join(names, ", "))
+			return fmt.Errorf("plugins contains unknown plugin %q; registered plugins: %s%s", name, strings.Join(names, ", "), config.RenamedPluginHint(name))
 		}
 		if slices.Contains(enabled, name) {
 			return fmt.Errorf("plugins lists %q more than once", name)

@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 
@@ -10,6 +11,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/migration"
 	"github.com/ghmeier/operator/internal/plugin"
 	_ "github.com/ghmeier/operator/plugins/agentplans"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
@@ -38,6 +40,13 @@ func buildHost(path string) (*plugin.Host, error) {
 		return nil, err
 	}
 	return plugin.NewHost(path, file, plugin.Registered())
+}
+
+func moveFromPrsUnlessReadOnly(path string, once bool, out io.Writer) error {
+	if once {
+		return nil
+	}
+	return migration.MoveFromPrs(path, out)
 }
 
 func terminalWidth() int {
@@ -72,6 +81,9 @@ func main() {
 
 	path, err := config.ResolvePath(*configurationFlag)
 	if err != nil {
+		fail(err)
+	}
+	if err := moveFromPrsUnlessReadOnly(path, *once, os.Stderr); err != nil {
 		fail(err)
 	}
 	if *initialize {

@@ -286,6 +286,16 @@ func TestRejectUnknownSectionsNamesTheSectionNobodyReads(t *testing.T) {
 	}
 }
 
+func TestRejectUnknownSectionsTellsAWatcherTableThatItIsNowOperator(t *testing.T) {
+	file := mustLoadText(t, "[watcher]\n"+sectionsText)
+
+	err := file.RejectUnknownSections("pull_requests", "github")
+
+	if err == nil || !strings.Contains(err.Error(), "[watcher] is now [operator]; run opr once to update the file.") {
+		t.Fatalf("error = %v, expected the hint about [operator]", err)
+	}
+}
+
 func TestSectionDecodesAMissingTableAsEmpty(t *testing.T) {
 	file := mustLoadText(t, "")
 	var target struct {

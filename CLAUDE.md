@@ -30,6 +30,7 @@ repository.
 main.go                        flags, configuration, wiring; nothing else
 internal/config                the TOML file: top-level settings, strict per-table decoding, --init
 internal/plugin                the host: plugin registry, boards, columns, actions, screens, facets, tabs
+internal/migration             moves a prs setup to opr on first run: directories, state file names, the configuration file
 internal/ui                    styles, segments, and text helpers shared by everything
 internal/shell                 runs external commands; tests replace shell.Run
 internal/registry              the provider registry that each plugin with providers holds
