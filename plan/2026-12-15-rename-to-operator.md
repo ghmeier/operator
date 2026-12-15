@@ -1,10 +1,10 @@
 ---
 title: Rename to operator
-status: active
+status: completed
 tags: [rename, release]
 created: 2026-12-15
 updated: 2026-12-15
-next_step: The user runs make install and opr once on main, re-registers the MCP server as opr, then tags v0.10.0 and pastes the release notes below into the GitHub release.
+next_step: Done. The prs cask in ghmeier/homebrew-tap stays until the user removes it.
 ---
 # Rename to operator
 
