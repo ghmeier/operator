@@ -3,7 +3,7 @@ title: Event feeds
 status: completed
 tags: [host, events, pull-requests]
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-15
 next_step: The user posts a comment from prs and checks the Events board shows it once, with its author. Then push main and tag a release.
 ---
 # Event feeds
@@ -117,18 +117,3 @@ One branch, because the host feature needs its first real use in the same change
   loses the oldest of them.
 - **Watcher:** the kinds stay the same, so it keeps working. Events will now carry an actor, and that
   could later let the watcher skip your own events if wanted.
-
-## Notes and decisions
-- 2026-12-07: Approved by the user. Goal they stated: make it easy for new features and plugins to publish
-  to and consume the event stream, so the API is worth getting right now.
-- 2026-12-07: Added `Effect.After`, a command started once `Command` succeeds. It was needed so an action can poll the
-  feed after its command, because `Then` runs alongside the command.
-- 2026-12-07: Review fixes, all in the host so every feed gets them. A feed never runs two polls at once.
-  Events dated more than 5 minutes before the first poll are dropped, so a pull request that enters the polled
-  set does not replay its history. Ids from the current poll are never evicted. The host attaches the board's
-  row to an event that names a board and row key but has none. The events store's unique index is on
-  (board, source_id). The timeline query orders by most recently updated, like the board.
-- 2026-12-07: A separate fix: the watcher's quiet period restarted on a wake-up signal that arrived late,
-  even with no new event (297afce, 5265cb8). This made TestFailedTurnPublishesTheError flaky.
-- Left alone: a failed timeline query for one repository skips the whole poll. Events while prs was closed are
-  not reported. `last: 10` items for each pull request between polls.

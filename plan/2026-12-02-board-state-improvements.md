@@ -3,7 +3,7 @@ title: Base branch, conflict mark, ready-on-merge, and state marks in screen hea
 status: completed
 tags: [plugins, pullrequests]
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-15
 next_step: Done; merged and released in v0.6.1.
 ---
 # Base branch, conflict mark, ready-on-merge, and state marks in screen headers
@@ -52,11 +52,3 @@ The three touch different files (step 1: types, github queries, columns; step 2:
 - `mergeable` is computed lazily by GitHub and can read `UNKNOWN` on the first load. Accepted: the mark appears on a later refresh.
 - Asking for `mergeable` on 100 pull requests per repository might slow the main query. Step 1 checks with a read-only `--once` run; if it is noticeably slower, move it into the CI states query, which already loads in the background.
 - Header width: marks plus line counts take room from the title on narrow terminals. The title is what truncates.
-
-## Notes and decisions
-
-- 2026-12-02: The user asked for a "head" column; they meant the base branch. Header "Base".
-- 2026-12-02: Conflict mark is 💥 (user's choice).
-- 2026-12-02: Asking for `mergeable` showed no measurable slowdown in a read-only run, so it stays in the main query.
-- 2026-12-02: Marking a draft ready first is now one helper, `afterMarkingReady` in actions.go, shared by merge now, auto-merge, and review requests.
-- 2026-12-02: The three branches merge together cleanly; the combined tree passes all tests.

@@ -3,7 +3,7 @@ title: Agent plans board
 status: completed
 tags: [plugins, agent-plans]
 created: 2026-11-13
-updated: 2026-11-13
+updated: 2026-12-15
 next_step: None; all steps are on main.
 ---
 # Agent plans board
@@ -108,18 +108,3 @@ one user.
 - `#123` references can be issue numbers or another repository's pull requests. Accepted.
 - Base-name matching fails for a checkout whose directory differs from the repository name.
   A table form of the setting can be added later if that comes up.
-
-## Notes and decisions
-
-- 2026-11-13: The user chose its own list of checkout paths, body references plus branch
-  links, all doc types with a Type filter, and an in-app markdown view on enter.
-- 2026-11-13: Step 1 verified (vet, gofmt, 390 tests, `--once` on gazebo and prs). `apl ls
-  --json` takes about 0.36s for gazebo's 368 docs; body reads add little. Left alone: the
-  `/pull/123` pattern is GitHub's URL shape, accepted as a text heuristic; the Type facet's
-  start on `plan` is compiled in (apl's built-in type, so neutral). Branches are chained
-  locally; whether to open pull requests or fast-forward `main` is asked at the end.
-- 2026-11-13: The user chose to fast-forward `main` rather than open pull requests.
-- 2026-11-13: The markdown renderer no longer supplies "No description."; each screen words its
-  own empty state.
-- 2026-11-13: Step 3 verified against gazebo's existing links: #21260 and #21259 show
-  "Firefox extension support" in the Plan column. `main` fast-forwarded to `697768b`.

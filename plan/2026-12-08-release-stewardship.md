@@ -3,7 +3,7 @@ title: Release stewardship before v0.8.0
 status: completed
 tags: [release]
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-15
 next_step: Done. See handoff/2026-12-08-release-stewardship.
 ---
 # Release stewardship before v0.8.0
@@ -86,18 +86,3 @@ Order: A1 first (others use its shell API). B, D, F run in parallel with A1 (dis
 - Per-frame rendering cache for board cells and heights (host audit item 6). A larger refactor; measure first.
 - Dropping the events store migration code.
 - agentplans loading checkouts in parallel.
-
-## Notes and decisions
-- 2026-12-08: Audit run; plan drafted.
-- 2026-12-08: User approved. Run events become a plugin-level Feed (D). A COMMENTED review with an empty body is reported as commented on the diff (C). Branches land by local fast-forward of main after verification; no pull requests, no pushes.
-- 2026-12-08: D waits for A1 because both touch workflows/runsboard.go.
-- 2026-12-08: B landed (411b650). The prune failure no longer blocks recording or loading; it shows on the Events board.
-- 2026-12-08: A1 landed (3354117). The review caught that a 2-minute limit would kill editors, the text command, and claude turns; those use shell.RunUntilExit or RunInWithInputContext.
-- 2026-12-08: F landed (9a4be4a).
-- 2026-12-08: The README Events paragraph still has one overlong line; G rewraps it.
-- 2026-12-08: A2 landed (84129b1). A feed failure does not replace the notice of a command still running.
-- 2026-12-08: E landed (f02bb88). Added Host.OnShutdown and Model.Shutdown, called from main after the program ends, so the watcher can cancel its turn on quit.
-- 2026-12-08: D landed (20eb2ef). Deriving the run screen header from jobs was wrong for multi-stage runs, so the Provider gained Run(run) and the screen reloads the run. Run events read the 50 most recent runs per repository, under board name "workflows". Left alone: the Last run fallback cache keeps a status for up to an hour, which only matters for a workflow outside the 100 most recent runs.
-- 2026-12-08: C landed (ef04854). G landed (5f9d014): host.ResolvePath replaced Host.ConfigDirectory.
-- 2026-12-08: An Opus code review of the landed work found nothing blocking. Its five findings landed as an extra branch, steward-review-fixes (33ff39e): the delete retry backs off an hour, a command that exits successfully while a child it started still holds its output no longer counts as failed, the chat follows after a height change, the window_command limit is documented, and the relay has a 5-minute limit.
-- 2026-12-08: C added ToolResult.After to the host (used by enable_auto_merge). Team members are re-listed at most hourly, because a Load cannot tell a manual refresh from an automatic one.

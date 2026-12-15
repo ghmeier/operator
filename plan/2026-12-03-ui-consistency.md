@@ -4,7 +4,7 @@ status: completed
 next_step: Done; all three steps landed on main (not pushed).
 tags: [ui, host]
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-15
 ---
 # Consistent screen frame, scrolling, and copy
 
@@ -112,12 +112,3 @@ Each step is one branch from `main`, in order, because they all touch the same s
 - Changing the `Screen` interface touches every screen and many tests that assert on screen views. Step 1 goes first because it is the widest change and the others build on its frame.
 - Moving screen notices to the board means a notice arrives one message later (through a command). Tests that read the view straight after `Update` must run the returned command; `plugintest` already does this for effects.
 - Clearing notices on a key may hide a failure the user did not read; a running command keeps "Working…" in place.
-
-## Notes and decisions
-
-- 2026-12-03: Research by three agents (info bars, mouse and copy, duplication). `shell.WriteClipboard` always returns nil because OSC 52 cannot report failure; left alone.
-- 2026-12-03: The user approved the plan and chose to land each branch locally (fast-forward main) instead of opening pull requests. Copy: drag on every screen, plus a double click that copies a board cell or a screen line. The user suggested shift+click for single copy; it was dropped because kitty, Ghostty, iTerm2, and WezTerm keep shift+click for their own selection while an app has the mouse. Board rows are not drag-selectable. Notices clear on the next key press.
-- 2026-12-03: screen-frame landed. Beyond the brief: a key press keeps "Writing in your editor…" (that command is not counted as running) and does not clear a notice while a question or choice waits. Notices that screens send themselves, such as "Posting comment…", are not counted commands, so a key clears them. The run screen header is one line. Failed loads in the document and run screens show a dim placeholder body. `updateDescription` puts its failure notice first in a `tea.BatchMsg` to let an open screen's more specific notice win, but the commands in a batch run concurrently, so the order is not guaranteed; the comment claiming it is gets corrected in step 2.
-- 2026-12-03: shared-scrolling landed. `Viewport.Scroll` takes the line count so `end` needs no sentinel. The diff screen now pages with b and space; an earlier test pinned them as no-ops with no recorded reason, and it was replaced. Bubble Tea v1.3.10 runs a batch's commands concurrently (`execBatchMsg`), so the description save's failure notice and an open screen's notice can arrive in either order; the comment that said otherwise is gone.
-- 2026-12-03: select-to-copy landed. Beyond the brief: `ui.Body`, `ui.HeaderLines`, `ui.LineMouse` (with `HandleScrolled` for viewport screens), and plugintest `Click`, `Drag`, `ReplaceClipboard`, `FreezeClock`. The code review found that a double click on a run screen job other than the cursor job copied nothing or the wrong line, because the first press re-lays out the lines. Double clicks are now keyed by terminal row and copy the text under the first press. A press that moves the run screen's cursor starts no selection. `SelectedText` turns a leading cursor marker into a space.
-- 2026-12-03: Left alone: the form's escape label is now the host's "esc back" although escape discards the form; notices a screen sends itself ("Posting comment…", "Updating description…") are not counted as running, so any key clears them while the post is in flight; `shell.WriteClipboard` cannot report an OSC 52 failure.

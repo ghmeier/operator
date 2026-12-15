@@ -4,7 +4,7 @@ status: completed
 tags: [pull-requests, host]
 next_step: Done; pull request #19 merged. A release is the user's call.
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-15
 ---
 # Request review from the team or one of its members
 
@@ -80,10 +80,3 @@ and the README rows for `t` are reworded.
   implementer builds and tests it first.
 - Listing team members needs the `read:org` scope, which gh's default login has. Without it the
   menu still offers the team.
-
-## Notes and decisions
-
-- 2026-11-24: The user chose the team plus its members over a members-only display, and a
-  scrolling, filterable list over cutting the list at nine options.
-- 2026-11-24: The plugin sorts members again and matches the author and requested users ignoring case. If listing members fails, nothing on screen says why the list has only the team. Both were left as they are.
-- 2026-11-24: In kitty 0.43.1, `kitty @ launch --wait-for-child-to-exit` never returned, so the documented `text_command` left "Writing in your editor…" on screen forever. Upgrading kitty to 0.51.1 fixed it, so the polling workaround (#18) was closed and the user's config restored.

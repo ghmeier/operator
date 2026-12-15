@@ -4,7 +4,7 @@ status: completed
 tags: [pull-requests, host, configuration]
 next_step: Done; https://github.com/ghmeier/pr-tui/pull/14 and pull request #13 merged.
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-15
 ---
 # Actions that fit the pull request, arrow keys for diff sides, and an editor beside prs
 
@@ -65,11 +65,3 @@ mouse restore needed), with the notice "Writing in your editor…" on the board,
 ## Risks
 - Two branches touch README and possibly `internal/plugin/plugin.go`; the second to land rebases.
 - kitty remote control is off in the user's kitty.conf; the README must say how to turn it on.
-
-## Notes and decisions
-- 2026-11-24: Labels name the action, not the state ("d ready" marks a draft ready). Configuration key
-  `text_command` chosen by the lead; cheap to rename.
-- 2026-11-24: kitty remote control must go over a socket (`allow_remote_control socket-only` plus
-  `listen_on`); without one, `kitty @` talks through the terminal prs reads keys from. README says so.
-- 2026-11-24: Left alone: left/right set the comment side even in the unified layout (harmless, help hides
-  them there); an empty static Label still only hides an action, while an empty LabelFor also disables it.

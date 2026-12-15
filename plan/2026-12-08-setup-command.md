@@ -3,7 +3,7 @@ title: Setup command
 status: completed
 tags: [configuration, host]
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-15
 next_step: Done. See handoff/2026-12-08-setup-command.
 ---
 # Setup command
@@ -170,23 +170,3 @@ Branch `setup-checks` from step 1. The checks in the table above, `Advising` and
   who chose not to use them. It is one line each; revisit if it grows.
 - **Only the first configuration error is shown.** Setup stops at the first error. Collecting all
   of them would change every plugin's `Setup`; the agent's loop of fix and run again covers it.
-
-## Notes and decisions
-
-- 2026-12-08: Step 2 landed. The `claude mcp get prs` check lives with agent sessions, not the watcher,
-  because the watcher passes its own `--mcp-config`; the entry is what lets a person's own sessions
-  read the boards and answer through `reply`. Identical findings are reported once. The workflows
-  `ProviderFactory` now takes the repositories so its provider implements `plugin.Checker` like the
-  others. Left alone: the two GitHub packages repeat a small "can gh read each repository" loop,
-  because sharing it would need a GitHub-aware package outside the provider packages.
-
-- 2026-12-08: Step 1 put the whole setup report in the host as `plugin.WriteSetup`; `main.go` only
-  prints the version and wires the flags. Providers will hand checks to the host through an optional
-  `plugin.Checker` interface rather than a method on each Provider, so fakes need no change. Providers
-  register advice with their plugin from init, so plugin packages stay free of gh and claude.
-
-- 2026-12-08: Approved. A flag, not a subcommand. The report gains a Suggestions group alongside
-  the fixes. Each step is verified locally and fast-forwarded into `main`; no pull requests.
-
-- 2026-12-08: The command reports and the agent edits, so the hand-written comments in the file
-  survive. Writing the starter when the file is missing is the one exception.

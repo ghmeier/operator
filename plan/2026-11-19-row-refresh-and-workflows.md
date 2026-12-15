@@ -3,7 +3,7 @@ title: Single-row refresh and a workflows board
 status: completed
 tags: [pull-requests, host, workflows]
 created: 2026-11-20
-updated: 2026-11-20
+updated: 2026-12-15
 next_step: Done; pull requests #2 to #8 merged and released as v0.4.0.
 ---
 # Single-row refresh and a workflows board
@@ -185,21 +185,3 @@ Steps 2 and 3 can be one pull request or two; the user is fine with either.
 - **Side-by-side width.** Five tables in one terminal width is tight. Columns already have
   `MaxWidth` and one flexible column. If it does not fit, sections can stack in rows; decide
   when step 3 is on screen.
-
-## Notes and decisions
-
-- 2026-11-19: The user prefers reloading only the changed row over optimistic updates. No
-  combined keys for multi-action workflows, because they would confuse the interface.
-- 2026-11-19: One tab with side-by-side sections; it may land in a later pull request than
-  the plugin itself.
-- 2026-11-19: Plugin named `workflows`, not `actions`, because `Action` already means a
-  key on a board's rows.
-- 2026-11-19: Step 1 notice rule: a failure notice stays until a load or a new effect replaces it; a success clears the notice only when no other command is running. Left alone: a full load that started while a command ran can still arrive after the row reload and briefly show the old state.
-- 2026-11-19: The user allowed merging these pull requests directly. Pull request #2 merged.
-- 2026-11-19: Workflow files are read in one GraphQL tree query per repository and parsed with gopkg.in/yaml.v3, cached for the life of the process.
-- 2026-11-19: Step 2: a runs section that names workflows fetches each workflow's runs separately, so `limit` is per workflow per repository; otherwise one busy workflow hid the deploys.
-- 2026-11-19: Step 3 layout: sections form a grid, at least 60 columns each, wrapping to more rows on a narrow terminal. One status and help line for the focused section. `[workflows] refresh_interval` sets the board's own interval.
-- 2026-11-19: Step 3: fixed pane placement after a separator (it used the byte length of "│", three, instead of its width, one) with a test against the drawn screen. Run rows now lead with status, then repository, workflow, title, start time, and duration, because a 66-column pane cut the status off. Checked live in tmux at 200 columns.
-- 2026-11-20: Step 5: the form heading and confirmation say "Start <workflow>", because "Run Run Command" read badly. Checked live by opening the form for gazebo's Run Command and cancelling; nothing was submitted.
-- 2026-11-20: After release testing, the first 30-second refresh emptied the panes. The provider's cached workflow list was filtered in place by the sections. Fixed in pull request #7 by returning a copy. The user approved per-board dynamic refreshing (step 6) with no new settings.
-- 2026-11-20: Step 6 measured with a gh wrapper over 73 seconds on the Workflows tab: 174 calls before, 61 after. Left alone: at start-up, several sections fetch the same repository's workflow list before the cache fills (4 listings per repository). Gazebo's daily scheduled workflows are often missing from its 100 most recent runs, so the Last run column still falls back per workflow for many of them every 2 minutes.

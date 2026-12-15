@@ -3,7 +3,7 @@ title: Message Claude sessions from pull requests and plans
 status: active
 tags: [plugins, agent-sessions]
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-15
 next_step: Step 3, the Session mark and message action on the agent plans board, from main.
 ---
 # Message Claude sessions from pull requests and plans
@@ -177,65 +177,3 @@ None. Columns, actions, `Edit`, `Choice`, and `Command` cover it.
   missing transcript leaves a session listed with no references rather than failing the load.
 - Reading 2 MiB per live session each refresh. With a handful of sessions this is a few
   megabytes; measured in step 1.
-
-## Notes and decisions
-
-- 2026-11-25: The user chose the `claude -p` relay over the local socket, transcript
-  references over branch-only matching, and a column plus action over a separate board.
-- 2026-11-25: Key `c` for "message session" is my choice; cheap to change.
-- 2026-11-25: Relay test by the user: a message from a default-mode relay reached an
-  auto-mode session directly, so no permission-mode setting is needed. SendMessage does not
-  accept a session id as an address; it takes the session's name. `--tools` limits only
-  built-in tools: the relay's model tried a Slack MCP tool, so the relay passes
-  `--strict-mcp-config` (no MCP servers) and `--disable-slash-commands`. `--bare` is not used
-  because it ignores the `claude` login. `--name prs` labels the sender.
-- 2026-11-25: The user asked for the strictest relay. Tested with `--safe-mode`, `--effort low`, a
-  one-sentence `--system-prompt`, and JSON output: the message arrived, from the name `prs`.
-- 2026-11-25: Strict relay baseline: 2.9 s end to end, about 6,600 input tokens (mostly the
-  cache), 122 output tokens, $0.0008 per send on Haiku. The user approved the plan.
-- 2026-11-25: The user asked for metadata in the prefill. Step 1 got the pull request's number,
-  title, URL, and branch. File and line need the diff screen, added as step 3.
-- 2026-11-25: Step 1 on `agent-sessions-pull-requests`: `6132e01`, refactor `142203f`. Verified: vet,
-  gofmt, 976 tests, and `--once` against the real repositories shows gazebo-30 on #21493 and
-  #21488 and gazebo-56 on #21489. `Sessions()` takes about 0.2 s for five sessions. The relay
-  accepts "sent" ignoring case and trailing punctuation. Left alone: the provider recognises
-  `github.com/.../pull/N` URLs in transcripts, a text heuristic like the agent plans board's;
-  the repository in a URL is compared with exact case; the relay's `--name prs` is fixed.
-- 2026-11-25: The user wants a live session shown as an emoji in the State column instead of a
-  Session column. The host gains `Column.Within`: a column whose cell is drawn at the end of
-  another column's cell on the same board. The agent sessions column joins
-  `pullrequests.StateColumn` with 🤖 (my choice of emoji; cheap to change). Step 2 joins the
-  agent plans board's Status column the same way.
-- 2026-11-25: `Column.Within` and the 🤖 mark: `7c1e6cf`, refactor `447e8bd`. Verified: 984 tests,
-  `--once` shows 🤖 after the CI mark on the three matched pull requests. Validation runs after
-  every plugin's columns are attached, so a column added by another plugin is checked. Left
-  alone: a long joined mark can push the host column's own text past its `MaxWidth`.
-- 2026-11-25: The user wants the diff screen's comment key kept, with a choice after saving:
-  post to the pull request, add to the review, or send to the agent. Step 3 rewritten for that;
-  it replaces the separate diff-screen key.
-- 2026-11-25: The user approved the comment choice and its host change. It becomes step 2 and the
-  agent plans board step 3. Comments have no line ranges, so the value carries one line.
-- 2026-11-25: Step 2 on `agent-sessions-diff-comments`: `0439a73`, refactor `dccbc3c`, 1021 tests. The
-  host also gained `Effect.Then` (a screen's own command started with an effect, so posting from
-  the choice reaches the diff screen) and `Choice.Cancel` (esc keeps the comment's text).
-- 2026-11-25: Code review of step 2 found offers checked against stale data and comments lost on the
-  offer path; fixed in `4649817` (1031 tests). The user also asked for `c comment` and `a review`
-  everywhere (the label always "review"; `a` kept on the screens for consistency), the pending count on the review label, and a confirmation before leaving the
-  diff screen with pending comments: branch `diff-review-keys` from step 2.- 2026-11-25: `diff-review-keys`: `46f9c7a`, refactor `1cd7862`, 1042 tests. Review label always
-  "review" with "(N pending)"; esc or q on the diff screen asks while comments are pending.
-- 2026-11-25: Pull requests opened, stacked: #20 (step 1, draft until a real send is checked), #21
-  (step 2), #22 (review label and leave confirmation). The user approved 2 and 3.
-- 2026-11-25: Whole-file comments added to #22 at the user's request. GitHub's REST review
-  `comments` array has no file option, so a file comment offers post and send only, like a reply.
-- 2026-11-25: #22 also has whole-file comments (`013352c`), keyed actions hidden when `Applies` is
-  false (`e62b006`), refactor `cffcc35`; 1060 tests. Next on the user's request: conversation
-  comments and review text on the description screen, branch `conversation-comments` from #22.
-- 2026-11-25: Conversation on the description screen: #23, `bfe5db2`, refactor `64ea80b`, 1076 tests.
-  Real data on gazebo#21493 is three bot comments, two with HTML bodies (`<details>`, `<h2>`).
-- 2026-11-25: Wheel scrolling on the description and document screens: `b976609` on #23. Next:
-  selecting and replying to conversation comments (j/k select, c reply with a quote), branch
-  `conversation-replies` from #23.
-- 2026-11-25: Conversation replies: #24, `0b0296f`, refactor `335f567`, 1111 tests. At the user's
-  request the stack #20 to #24 was merged top-down; `main` is at `47b01e3`.
-- 2026-11-25: Auto mode blocked my own relay test from inside a Claude session, so the user
-  runs it.

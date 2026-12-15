@@ -5,7 +5,7 @@ status: completed
 created: 2026-12-10
 next_step: Tag a patch release
 tags: [host, watcher]
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 
 # Keyed choices and messages to the watcher
@@ -93,15 +93,3 @@ Keys at each call site:
 - Changing `Choice.Options` touches every plugin at once; step 1 is one branch so the tree always
   builds.
 - Two plugins could offer the same key; the fallback to a number keeps both reachable.
-
-## Notes and decisions
-
-- 2026-12-10: The user chose to offer the watcher always rather than only without a session, and
-  `C` for the board key.
-- 2026-12-10: Keyed choices is in pull request #46. The setup check that refused a key on an
-  action that takes a value was removed, because that key is now how an offer gets its key.
-  `plugin.UnkeyedOptions` builds label-only options for menus and the session choice.
-- 2026-12-10: Watcher messages is in pull request #47, stacked on #46. The editor rule "empty or
-  unchanged sends nothing" is repeated in the watcher and agent sessions plugins; sharing it would
-  need host API for one line. The watcher's comment offer is tested through a probe screen, because
-  the fake pull request provider cannot drive the real diff and description screens.

@@ -3,7 +3,7 @@ title: Sessions and watcher on plans
 status: completed
 tags: [agent-sessions, watcher, agent-plans]
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-15
 next_step: User tests main locally; release after that
 ---
 # Sessions and watcher on plans
@@ -62,14 +62,3 @@ built. The session scan already collects the apl documents each session mentions
 - Transcripts mention plan paths more loosely than pull request URLs, so a session that only read a
   plan once also matches. Same heuristic as the pull request board; checked in step 1 against real
   sessions.
-
-## Notes and decisions
-
-- 2026-12-10: The user chose a `read_document` tool for the watcher and `c`/`C` on the document
-  screen as well as the board.
-- 2026-12-10: Step 1 is pull request #48. Against real sessions one of 220 documents is marked, a
-  gazebo plan a live gazebo session has open. A selection now carries all the board's actions, for
-  `Selection.ActionLabel`.
-- 2026-12-10: Step 2 is pull request #49, stacked on #48. `agentplanstest` holds the stub plans
-  provider for other packages' tests. The watcher test reaches the plans board by tab position,
-  because the host has no way to select a board by name in tests.

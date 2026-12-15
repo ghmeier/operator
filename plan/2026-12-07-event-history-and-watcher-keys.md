@@ -5,7 +5,7 @@ status: completed
 tags: [plugins, events, watcher]
 next_step: Done. Not released yet.
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-15
 ---
 
 # Event history on disk, log-tail events board, watcher chat keys
@@ -58,11 +58,3 @@ keep_days = 30
 
 - The SQLite driver and cross-compiling: step 1 runs `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o <scratch path> .` to prove it.
 - Two prs processes writing at once: WAL plus busy timeout; a test opens two stores on one file.
-
-## Notes and decisions
-
-- 2026-12-07: Plan written. Approved: 30-day default, q quits from the chat when not typing, land locally with fast-forward instead of pull requests.
-- 2026-12-07: Step 2 landed. Esc keeps the draft in the input. While typing, arrows scroll and ←/→ belong to the input, so leaving the chat mid-draft needs esc first.
-- 2026-12-07: Step 1 landed. Insert and refresh run in one command rather than tea.Sequence, because the test helpers do not run sequences. A failure to save is shown by the board's next load. SQLite LIKE ignores case only for ASCII letters.
-- 2026-12-07: Step 3 landed. A filter change on a tail board with the cursor on the last row also moves it to the new last row. Verified with three events in a scratch database: --once lists them oldest first.
-- 2026-12-07: Retention is an integer `keep_days` rather than a duration string, because Go durations have no day unit.

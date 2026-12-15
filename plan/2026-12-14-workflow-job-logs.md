@@ -4,7 +4,7 @@ status: completed
 next_step: Done; see the handoff
 tags: [workflows]
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # Workflow job logs
 
@@ -94,15 +94,3 @@ It returns, per job: name, status, the names of failed steps, every error line w
 - **Log size.** A long job can produce tens of thousands of lines. Step 1 caches the wrapped lines per width and renders only the visible rows; verified with a generated log of 50,000 lines in a test that checks the screen stays responsive (render time, not a benchmark).
 - **Step boundaries by time.** One-second precision can put a line from the end of one step at the start of the next. That only shifts where a step opens by a line or two, which is acceptable for jumping.
 - **gh refusing escape sequences.** Covered by passing `--allow-escape-sequences`, asserted in the provider test.
-
-## Notes and decisions
-
-- 2026-12-14: The person chose both entry points (run screen and `l` on the runs board), search, jumping to a step, and the agent tool.
-- 2026-12-14: `n`/`N` are search matches, following less and vim; errors use `e`/`E`.
-- 2026-12-14: Escape sequences are stripped rather than rendered, so wrapping, search, and selection work on plain text; color comes from the line kind.
-- 2026-12-14: Checked step 1 against a real failed `go test` job. Three fixes went back to the implementer. Lines that start with `[command]` (no `##`) are commands too. The landing and `e`/`E` jumps now put the error line near the bottom of the view, because the failure output sits above the closing error annotation. Styling moved to the visible rows only, so long logs do not stall the update loop.
-- 2026-12-14: The runs-board key is `L`, not `l`: the host reserves `l` for moving focus between panes and rejects an action bound to it.
-- 2026-12-14: The agent tool credits a line to the first step whose completion time plus one second is after the line, so the closing error annotation goes to the failed step, not to "Complete job" (which starts in the same second). Its excerpt ends at the last error line, because post-job cleanup follows it.
-- 2026-12-14: Opening the log at a step lands a few lines early when steps start in the same second (checked: `enter` on Test shows the end of "Check formatting" above it). Accepted, as the risk above expected.
-- 2026-12-14: Fixed in #73: jobs and steps that finished in the second they started were shown as still running, with a duration counting up from their start.
-- 2026-12-14: Left alone: `TestRowsOfEachSectionKindSurviveBeingSavedAndRestored/queue` in `plugins/workflows/saved_test.go` failed in CI on 2026-12-12 and passes locally; it looks flaky on time handling.

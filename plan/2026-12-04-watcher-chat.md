@@ -4,7 +4,7 @@ status: completed
 next_step: Done; see the handoff 2026-12-04-watcher-chat
 tags: [watcher, workflows, host]
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-15
 ---
 
 # Watcher chat, suggestion key, merge events, and workflow tools
@@ -102,17 +102,3 @@ Steps run in this order; each touches the watcher package.
 - Stream-json shape changing between claude versions. Step 1 parses only the fields above and ignores other lines, and the shape was checked by hand first.
 - The chat screen redrawing on its own. If `View` reading the loop's state is not enough because no message arrives when a turn finishes, the watcher's subscriber already returns a command on `watcher_turn`; that triggers a redraw.
 - Starting workflows is a real action. Nothing is startable unless `agent_workflows` names it.
-
-## Notes and decisions
-
-- 2026-12-04: All six steps landed (#35 to #40). start_session passes the prompt after `--`, because a prompt can start with a dash. A failed lookup after a pull request leaves publishes nothing, so a transient gh failure loses that merge for the watcher.
-
-- 2026-12-04: The person asked for the watcher to start sessions in new windows. They chose a kitty tab, any pull request that needs code work (no plan required), and no guard beyond an existing session; prs still refuses a second start while the first has not appeared, so one failure cannot open two tabs.
-
-- 2026-12-04: Step 2 also fixed a flaky hourly cap test that predates it: the message could reach the loop before the published event. The chat's tool lines are dim and indented under the reply.
-
-- 2026-12-04: Step 5 runs alongside step 2's review because it stays out of the watcher package; its watcher instruction line moves to step 3.
-
-- 2026-12-04: Plan approved as written.
-
-- 2026-12-04: The person chose a key over a section in the description screen, a chat screen over turning the tab into the chat, and workflows over arbitrary commands.

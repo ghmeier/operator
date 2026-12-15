@@ -3,7 +3,7 @@ title: Configuration file and plugin system
 status: completed
 tags: [plugins, configuration]
 created: 2026-11-13
-updated: 2026-11-13
+updated: 2026-12-15
 next_step: None. Follow-ups are the deferred items in the notes, to revisit with a real second plugin
 ---
 # Configuration file and plugin system
@@ -193,64 +193,3 @@ original setup.
   covered today must still be covered; test counts per package are checked at each step.
 - **One review team for all repositories.** `review_team` applies to every repository,
   including ones under a different owner where the team may not exist.
-
-## Notes and decisions
-
-**2026-11-13**
-
-- The auto-merge work that was uncommitted at the start was committed to `main` first
-  (`fd257c4`), so branches could start from it.
-- `review_team` empty disables and hides the `e` key (approved).
-- Editor command must take arguments, and repository filters must not be capped at nine
-  (requested during step 1; both done).
-- Refresh intervals shorter than one second are rejected.
-- An explicit `command = ""` under `[editor]` is an error; only an omitted key falls back to
-  the default `code`.
-- GitHub settings get their own `[github]` section instead of living under
-  `[pull_requests]`, so each provider owns its own fields.
-- The installed `~/.local/bin/prs` is not rebuilt by this work. Run `make install` from
-  `main` to pick up merged steps.
-- Step 2b review fixes: `Selection.Data` reads a copy so it is safe inside a background
-  command; `OpenScreen` and `Notify` were replaced by `Selection.Run(effect)`, which routes
-  to the selection's own board; boards ignore out-of-date load and column results; a failed
-  description save always leaves a notice with the kept file's path; `Host.Enabled` lets a
-  plugin make a contribution to another plugin's board optional; pull requests carry
-  `HeadBranch` for matching tickets by branch name.
-- Changes a user sees from step 2b: number keys in the filter menu count across all facets
-  (people and bots are `5` and `6`), and the `b` hint sits beside the Authors heading.
-- Deferred until a plugin needs them, since every plugin is compiled in this repository and
-  an API change is a compile error fixed in place:
-  - Facet options built from loaded rows, and facets that read column data. A Shortcut
-    board will want owner and state facets.
-  - An effect that refreshes a board other than its own.
-  - A confirmation run from a screen is only answerable after the screen closes.
-  - The auto-merge question says "(squash)" and `v` runs `wt switch pr:<number>`; both are
-    GitHub-specific and need to come from the provider when a second provider exists.
-- `CLAUDE.md` and the `project-lead`, `implementer`, and `code-reviewer` skills, with
-  `implementer`, `refactorer` (Sonnet) and `code-reviewer` (Opus) agents, were added at
-  the commit after `eeccc12`.
-- Steps 3 and 4 landed together on `guide-and-scrub`. The guide is
-  `docs/writing-a-plugin.md`, and its worked example ships as `plugins/tickets`, an
-  example plugin that stays off unless listed in `plugins`. A test in that package fails
-  when a code block in the guide differs from its source file. 357 tests pass.
-- Fixtures and docs now use `acme` with `storefront`, `billing`, `reports`, and `platform`.
-  `v` reports a missing `wt` plainly. Still to do before publishing: the `gitleaks` run.
-- Rough edges found while writing the example plugin, to revisit with a real second plugin:
-  `selection.Data` finds a column by header text, so two plugins using the same header
-  collide silently; a cell cannot tell "still loading" from "loaded, nothing found";
-  provider registrations cannot be removed, so the exported test fake registers under a
-  generated name; there is no shared helper that builds a host from configuration text.
-- Step 5: `prs --version`, `.goreleaser.yaml`, and `.github/workflows/release.yml` are in
-  place. GoReleaser now publishes Homebrew casks rather than formulas, so the install is
-  `brew install --cask ghmeier/tap/prs`; the cask covers macOS and Linux, depends on `gh`,
-  and clears the quarantine attribute because the binary is not signed. A local snapshot
-  release built all four archives and generated the cask. Not yet exercised: the real
-  publish to the tap, which needs the `HOMEBREW_TAP_TOKEN` secret, a public repository,
-  and a pushed tag. The owner confirmed on 2026-11-13 that history has no leaked keys and
-  created `ghmeier/homebrew-tap` (public, empty).
-- `v0.1.0` released. `main` was pushed and the repository made public; the tag ran the
-  release workflow, which published four archives and wrote `Casks/prs.rb` to the (empty)
-  tap. `brew install --cask ghmeier/tap/prs` was tested on macOS on Apple silicon: it
-  installed `prs 0.1.0`, which ran without a quarantine prompt. The `HOMEBREW_TAP_TOKEN`
-  secret must live on `ghmeier/pr-tui`, where the workflow runs, not on the tap.
-- Closed out on 2026-11-13. The handoff is `handoff/2026-11-13-configuration-and-plugins.md`.

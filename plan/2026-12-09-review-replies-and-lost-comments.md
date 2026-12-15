@@ -5,7 +5,7 @@ created: 2026-12-09
 tags: [pull-requests, agent-sessions, host]
 status: completed
 next_step: Done. Push main and tag a release when ready.
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # Review reply events and comments lost on the way to sessions
@@ -38,9 +38,3 @@ A reply on a diff thread shows up as an event. A comment written on the diff scr
 
 - Threading the offered value through choices touches the host's answer handling; host tests cover the chain through a choice and a confirmation.
 - The reviews list is separate from the timeline's ten items, so a busy pull request reports up to twenty items per poll. Acceptable.
-
-## Notes and decisions
-
-- 2026-12-09: The two steps touch separate files, so they run in parallel.
-- 2026-12-09: Both steps landed on local main by fast-forward (2280f27..00eee34), not pushed. The new query was run read-only against CoProcure/gazebo with no errors, and it flags the real reply on #21663. Mutation checks: putting back the old replace-the-open-question behavior fails four host tests, and putting back resolve-any-hand-off fails the overlapping-send test.
-- 2026-12-09: Left alone: `reviews(last: 10)` caps reviews per pull request, the same as the old timeline window. Reply detection reads only the review's first comment, which is the only one in a reply's review. `CommandFinished.Offered` is lost if an offered action's effect opens an Edit, but nothing does that today.

@@ -3,7 +3,7 @@ title: Show apl notes on the agent plans board
 status: completed
 tags: [plugins, agent-plans]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-15
 ---
 # Show apl notes on the agent plans board
 
@@ -103,9 +103,3 @@ row.Doc.File, 50)`), delivered as a message keyed by `row.Key()` like `documentL
 - Older apl fails on `apl log --json`. The panel and pane show the failure as text or a load
   error, and the check explains the fix.
 - `--once` now prints a Notes board too; that is expected.
-
-## Notes and decisions
-
-- 2026-12-11: The user chose both placements and reading only.
-- 2026-12-11: Step 1 landed in pull request 51. The note type is unexported because only this package uses it. The panel rule is "│ " so notes do not touch it. Left alone: the strings.Split(ansi.Wrap(...)) wrapper also appears in internal/plugin/table.go, plugins/watcher/chatscreen.go, and plugins/pullrequests/comments.go and could move into internal/ui.
-- 2026-12-11: Step 2 landed in pull request 52. The notes board is named agent_plans_notes (pluginName + "_notes"). The note field is File, not Doc, because noteRow embeds both Row and note. Same-second notes keep apl's order through a stable sort. The Note column wraps; multi-line notes are joined to one line first. The document screen offers status, message, and watch keys only when the opening board has them.

@@ -3,7 +3,7 @@ title: Comment and review events
 status: completed
 tags: [plugins, events, pull-requests]
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-15
 next_step: Push main and tag a release when ready.
 ---
 # Comment and review events
@@ -83,20 +83,3 @@ No configuration change. No host change.
 - More than five comments between two refreshes: only the five latest are reported. Acceptable.
 - The watcher wakes on every pull request event except opening and leaving, so it will wake on
   comments too. See the decision below.
-
-## Notes and decisions
-
-- 2026-12-07: Approved. The watcher wakes on every comment and review, the viewer's own included; no
-  filter by author. Also add `EventPushed = "pushed"` ("new commits pushed") when `HeadCommit`
-  changes between two rows, in the same step.
-- 2026-12-07: The user asked to throttle with a quiet period: collect events until 30 seconds pass
-  with none, then send them together. Applied to the watcher's turns, not the Events board, which
-  stays a live log. Added a 2-minute ceiling so a steady stream of events cannot postpone a turn forever.
-- 2026-12-07: Posting a comment now refreshes the row. The host used to clear the board's notice when any
-  row reload finished, which wiped "Comment posted" (and "Description updated", already on main). A reload
-  started by an effect without a Command now keeps the notice. A whole-board load still clears it.
-- 2026-12-07: Separate bug report: sessions started by start_session had only the system PATH, because
-  `kitty @ launch` runs the command with kitty's own environment. Fixed in configuration: README, the starter
-  file, and the user's config wrap the command in `/bin/zsh -lic 'exec "$@"' zsh` (commit 09b8f51).
-- Left alone: a push by a bot is still reported as pushed; only the five latest comments and reviews are read
-  per refresh; the watcher's 2-minute ceiling counts from when settling starts, not the first event's time.

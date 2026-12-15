@@ -4,7 +4,7 @@ type: plan
 status: completed
 tags: [plugins]
 created: 2026-11-17
-updated: 2026-11-17
+updated: 2026-12-15
 next_step: Done
 ---
 # Pull request actions from screens, approval, and plan status
@@ -110,25 +110,3 @@ No configuration changes.
 - A board notice that is stale (for example "Refresh failed") shows under every screen of
   that board until the next load. That is also where it belongs.
 - Approving a draft may be refused by GitHub; the error shows as "Failed: ".
-
-## Notes and decisions
-
-- 2026-11-17: Team review is `t` everywhere, so `e` stays edit on the description screen.
-  Approve is `a` with a confirmation. Status uses a numbered choice in the status line, and
-  sets `updated:` to today.
-- 2026-11-17: The user merges the agent-plan pull request; I push the release tag after.
-- 2026-11-17: `apl` has no command that sets a status, so step 0 adds `apl set <doc>
-  --status <s>`, named to take other fields later. apl commit already stamps `updated:`; set
-  stamps it as well so the board's Updated column moves right away. Statuses differ by checkout (gazebo plans use active, merged, done, abandoned), so they come
-  from `apl types --json` in each checkout.
-- 2026-11-17: The approve action stays in the help line on the viewer's own pull requests,
-  because actions are fixed per board; pressing it there only explains why it does nothing.
-- 2026-11-17: Step 1 built on `screen-actions` (d7e22a8, refactor c116860), verified with vet,
-  gofmt, 450 tests, and a `--once` run. The example tickets plugin used `t` on the pull
-  request board, so its key moved to `i`, with the guide updated. The screens' help lines and
-  keys come from the board's own actions (`screenActions`), so labels cannot drift. A stale
-  board notice such as "Refresh failed" shows beneath screens until the next load, as expected.
-- 2026-11-17: Step 2 merged locally at 09ecf35. `apl types --json` runs once per checkout per
-  load, and a failure fails that load. Every apl that prs supports has `types`. An apl older
-  than 0.9.0 is recognised by "unknown command" in its error and reported as needing 0.9.0.
-  Options past the ninth in a Choice are hidden, which no type comes near.

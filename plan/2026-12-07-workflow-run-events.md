@@ -4,7 +4,7 @@ status: completed
 next_step: Done; see the handoff
 tags: [workflows, events]
 created: 2026-12-08
-updated: 2026-12-08
+updated: 2026-12-15
 ---
 # Workflow run events
 
@@ -64,8 +64,3 @@ Both branches start from main and run in parallel; they touch different packages
 - A workflows section has no `Busy`, so it refreshes at `refresh_interval`; a Run Command finishing is reported up to that long after.
 - A run listed by two sections is reported once per section.
 - The CI section reports one start and one end per pushed commit, which is a lot of rows on the Events board.
-
-## Notes and decisions
-
-- 2026-12-07: User chose to report starts for every run, CI included, and to filter in the watcher rather than in the workflows plugin, so each tab's configuration stays independent. The watcher wakes on any event by default, configurable. Land by fast-forwarding main after local verification.
-- 2026-12-07: Both landed on local main by fast-forward (293bf2b..9d33292), not pushed. newTurnLoop takes the ignore list. A runs section with a status filter that hides an outcome does not report it, because the row leaves the board. A finished run whose status changes again (failed to cancelled) reports nothing. A session's reply can now be ignored, so the README says only the person's own messages always wake the watcher.

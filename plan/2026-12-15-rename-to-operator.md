@@ -4,7 +4,7 @@ status: active
 tags: [rename, release]
 created: 2026-12-15
 updated: 2026-12-15
-next_step: The user merges #74 and then #75 (retarget #75 to main once #74 merges), runs make install and opr once, re-registers the MCP server as opr, and only then tags a release.
+next_step: The user runs make install and opr once on main, re-registers the MCP server as opr, then tags v0.10.0 and pastes the release notes below into the GitHub release.
 ---
 # Rename to operator
 
@@ -143,6 +143,40 @@ GitHub redirects the old URL, so the order relative to the branches does not mat
 
 Both land before the next release tag, because step 1 alone strands an existing prs setup.
 
+3. **Release** (no branch). Both pull requests are on `main` at 62182ac, and its test run passed.
+   GoReleaser's configuration check passed, and a local snapshot built the four `opr` archives
+   and an `opr` cask whose URLs point at ghmeier/operator. The `HOMEBREW_TAP_TOKEN` secret is set
+   on ghmeier/operator. Left for the user: tag and push `v0.10.0`, then replace the generated
+   release notes with the ones below.
+
+### Release notes for v0.10.0
+
+prs is now **operator**, and its command is `opr`. The Watcher tab is now the Operator tab, and its
+configuration table is `[operator]`.
+
+**Upgrading from prs**
+
+1. Quit any running `prs`.
+2. Install the new cask: `brew install --cask ghmeier/tap/opr`.
+3. Run `opr` once. It moves your configuration directory and state directory (events history,
+   feed state, board cache, and to-dos) to their `opr` locations, renames `[watcher]` to
+   `[operator]` in the configuration file, keeps the original as `config.toml.before-opr`, and
+   prints what it moved.
+4. If `[mcp] address` is set, register the MCP server under its new name:
+   `claude mcp remove prs --scope user`, then
+   `claude mcp add --transport http --scope user opr http://<address>/mcp`.
+5. Remove the old cask: `brew uninstall --cask prs`.
+
+`PRS_CONFIG` is no longer read; set `OPR_CONFIG` instead. Past events in the history keep the
+name `watcher`.
+
+**Also in this release**
+
+- Read a finished workflow job's log in the run screen, search it, open it at a step, and open
+  a run's log from the runs board.
+- Agents can read why a job failed with the `read_job_log` tool.
+- A job or step that finished in the second it started now shows as finished.
+
 ## Risks
 
 - **A prs process still running during the move.** Its open files follow the directory it
@@ -154,31 +188,3 @@ Both land before the next release tag, because step 1 alone strands an existing 
 - **The size of step 1's diff.** It is mechanical, but it touches about 250 files. The reviewer
   should read the diff with renames detected, and read every line that is not an import path or a
   test-only change.
-
-## Notes and decisions
-
-- 2026-12-15: The user chose `opr` for every machine-facing name, a move on startup, renaming the
-  repository and module, and renaming the watcher plugin to `operator`, including its table.
-- 2026-12-15: Step 1 landed as pull request #74. The implementer used `opr` in agent-facing text and for the
-  running process ("This session was started by opr", "A running opr may hold it"), and used "operator" in
-  descriptive prose. The plugin's labels are "Operator" for the tab, chat header, and notices,
-  "the operator agent" in sentences, and `message operator` and `operator to-dos` as action labels. The project
-  lead reworded the opening of CLAUDE.md so that it names the product instead of repeating the command.
-- 2026-12-15: The GitHub repository is already ghmeier/operator, and the local remote points there.
-- 2026-12-15: Step 2 opened as pull request #75, against rename-to-operator. A run against a copy of the
-  real setup in a temporary home directory moved both directories, rewrote exactly the plugins entry and the
-  table header, and renamed the state files once they carried that home's hash. Code review found that
-  when the new directory already exists (for example, one that `opr --once` created), the move skipped
-  quietly and left the history and to-dos behind. The decision is to merge the entries when no name
-  collides, and otherwise to stop with an error naming the collisions, moving nothing. The review also
-  narrowed the configuration rewrite to the plugin's own names, refused a configuration path inside the
-  old directory, and printed the full notice only when something moved. These changes were sent back to
-  the implementer.
-- 2026-12-15: The review fixes landed in 327c213. The project lead verified the branch with `go vet`, `gofmt`, and
-  `go test -race ./...`, then ran it against a copy of the real setup in a temporary home directory. Both
-  directories moved, three state files took the new hash, two configuration lines changed, `--once` moved
-  nothing beforehand, and a second run printed nothing. When a configuration directory and a state directory
-  collide, the configuration directory has already moved by the time the state collision stops the run. A rerun
-  after a manual merge finishes the remaining steps.
-- 2026-12-15: Left alone: the old cache directory `<cache>/prs/watcher`, past events in the database
-  that keep the board name `watcher`, and the `prs` cask in the Homebrew tap.

@@ -4,7 +4,7 @@ status: completed
 next_step: Done; pull request #1 merged.
 tags: [pull-requests, agent-plans, host]
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-12-15
 ---
 # Branch and tags columns
 
@@ -65,28 +65,3 @@ be undone; the auto-merge options apply straight away, since picking one is alre
 - OSC 52 written from a background goroutine could interleave with a frame. Each is one write,
   so the sequence is not split; it is only the fallback.
 - Branch names longer than 30 are cut in the table; the `y` action is how to get the full name.
-
-## Notes and decisions
-
-- 2026-11-18: The user wants `MaxWidth` applied to every column that needs it, each with its own
-  width (a host-wide cap was started and reverted). Commit 1ec9002: pull request board Repo 20,
-  Author 20, Branch 30, Review requested 30, Plan 30; agent plans board Repository 20, Type 12,
-  Status 12, Tags 30. Fixed-length columns and the flexible Title stay uncapped.
-
-- 2026-11-18: Double-click checked in tmux against real data with SGR mouse sequences; a cut
-  branch name copied in full. Left alone: `tableRows` still computes the space for rows with its
-  own arithmetic, which matches `aboveTable` only while the facet summary is one line.
-
-- 2026-11-18: The user asked for a general double-click to copy and accepted that capturing the
-  mouse means the terminal's own drag selection needs a modifier key. They chose to remove `y`.
-
-- 2026-11-18: Built and verified. Left alone: the OSC 52 fallback reports success even if the
-  terminal ignores it (Terminal.app does), and was not tried in a real terminal. The Branch
-  column cuts the rightmost columns in a 120-column terminal; a smaller cap or moving Branch
-  later is the fix if that bothers anyone. Copy with an empty branch does nothing silently.
-
-- 2026-11-18: The user asked for `m` to handle a regular merge as well as auto-merge. A choice
-  was picked over guessing from mergeability, because the board does not load merge state.
-
-- 2026-11-18: The user chose a Branch column on the pull request board and a Tags column on
-  the agent plans board, and wants branch names copyable even when the column is capped.
