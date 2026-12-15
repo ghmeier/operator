@@ -4,7 +4,7 @@ status: active
 tags: [rename, release]
 created: 2026-12-15
 updated: 2026-12-15
-next_step: Step 2 (move a prs setup) dispatched on branch move-prs-setup from rename-to-operator; refactor pass and verification next.
+next_step: The user merges #74 and then #75 (retarget #75 to main once #74 merges), runs make install and opr once, re-registers the MCP server as opr, and only then tags a release.
 ---
 # Rename to operator
 
@@ -126,7 +126,7 @@ GitHub redirects the old URL, so the order relative to the branches does not mat
    `go run . --config <temporary file using plugins = ["operator"] and [operator]> --once`.
    `grep -rIn -E '\bprs\b|PRS_|pr-tui|[Ww]atcher'` outside `.apl/` and `.git/` lists only
    deliberate leftovers, each explained in the report.
-2. **Move a prs setup on startup** (branch `move-prs-setup`, from step 1's branch). This adds
+2. **Move a prs setup on startup** (branch `move-prs-setup`, from step 1's branch). Done: pull request #75, head 327c213. This adds
    `internal/migration`, exports `plugin.StateFileName`, adds the call in `main.go`, and adds the
    hint on the unknown `[watcher]` table error.
    Tests use temporary `HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME`:
@@ -174,3 +174,11 @@ Both land before the next release tag, because step 1 alone strands an existing 
   narrowed the configuration rewrite to the plugin's own names, refused a configuration path inside the
   old directory, and printed the full notice only when something moved. These changes were sent back to
   the implementer.
+- 2026-12-15: The review fixes landed in 327c213. The project lead verified the branch with `go vet`, `gofmt`, and
+  `go test -race ./...`, then ran it against a copy of the real setup in a temporary home directory. Both
+  directories moved, three state files took the new hash, two configuration lines changed, `--once` moved
+  nothing beforehand, and a second run printed nothing. When a configuration directory and a state directory
+  collide, the configuration directory has already moved by the time the state collision stops the run. A rerun
+  after a manual merge finishes the remaining steps.
+- 2026-12-15: Left alone: the old cache directory `<cache>/prs/watcher`, past events in the database
+  that keep the board name `watcher`, and the `prs` cask in the Homebrew tap.
