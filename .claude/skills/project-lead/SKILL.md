@@ -50,7 +50,11 @@ Write the plan with `apl new plan <YYYY-MM-DD>-<slug>` and set `status: active` 
   facet, provider) and the configuration table, with the exact TOML.
 - **Steps**: one per branch, in order, each with its scope and how it is verified.
 - **Risks**: what is uncertain and how the first step reduces it.
-- **Notes and decisions**: dated, added as the work goes.
+
+Decisions and findings made as the work goes are not a section of the plan. Record each one
+with `apl log -m "<note>" plan/<YYYY-MM-DD>-<slug>.md`; `apl log` dates it, and
+`apl log plan/<YYYY-MM-DD>-<slug>.md` reads them back, newest first. Pass `-m -` to read a
+longer note from standard input.
 
 For a new plugin or provider, the plan must answer:
 
@@ -104,9 +108,9 @@ without being asked.
 
 ### 7. Track progress
 
-After each step lands, update the plan: mark the step done with its commit or pull request,
-add dated notes for decisions and for anything the reports flagged but left alone, and
-rewrite `next_step`. When the last step lands, set `status: completed`.
+After each step lands, update the plan: mark the step done with its commit or pull request
+and rewrite `next_step`. Record decisions, and anything the reports flagged but left alone,
+with `apl log -m`. When the last step lands, set `status: completed`.
 
 ### 8. Hand off
 
