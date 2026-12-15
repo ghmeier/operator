@@ -143,7 +143,7 @@ GitHub redirects the old URL, so the order relative to the branches does not mat
 
 Both land before the next release tag, because step 1 alone strands an existing prs setup.
 
-3. **Release** (no branch). Both pull requests are on `main` at 62182ac, and its test run passed.
+3. **Release** (no branch). Done: v0.10.0 at 373a493. Both pull requests are on `main` at 62182ac, and its test run passed.
    GoReleaser's configuration check passed, and a local snapshot built the four `opr` archives
    and an `opr` cask whose URLs point at ghmeier/operator. The `HOMEBREW_TAP_TOKEN` secret is set
    on ghmeier/operator. Left for the user: tag and push `v0.10.0`, then replace the generated
