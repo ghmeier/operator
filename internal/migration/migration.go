@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/BurntSushi/toml"
 	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/plugin"
 )
@@ -25,9 +27,15 @@ const (
 	configurationFileName = "config.toml"
 )
 
+var oldReferencedNames = []string{
+	oldPluginName, "watcher_chat", "watcher_turn", "watcher_failed", "watcher_paused",
+	"watcher_todo", "watcher_todo_resolved", "watcher_todo_done",
+}
+
 var (
 	oldTableHeader = regexp.MustCompile(`^(\s*\[\[?\s*)` + oldPluginName + `(\s*[\].])`)
-	oldQuotedName  = regexp.MustCompile(`(["'])` + oldPluginName + `(["']|_)`)
+	oldKey         = regexp.MustCompile(`^(\s*)` + oldPluginName + `(\s*[=.])`)
+	oldQuotedName  = regexp.MustCompile(`"(` + strings.Join(oldReferencedNames, "|") + `)"|'(` + strings.Join(oldReferencedNames, "|") + `)'`)
 )
 
 func MoveFromPrs(configurationPath string, out io.Writer) error {
@@ -37,6 +45,9 @@ func MoveFromPrs(configurationPath string, out io.Writer) error {
 	}
 	oldStateDirectory, newStateDirectory, err := directoryPair("XDG_STATE_HOME", filepath.Join(".local", "state"))
 	if err != nil {
+		return err
+	}
+	if err := refuseConfigurationInsideOldDirectory(configurationPath, oldConfigurationDirectory, newConfigurationDirectory); err != nil {
 		return err
 	}
 	// State files are named after a hash of the configuration file's path, which moving the directory changed.
@@ -54,7 +65,6 @@ func MoveFromPrs(configurationPath string, out io.Writer) error {
 			return renameStateFilesStep(newStateDirectory, oldStateSuffix, newStateSuffix)
 		},
 		func() (string, error) { return rewriteConfigurationStep(configurationPath) },
-		func() (string, error) { return legacyEnvironmentStep(), nil },
 	}
 	var changes []string
 	for _, step := range steps {
@@ -66,8 +76,16 @@ func MoveFromPrs(configurationPath string, out io.Writer) error {
 			changes = append(changes, change)
 		}
 	}
+	environmentLine := legacyEnvironmentLine()
 	if len(changes) == 0 {
-		return nil
+		if environmentLine == "" {
+			return nil
+		}
+		_, err = fmt.Fprintln(out, environmentLine)
+		return err
+	}
+	if environmentLine != "" {
+		changes = append(changes, "  "+environmentLine)
 	}
 	lines := append([]string{fmt.Sprintf("Moved your %s setup to %s:", oldName, newName)}, changes...)
 	lines = append(lines, fmt.Sprintf("Quit any %s that is still running; it no longer shares this setup.", oldName))
@@ -101,9 +119,9 @@ func rewriteConfigurationStep(configurationPath string) (string, error) {
 		configurationPath, oldPluginName, newPluginName, oldPluginName, newPluginName, backupPath), nil
 }
 
-func legacyEnvironmentStep() string {
+func legacyEnvironmentLine() string {
 	if os.Getenv("PRS_CONFIG") != "" && os.Getenv("OPR_CONFIG") == "" {
-		return "  PRS_CONFIG is no longer read; set OPR_CONFIG instead"
+		return "PRS_CONFIG is no longer read; set OPR_CONFIG instead"
 	}
 	return ""
 }
@@ -137,14 +155,63 @@ func exists(path string) bool {
 	return err == nil
 }
 
+func refuseConfigurationInsideOldDirectory(configurationPath, oldDirectory, newDirectory string) error {
+	if !exists(oldDirectory) {
+		return nil
+	}
+	absolute, err := filepath.Abs(configurationPath)
+	if err != nil {
+		return nil
+	}
+	relative, err := filepath.Rel(oldDirectory, absolute)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return nil
+	}
+	return fmt.Errorf("%s is inside %s, which %s moves to %s; point OPR_CONFIG or --config at %s and run %s again",
+		configurationPath, oldDirectory, newName, newDirectory, filepath.Join(newDirectory, configurationFileName), newName)
+}
+
 func moveDirectory(from, to string) (bool, error) {
-	if !exists(from) || exists(to) {
+	if !exists(from) {
 		return false, nil
+	}
+	if exists(to) {
+		return mergeDirectory(from, to)
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return false, moveError(from, to, err)
 	}
 	if err := os.Rename(from, to); err != nil {
+		return false, moveError(from, to, err)
+	}
+	return true, nil
+}
+
+func mergeDirectory(from, to string) (bool, error) {
+	incoming, err := os.ReadDir(from)
+	if err != nil {
+		return false, moveError(from, to, err)
+	}
+	existing, err := os.ReadDir(to)
+	if err != nil {
+		return false, moveError(from, to, err)
+	}
+	var collisions []string
+	for _, entry := range incoming {
+		if slices.ContainsFunc(existing, func(other os.DirEntry) bool { return other.Name() == entry.Name() }) {
+			collisions = append(collisions, entry.Name())
+		}
+	}
+	if len(collisions) > 0 {
+		return false, fmt.Errorf("both %s and %s exist and both have %s; merge them by hand, then run %s again",
+			from, to, strings.Join(collisions, ", "), newName)
+	}
+	for _, entry := range incoming {
+		if err := os.Rename(filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())); err != nil {
+			return false, moveError(filepath.Join(from, entry.Name()), to, err)
+		}
+	}
+	if err := os.Remove(from); err != nil {
 		return false, moveError(from, to, err)
 	}
 	return true, nil
@@ -174,7 +241,7 @@ func renameStateFiles(directory, oldSuffix, newSuffix string) (int, error) {
 		from := filepath.Join(directory, entry.Name())
 		to := filepath.Join(directory, kind+newSuffix)
 		if exists(to) {
-			continue
+			return renamed, fmt.Errorf("both %s and %s exist; merge them by hand, then run %s again", from, to, newName)
 		}
 		if err := os.Rename(from, to); err != nil {
 			return renamed, moveError(from, to, err)
@@ -192,6 +259,9 @@ func rewriteConfiguration(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if !usesOldPlugin(original) {
+		return "", nil
+	}
 	rewritten := rewriteLines(string(original))
 	if rewritten == string(original) {
 		return "", nil
@@ -203,13 +273,30 @@ func rewriteConfiguration(path string) (string, error) {
 	backupPath := path + backupSuffix
 	if !exists(backupPath) {
 		if err := os.WriteFile(backupPath, original, info.Mode().Perm()); err != nil {
-			return "", err
+			return "", rewriteError(backupPath, err)
 		}
 	}
 	if err := os.WriteFile(path, []byte(rewritten), info.Mode().Perm()); err != nil {
-		return "", err
+		return "", rewriteError(path, err)
 	}
 	return backupPath, nil
+}
+
+func rewriteError(path string, err error) error {
+	return fmt.Errorf("could not write %s: %w; rename [%s] to [%s] and %q to %q in the configuration file by hand, then run %s again",
+		path, err, oldPluginName, newPluginName, oldPluginName, newPluginName, newName)
+}
+
+func usesOldPlugin(text []byte) bool {
+	var document map[string]any
+	if _, err := toml.Decode(string(text), &document); err != nil {
+		return false
+	}
+	if _, found := document[oldPluginName]; found {
+		return true
+	}
+	plugins, _ := document["plugins"].([]any)
+	return slices.Contains(plugins, any(oldPluginName))
 }
 
 func rewriteLines(text string) string {
@@ -219,7 +306,10 @@ func rewriteLines(text string) string {
 			continue
 		}
 		line = oldTableHeader.ReplaceAllString(line, "${1}"+newPluginName+"${2}")
-		line = oldQuotedName.ReplaceAllString(line, "${1}"+newPluginName+"${2}")
+		line = oldKey.ReplaceAllString(line, "${1}"+newPluginName+"${2}")
+		line = oldQuotedName.ReplaceAllStringFunc(line, func(quoted string) string {
+			return strings.Replace(quoted, oldPluginName, newPluginName, 1)
+		})
 		lines[index] = line
 	}
 	return strings.Join(lines, "\n")

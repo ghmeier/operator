@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 
@@ -41,6 +42,13 @@ func buildHost(path string) (*plugin.Host, error) {
 	return plugin.NewHost(path, file, plugin.Registered())
 }
 
+func moveFromPrsUnlessReadOnly(path string, once bool, out io.Writer) error {
+	if once {
+		return nil
+	}
+	return migration.MoveFromPrs(path, out)
+}
+
 func terminalWidth() int {
 	if columns, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && columns > 0 {
 		return columns
@@ -75,10 +83,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if !*once {
-		if err := migration.MoveFromPrs(path, os.Stderr); err != nil {
-			fail(err)
-		}
+	if err := moveFromPrsUnlessReadOnly(path, *once, os.Stderr); err != nil {
+		fail(err)
 	}
 	if *initialize {
 		if err := config.WriteStarter(path); err != nil {

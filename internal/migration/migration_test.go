@@ -128,7 +128,12 @@ func TestRewriteLinesChangesOnlyThePluginNameAndKeepsTheRest(t *testing.T) {
 		{"array table header", "[[watcher.rules]]\n", "[[operator.rules]]\n"},
 		{"double quoted name", `plugins = ["watcher"]`, `plugins = ["operator"]`},
 		{"single quoted name", `plugins = ['watcher']`, `plugins = ['operator']`},
-		{"prefixed kind", `kind = "watcher_chat"`, `kind = "operator_chat"`},
+		{"known kind", `kind = "watcher_chat"`, `kind = "operator_chat"`},
+		{"known kind in single quotes", `kind = 'watcher_todo_done'`, `kind = 'operator_todo_done'`},
+		{"other watcher_ string", `file = "watcher_instructions.md"`, `file = "watcher_instructions.md"`},
+		{"dotted key", "watcher.chat = true", "operator.chat = true"},
+		{"inline table key", "watcher = { chat = true }", "operator = { chat = true }"},
+		{"key inside a table", "[x]\nwatcher_name = 1", "[x]\nwatcher_name = 1"},
 		{"comment line", "# [watcher] and \"watcher\"\n  # \"watcher_chat\"", "# [watcher] and \"watcher\"\n  # \"watcher_chat\""},
 		{"longer word", `x = ["watchers", "stopwatcher", "a watcher"]`, `x = ["watchers", "stopwatcher", "a watcher"]`},
 		{"other table", "[watchers]\nname = 1\n", "[watchers]\nname = 1\n"},
@@ -165,31 +170,119 @@ func TestMoveFromPrsKeepsCommentsAndBacksUpTheOriginalBytes(t *testing.T) {
 	}
 }
 
-func TestMoveFromPrsMovesNothingWhenTheNewDirectoryExists(t *testing.T) {
+func entryNames(t *testing.T, directory string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func TestMoveFromPrsMergesAnOldDirectoryIntoAnExistingNewOneOnlyWhenNothingCollides(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		old  func(s setup) string
-		new  func(s setup) string
+		name      string
+		directory func(s setup, name string) string
+		oldFiles  []string
+		newFiles  []string
+		collides  string
 	}{
-		{"configuration directory", func(s setup) string { return filepath.Dir(s.oldConfigurationPath) }, func(s setup) string { return filepath.Dir(s.newConfigurationPath) }},
-		{"state directory", func(s setup) string { return filepath.Join(s.stateDirectory, "prs") }, func(s setup) string { return filepath.Join(s.stateDirectory, "opr") }},
+		{"configuration directory merges", func(s setup, name string) string { return filepath.Join(s.configurationDirectory, name) }, []string{"config.toml", "notes.txt"}, []string{"other.txt"}, ""},
+		{"state directory merges", func(s setup, name string) string { return filepath.Join(s.stateDirectory, name) }, []string{"events.db", "events.db-wal"}, []string{"other.txt"}, ""},
+		{"configuration directory collides", func(s setup, name string) string { return filepath.Join(s.configurationDirectory, name) }, []string{"config.toml", "notes.txt"}, []string{"config.toml"}, "config.toml"},
+		{"state directory collides", func(s setup, name string) string { return filepath.Join(s.stateDirectory, name) }, []string{"events.db", "events.db-wal"}, []string{"events.db"}, "events.db"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s := newSetup(t)
-			s.writeOldSetup(t, "plugins = []\n")
-			if err := os.MkdirAll(test.new(s), 0o755); err != nil {
+			oldDirectory, newDirectory := test.directory(s, "prs"), test.directory(s, "opr")
+			for _, name := range test.oldFiles {
+				writeFile(t, filepath.Join(oldDirectory, name), "old "+name)
+			}
+			for _, name := range test.newFiles {
+				writeFile(t, filepath.Join(newDirectory, name), "new "+name)
+			}
+
+			var out bytes.Buffer
+			err := MoveFromPrs(s.newConfigurationPath, &out)
+
+			if test.collides != "" {
+				if err == nil || !strings.Contains(err.Error(), test.collides) || !strings.Contains(err.Error(), oldDirectory) || !strings.Contains(err.Error(), newDirectory) {
+					t.Fatalf("error = %v, want it to name %s, %s, and %s", err, test.collides, oldDirectory, newDirectory)
+				}
+				if got := entryNames(t, oldDirectory); len(got) != len(test.oldFiles) {
+					t.Errorf("old directory = %v, want it unchanged", got)
+				}
+				if got := entryNames(t, newDirectory); len(got) != len(test.newFiles) {
+					t.Errorf("new directory = %v, want it unchanged", got)
+				}
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-
-			run(t, s.newConfigurationPath)
-
-			if !exists(test.old(s)) {
-				t.Errorf("%s was moved", test.old(s))
+			if exists(oldDirectory) {
+				t.Errorf("%s still exists", oldDirectory)
 			}
-			if entries, _ := os.ReadDir(test.new(s)); len(entries) != 0 {
-				t.Errorf("%s was written into", test.new(s))
+			for _, name := range test.oldFiles {
+				if got := readFile(t, filepath.Join(newDirectory, name)); got != "old "+name {
+					t.Errorf("%s = %q, want the old file's content", name, got)
+				}
+			}
+			for _, name := range test.newFiles {
+				if got := readFile(t, filepath.Join(newDirectory, name)); got != "new "+name {
+					t.Errorf("%s = %q, want the new file's content", name, got)
+				}
+			}
+			if !strings.Contains(out.String(), oldDirectory) {
+				t.Errorf("notice = %q, want it to report the move of %s", out.String(), oldDirectory)
 			}
 		})
+	}
+}
+
+func TestMoveFromPrsRefusesWhenAStateFileAlreadyHasItsNewName(t *testing.T) {
+	s := newSetup(t)
+	s.writeOldSetup(t, oldConfigurationText)
+	existing := filepath.Join(s.stateDirectory, "opr", plugin.StateFileName("feeds", s.newConfigurationPath))
+	writeFile(t, existing, "newer")
+
+	err := MoveFromPrs(s.newConfigurationPath, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), existing) {
+		t.Fatalf("error = %v, want it to name %s", err, existing)
+	}
+}
+
+func TestMoveFromPrsRefusesAConfigurationPathInsideTheOldDirectory(t *testing.T) {
+	s := newSetup(t)
+	s.writeOldSetup(t, oldConfigurationText)
+
+	err := MoveFromPrs(s.oldConfigurationPath, &bytes.Buffer{})
+
+	if err == nil || !strings.Contains(err.Error(), s.newConfigurationPath) {
+		t.Fatalf("error = %v, want it to name %s", err, s.newConfigurationPath)
+	}
+	if !exists(s.oldConfigurationPath) {
+		t.Errorf("the old directory was moved")
+	}
+}
+
+func TestMoveFromPrsLeavesAFileThatDoesNotUseTheWatcherPluginAlone(t *testing.T) {
+	s := newSetup(t)
+	text := "plugins = [\"pull_requests\"]\nname = \"watcher\"\n"
+	s.writeOldSetup(t, text)
+
+	run(t, s.newConfigurationPath)
+
+	if got := readFile(t, s.newConfigurationPath); got != text {
+		t.Errorf("configuration = %q, want it unchanged", got)
+	}
+	if exists(s.newConfigurationPath + ".before-opr") {
+		t.Errorf("a backup was written for a file that did not change")
 	}
 }
 
@@ -252,7 +345,7 @@ func TestMoveFromPrsSaysThatPrsConfigIsNoLongerRead(t *testing.T) {
 
 	out := run(t, s.newConfigurationPath)
 
-	if !strings.Contains(out, "PRS_CONFIG is no longer read; set OPR_CONFIG instead") {
-		t.Errorf("notice = %q", out)
+	if want := "PRS_CONFIG is no longer read; set OPR_CONFIG instead\n"; out != want {
+		t.Errorf("notice = %q, want only %q", out, want)
 	}
 }
