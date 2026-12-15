@@ -542,7 +542,7 @@ was closed without merging does not. Your own messages always wake it. It waits 
 new event, then starts one turn with everything that arrived. If events keep arriving, it starts the
 turn after 2 minutes anyway. It runs one turn at a time and holds events that arrive during a turn for
 the next. `max_turns_per_hour` limits how many turns start in an hour; at the limit it says on the
-Events board when the next turn may run. Each turn's result appears there too, as a `operator_turn`
+Events board when the next turn may run. Each turn's result appears there too, as an `operator_turn`
 event with the agent's summary, or an `operator_failed` event with the error. A to-do the operator agent
 raises or updates is an `operator_todo` event, one it resolves is an `operator_todo_resolved` event, and
 one you mark done is an `operator_todo_done` event, which wakes the operator agent, so a to-do such as
@@ -556,7 +556,7 @@ below the chat. The chat has the focus when the tab opens, and it does not hold 
 action the operator agent took and whether it failed. Tools that only read are left out, and so are turns
 that woke on events and found nothing to do. You type in the line at the bottom of the chat, and it
 follows the newest message until you scroll up. The chat keeps the last 200 turns of this run of
-operator. The to-do list shows each to-do: when it was raised, the pull request it names, such as
+`opr`. The to-do list shows each to-do: when it was raised, the pull request it names, such as
 `storefront #12`, and its title. When waking is paused, a row at the top
 says so. Until you press `enter`, the chat behaves like any other pane: `←`/`→` move between the
 chat and the to-dos, as on any tab with several boards, and `q` quits. While you type, every

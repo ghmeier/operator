@@ -49,7 +49,7 @@ func watchedModel(t *testing.T, board Board, subscribers int) (*Model, *Host, []
 		recorders[index] = &eventRecorder{}
 	}
 	var host *Host
-	watcher := fakePlugin{name: "fake", setup: func(setupHost *Host) error {
+	subscriber := fakePlugin{name: "fake", setup: func(setupHost *Host) error {
 		host = setupHost
 		setupHost.AddBoard(board)
 		for _, recorder := range recorders {
@@ -57,7 +57,7 @@ func watchedModel(t *testing.T, board Board, subscribers int) (*Model, *Host, []
 		}
 		return nil
 	}}
-	model := modelFor(t, watcher)
+	model := modelFor(t, subscriber)
 	return model, host, recorders
 }
 

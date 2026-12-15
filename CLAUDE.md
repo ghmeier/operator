@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-operator is a terminal board for monitoring work, written in Go with
+`opr` is a terminal board for monitoring work, written in Go with
 [Bubble Tea](https://github.com/charmbracelet/bubbletea). You start it with `opr`. Its first
 board lists open pull requests across configured repositories and lets you read diffs, comment, and
 act on them. Everything a person can vary lives in a configuration file, and features are plugins.
