@@ -165,3 +165,12 @@ Both land before the next release tag, because step 1 alone strands an existing 
   "the operator agent" in sentences, and `message operator` and `operator to-dos` as action labels. The project
   lead reworded the opening of CLAUDE.md so that it names the product instead of repeating the command.
 - 2026-12-15: The GitHub repository is already ghmeier/operator, and the local remote points there.
+- 2026-12-15: Step 2 opened as pull request #75, against rename-to-operator. A run against a copy of the
+  real setup in a temporary home directory moved both directories, rewrote exactly the plugins entry and the
+  table header, and renamed the state files once they carried that home's hash. Code review found that
+  when the new directory already exists (for example, one that `opr --once` created), the move skipped
+  quietly and left the history and to-dos behind. The decision is to merge the entries when no name
+  collides, and otherwise to stop with an error naming the collisions, moving nothing. The review also
+  narrowed the configuration rewrite to the plugin's own names, refused a configuration path inside the
+  old directory, and printed the full notice only when something moved. These changes were sent back to
+  the implementer.
