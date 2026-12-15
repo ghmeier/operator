@@ -193,11 +193,23 @@ func TestMoveFromPrsMovesNothingWhenTheNewDirectoryExists(t *testing.T) {
 	}
 }
 
-func TestMoveFromPrsWritesNothingTheSecondTimeAndKeepsTheBackup(t *testing.T) {
+func TestMoveFromPrsPrintsNothingOnceTheSetupIsMoved(t *testing.T) {
 	s := newSetup(t)
 	s.writeOldSetup(t, oldConfigurationText)
 	run(t, s.newConfigurationPath)
-	writeFile(t, s.newConfigurationPath, oldConfigurationText)
+
+	out := run(t, s.newConfigurationPath)
+
+	if out != "" {
+		t.Errorf("second run wrote %q, want nothing", out)
+	}
+}
+
+func TestMoveFromPrsKeepsAnExistingBackupOfTheConfiguration(t *testing.T) {
+	s := newSetup(t)
+	s.writeOldSetup(t, oldConfigurationText)
+	run(t, s.newConfigurationPath)
+	writeFile(t, s.newConfigurationPath, "plugins = [\"watcher\"]\n")
 
 	out := run(t, s.newConfigurationPath)
 
@@ -206,9 +218,6 @@ func TestMoveFromPrsWritesNothingTheSecondTimeAndKeepsTheBackup(t *testing.T) {
 	}
 	if !strings.Contains(out, s.newConfigurationPath) {
 		t.Errorf("a changed file should be reported: %q", out)
-	}
-	if again := run(t, s.newConfigurationPath); again != "" {
-		t.Errorf("third run wrote %q, want nothing", again)
 	}
 }
 

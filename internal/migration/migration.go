@@ -27,8 +27,7 @@ const (
 
 var (
 	oldTableHeader = regexp.MustCompile(`^(\s*\[\[?\s*)` + oldPluginName + `(\s*[\].])`)
-	oldQuotedName  = regexp.MustCompile(`(["'])` + oldPluginName + `(["'])`)
-	oldQuotedKind  = regexp.MustCompile(`(["'])` + oldPluginName + `_`)
+	oldQuotedName  = regexp.MustCompile(`(["'])` + oldPluginName + `(["']|_)`)
 )
 
 func MoveFromPrs(configurationPath string, out io.Writer) error {
@@ -40,64 +39,85 @@ func MoveFromPrs(configurationPath string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var changes []string
-
-	moved, err := moveDirectory(oldConfigurationDirectory, newConfigurationDirectory)
-	if err != nil {
-		return err
-	}
-	if moved {
-		changes = append(changes, fmt.Sprintf("  configuration: %s -> %s", oldConfigurationDirectory, newConfigurationDirectory))
-	}
-
-	moved, err = moveDirectory(oldStateDirectory, newStateDirectory)
-	if err != nil {
-		return err
-	}
-	if moved {
-		changes = append(changes, fmt.Sprintf("  state: %s -> %s", oldStateDirectory, newStateDirectory))
-	}
-
 	// State files are named after a hash of the configuration file's path, which moving the directory changed.
-	renamed, err := renameStateFiles(
-		newStateDirectory,
-		plugin.StateFileName("", filepath.Join(oldConfigurationDirectory, configurationFileName)),
-		plugin.StateFileName("", filepath.Join(newConfigurationDirectory, configurationFileName)),
-	)
-	if err != nil {
-		return err
-	}
-	if renamed > 0 {
-		changes = append(changes, fmt.Sprintf("  state files: %d renamed in %s to follow the configuration file", renamed, newStateDirectory))
-	}
+	oldStateSuffix := plugin.StateFileName("", filepath.Join(oldConfigurationDirectory, configurationFileName))
+	newStateSuffix := plugin.StateFileName("", filepath.Join(newConfigurationDirectory, configurationFileName))
 
-	backupPath, err := rewriteConfiguration(configurationPath)
-	if err != nil {
-		return err
+	steps := []func() (string, error){
+		func() (string, error) {
+			return moveDirectoryStep("configuration", oldConfigurationDirectory, newConfigurationDirectory)
+		},
+		func() (string, error) {
+			return moveDirectoryStep("state", oldStateDirectory, newStateDirectory)
+		},
+		func() (string, error) {
+			return renameStateFilesStep(newStateDirectory, oldStateSuffix, newStateSuffix)
+		},
+		func() (string, error) { return rewriteConfigurationStep(configurationPath) },
+		func() (string, error) { return legacyEnvironmentStep(), nil },
 	}
-	if backupPath != "" {
-		changes = append(changes, fmt.Sprintf("  %s: [%s] is now [%s], and %q names now read %q; the original is at %s",
-			configurationPath, oldPluginName, newPluginName, oldPluginName, newPluginName, backupPath))
+	var changes []string
+	for _, step := range steps {
+		change, err := step()
+		if err != nil {
+			return err
+		}
+		if change != "" {
+			changes = append(changes, change)
+		}
 	}
-
-	if os.Getenv("PRS_CONFIG") != "" && os.Getenv("OPR_CONFIG") == "" {
-		changes = append(changes, "  PRS_CONFIG is no longer read; set OPR_CONFIG instead")
-	}
-
 	if len(changes) == 0 {
 		return nil
 	}
 	lines := append([]string{fmt.Sprintf("Moved your %s setup to %s:", oldName, newName)}, changes...)
 	lines = append(lines, fmt.Sprintf("Quit any %s that is still running; it no longer shares this setup.", oldName))
-	if file, err := config.Load(configurationPath); err == nil && file.MCP.Address != "" {
-		lines = append(lines,
-			"Register the new tool server with Claude Code:",
-			fmt.Sprintf("  claude mcp remove %s --scope user", oldName),
-			fmt.Sprintf("  claude mcp add --transport http --scope user %s http://%s/mcp", newName, file.MCP.Address),
-		)
-	}
+	lines = append(lines, toolServerRegistrationLines(configurationPath)...)
 	_, err = fmt.Fprintln(out, strings.Join(lines, "\n"))
 	return err
+}
+
+func moveDirectoryStep(label, from, to string) (string, error) {
+	moved, err := moveDirectory(from, to)
+	if err != nil || !moved {
+		return "", err
+	}
+	return fmt.Sprintf("  %s: %s -> %s", label, from, to), nil
+}
+
+func renameStateFilesStep(directory, oldSuffix, newSuffix string) (string, error) {
+	renamed, err := renameStateFiles(directory, oldSuffix, newSuffix)
+	if err != nil || renamed == 0 {
+		return "", err
+	}
+	return fmt.Sprintf("  state files: %d renamed in %s to follow the configuration file", renamed, directory), nil
+}
+
+func rewriteConfigurationStep(configurationPath string) (string, error) {
+	backupPath, err := rewriteConfiguration(configurationPath)
+	if err != nil || backupPath == "" {
+		return "", err
+	}
+	return fmt.Sprintf("  %s: [%s] is now [%s], and %q names now read %q; the original is at %s",
+		configurationPath, oldPluginName, newPluginName, oldPluginName, newPluginName, backupPath), nil
+}
+
+func legacyEnvironmentStep() string {
+	if os.Getenv("PRS_CONFIG") != "" && os.Getenv("OPR_CONFIG") == "" {
+		return "  PRS_CONFIG is no longer read; set OPR_CONFIG instead"
+	}
+	return ""
+}
+
+func toolServerRegistrationLines(configurationPath string) []string {
+	file, err := config.Load(configurationPath)
+	if err != nil || file.MCP.Address == "" {
+		return nil
+	}
+	return []string{
+		"Register the new tool server with Claude Code:",
+		fmt.Sprintf("  claude mcp remove %s --scope user", oldName),
+		fmt.Sprintf("  claude mcp add --transport http --scope user %s http://%s/mcp", newName, file.MCP.Address),
+	}
 }
 
 func directoryPair(environmentVariable, homeRelative string) (string, string, error) {
@@ -136,8 +156,11 @@ func moveError(from, to string, err error) error {
 
 func renameStateFiles(directory, oldSuffix, newSuffix string) (int, error) {
 	entries, err := os.ReadDir(directory)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
+	}
+	if err != nil {
+		return 0, err
 	}
 	renamed := 0
 	for _, entry := range entries {
@@ -197,7 +220,6 @@ func rewriteLines(text string) string {
 		}
 		line = oldTableHeader.ReplaceAllString(line, "${1}"+newPluginName+"${2}")
 		line = oldQuotedName.ReplaceAllString(line, "${1}"+newPluginName+"${2}")
-		line = oldQuotedKind.ReplaceAllString(line, "${1}"+newPluginName+"_")
 		lines[index] = line
 	}
 	return strings.Join(lines, "\n")
