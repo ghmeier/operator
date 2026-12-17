@@ -1,10 +1,10 @@
 ---
 title: Tabs from screens, remembered filters, images, and binary size
-status: draft
+status: active
 tags: [host]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Wait for the user to approve the plan and pick the linked-commit features
+next_step: Review the inline-images and tabs-from-screens branches when their implementers report
 ---
 
 # Tabs from screens, remembered filters, images, and binary size
@@ -15,7 +15,7 @@ next_step: Wait for the user to approve the plan and pick the linked-commit feat
 - `1` to `9` go to a tab. The tab bar shows each number, and the `tab` key is listed in the help line with the other keys.
 - Filters are the same after a restart as before it.
 - Images in pull request descriptions, comments, and apl documents are drawn in terminals that support it, and are never dropped without a trace elsewhere.
-- `make install` builds a binary the size of a released one.
+- The released binary is smaller, and `make install` builds one of the same size.
 
 ## Approach
 
@@ -42,29 +42,31 @@ next_step: Wait for the user to approve the plan and pick the linked-commit feat
 - The pull request `Provider` gets a method that fetches an image. The GitHub provider fetches only attachments hosted by GitHub, with `gh api`, which was checked against a private repository. An image on any other host stays a link, so opening a description tells nobody it was read.
 - apl documents read image files relative to the document.
 
-### Binary size
+### Release binary size
 
-| Build | Size | Compressed |
+| Release build | Size | Compressed |
 | --- | --- | --- |
-| `make install` today | 32.4 MB | |
-| With `-s -w`, as releases are | 23.1 MB | 8.8 MB |
-| Also without SQLite | 20.4 MB | 7.1 MB |
-| Also without the MCP SDK | 17.8 MB | 6.3 MB |
+| Today | 24.1 MB | 8.8 MB |
+| Without `text/template` in glamour | 20.9 MB | 7.7 MB |
+| Also with chroma's language files stored compressed (estimated) | about 19.2 MB | about the same |
+| Also compiled without inlining | 1.6 MB less | 0.9 MB less |
 
-`make install` gets `-trimpath -ldflags "-s -w"`. SQLite and the MCP SDK stay: replacing them means writing our own event search and our own MCP server to save 5.3 MB.
+glamour formats a few elements with `text/template`, which looks methods up by name while running. That makes Go's linker keep every exported method in the program. glamour only ever fills `{{.text}}` into a format, so a plain string replacement does the same job. No other package in the program triggers this.
+
+Proposed: keep a copy of glamour in the repository with that one function changed, used through a `replace` line in `go.mod`. The user has not decided this yet. Compiling without inlining is not proposed, because it makes the program slower.
+
+`make install` also gets `-trimpath -ldflags "-s -w"`, so a local build is the size of a release.
 
 ## Steps
 
-1. Branch `smaller-local-binary`: the Makefile. Verified by comparing file sizes and `opr --version`.
-2. Branch `inline-images`: images. First because it is the least certain. Verified with provider and rendering tests, and by looking at a pull request with screenshots in kitty.
-3. Branch `tabs-from-screens`: tab numbers, the help line, and screens kept per tab. Verified with host tests, including a workflow form left and returned to.
-4. Branch `remembered-filters`, from `tabs-from-screens`, because both change the host model. Verified with host tests that restart the model, and one for `--repo`.
+1. Branch `inline-images`: images. Verified with provider and rendering tests, and by looking at a pull request with screenshots in kitty.
+2. Branch `tabs-from-screens`: the tab bar as a frame around whatever a tab shows, tab numbers, the help line, and screens kept per tab. Verified with host tests, including a workflow form left and returned to. Runs at the same time as step 1.
+3. Branch `remembered-filters`, from `tabs-from-screens`, because both change the host model. Verified with host tests that restart the model, and one for `--repo`.
+4. Branch `smaller-release-binary`, once the user has decided on the glamour copy. Verified by comparing release build sizes and rendering the same markdown before and after.
 
-Steps 1, 2, and 3 can run at the same time in separate worktrees. The README changes with each step.
-
-Linked commits are not part of this plan until the user picks from the options.
+Linked commits have their own plan: `plan/2026-12-17-plans-and-their-pull-requests.md`.
 
 ## Risks
 
-- Images depend on the terminal. Step 2 starts with one hard-coded image in the real screen before anything else is built.
-- An effect that finishes after the user has switched tabs could open a screen or a question in the wrong tab. Step 3 tests this.
+- Images depend on the terminal. Step 1 starts with one hard-coded image in the real screen before anything else is built.
+- An effect that finishes after the user has switched tabs could open a screen or a question in the wrong tab. Step 2 tests this.
