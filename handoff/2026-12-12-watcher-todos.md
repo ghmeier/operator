@@ -1,9 +1,9 @@
 ---
 title: Watcher to-dos replace suggestions
-status: active
+status: closed
 tags: [watcher]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-17
 ---
 # Watcher to-dos replace suggestions
 

@@ -1,9 +1,9 @@
 ---
 title: Reviewer menu and the kitty editor wait
-status: completed
+status: closed
 tags: [pull-requests, host]
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-17
 ---
 # Reviewer menu and the kitty editor wait
 
