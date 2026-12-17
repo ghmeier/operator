@@ -1,6 +1,6 @@
 ---
 title: Tabs from screens, images, smaller binary, and a plan's changes in one view
-status: open
+status: closed
 tags: [host, agent-plans]
 branch: main
 created: 2026-12-17
@@ -28,7 +28,7 @@ Nothing.
 
 ## Next steps
 
-- Push `main` when the user asks: two commits about `P` and `d` came after the push of 38d33f1.
+None. Everything is pushed to `main`.
 
 ## Gotchas
 
