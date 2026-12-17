@@ -1,10 +1,10 @@
 ---
 title: Plans and their pull requests
-status: active
+status: completed
 tags: [agent-plans]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Review plan-branch-changes, the last step, then write the handoff
+next_step: None; everything is on local main
 ---
 
 # Plans and their pull requests
@@ -54,7 +54,7 @@ Each branch is reviewed and merged into `main` locally, without a pull request.
 1. Done, on local `main`. Branch `plan-pull-requests`: the lookup and the column.
 2. Done, on local `main`. Branch `open-linked-plan`, after `tabs-from-screens` is on `main`: opening the plan from a pull request. The document screen's keys belong to the agent plans board, so the host has to let an action open a screen that belongs to another board without leaving the current tab.
 3. Done, on local `main`. Branch `plan-combined-changes`: the combined diff view, for pull requests.
-4. Branch `plan-branch-changes`: linked branches without a pull request in the combined view.
+4. Done, on local `main`. Branch `plan-branch-changes`: linked branches without a pull request in the combined view.
 
 ## Risks
 
