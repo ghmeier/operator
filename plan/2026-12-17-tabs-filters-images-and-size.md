@@ -1,10 +1,10 @@
 ---
 title: Tabs from screens, remembered filters, images, and binary size
-status: active
+status: completed
 tags: [host]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Review smaller-release-binary, the last step
+next_step: None; everything is on local main
 ---
 
 # Tabs from screens, remembered filters, images, and binary size
@@ -62,7 +62,7 @@ A 35-line patch to that one function is kept in the repository. The release buil
 1. Done, on local `main`. Branch `inline-images`: images. Verified with provider and rendering tests, and by looking at a pull request with screenshots in kitty.
 2. Done, on local `main`. Branch `tabs-from-screens`: the tab bar as a frame around whatever a tab shows, tab numbers, the help line, and screens kept per tab. Verified with host tests, including a workflow form left and returned to. Runs at the same time as step 1.
 3. Done, on local `main`. Branch `remembered-filters`, from `tabs-from-screens`, because both change the host model. Verified with host tests that restart the model, and one for `--repo`.
-4. Branch `smaller-release-binary`. Verified by comparing release build sizes and rendering the same markdown before and after.
+4. Done, on local `main`. Branch `smaller-release-binary`. Verified by comparing release build sizes and rendering the same markdown before and after.
 
 Linked commits have their own plan: `plan/2026-12-17-plans-and-their-pull-requests.md`.
 
