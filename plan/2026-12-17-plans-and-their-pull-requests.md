@@ -4,7 +4,7 @@ status: active
 tags: [agent-plans]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Review open-linked-plan, then start plan-combined-changes
+next_step: Review plan-combined-changes (pull requests only), then add linked branches without a pull request
 ---
 
 # Plans and their pull requests
@@ -52,7 +52,7 @@ What a branch without a pull request changed is read from the local checkout wit
 Each branch is reviewed and merged into `main` locally, without a pull request.
 
 1. Done, on local `main`. Branch `plan-pull-requests`: the lookup and the column.
-2. Branch `open-linked-plan`, after `tabs-from-screens` is on `main`: opening the plan from a pull request. The document screen's keys belong to the agent plans board, so the host has to let an action open a screen that belongs to another board without leaving the current tab.
+2. Done, on local `main`. Branch `open-linked-plan`, after `tabs-from-screens` is on `main`: opening the plan from a pull request. The document screen's keys belong to the agent plans board, so the host has to let an action open a screen that belongs to another board without leaving the current tab.
 3. Branch `plan-combined-changes`: the combined diff view.
 
 ## Risks
