@@ -1,10 +1,10 @@
 ---
 title: Plans and their pull requests
-status: draft
+status: active
 tags: [agent-plans]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Wait for the user to choose how combined changes are grouped and approve the plan
+next_step: Review plan-pull-requests when its implementer reports, then start open-linked-plan once tabs-from-screens is on main
 ---
 
 # Plans and their pull requests
@@ -38,10 +38,13 @@ An action on the pull request board, shown only when a document is linked. It op
 
 ## Steps
 
-1. Branch `plan-pull-requests`: the lookup, the column, and opening the plan from a pull request.
-2. Branch `plan-combined-changes`, from `plan-pull-requests`: the combined diff view.
+Each branch is reviewed and merged into `main` locally, without a pull request.
+
+1. Branch `plan-pull-requests`: the lookup and the column.
+2. Branch `open-linked-plan`, after `tabs-from-screens` is on `main`: opening the plan from a pull request. The document screen's keys belong to the agent plans board, so the host has to let an action open a screen that belongs to another board without leaving the current tab.
+3. Branch `plan-combined-changes`: the combined diff view.
 
 ## Risks
 
-- The diff screen assumes one pull request with a row on the board. Step 2 first changes it to hold a list of pull requests with a single entry, without changing what a person sees.
+- The diff screen assumes one pull request with a row on the board. Step 3 first changes it to hold a list of pull requests with a single entry, without changing what a person sees.
 - A branch commit that was never pushed has no pull request. The document then shows none for that branch.
