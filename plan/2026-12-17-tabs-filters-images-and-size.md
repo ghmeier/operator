@@ -4,7 +4,7 @@ status: active
 tags: [host]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Review the inline-images and tabs-from-screens branches when their implementers report
+next_step: Review smaller-release-binary, the last step
 ---
 
 # Tabs from screens, remembered filters, images, and binary size
@@ -53,16 +53,16 @@ next_step: Review the inline-images and tabs-from-screens branches when their im
 
 glamour formats a few elements with `text/template`, which looks methods up by name while running. That makes Go's linker keep every exported method in the program. glamour only ever fills `{{.text}}` into a format, so a plain string replacement does the same job. No other package in the program triggers this.
 
-Proposed: keep a copy of glamour in the repository with that one function changed, used through a `replace` line in `go.mod`. The user has not decided this yet. Compiling without inlining is not proposed, because it makes the program slower.
+A 35-line patch to that one function is kept in the repository. The release build and `make install` apply it to a temporary copy of the glamour version in use and build against that. A glamour upgrade that changes the function makes the patch fail, in CI as well as at release time. Compiling without inlining is not proposed, because it makes the program slower.
 
 `make install` also gets `-trimpath -ldflags "-s -w"`, so a local build is the size of a release.
 
 ## Steps
 
-1. Branch `inline-images`: images. Verified with provider and rendering tests, and by looking at a pull request with screenshots in kitty.
-2. Branch `tabs-from-screens`: the tab bar as a frame around whatever a tab shows, tab numbers, the help line, and screens kept per tab. Verified with host tests, including a workflow form left and returned to. Runs at the same time as step 1.
-3. Branch `remembered-filters`, from `tabs-from-screens`, because both change the host model. Verified with host tests that restart the model, and one for `--repo`.
-4. Branch `smaller-release-binary`, once the user has decided on the glamour copy. Verified by comparing release build sizes and rendering the same markdown before and after.
+1. Done, on local `main`. Branch `inline-images`: images. Verified with provider and rendering tests, and by looking at a pull request with screenshots in kitty.
+2. Done, on local `main`. Branch `tabs-from-screens`: the tab bar as a frame around whatever a tab shows, tab numbers, the help line, and screens kept per tab. Verified with host tests, including a workflow form left and returned to. Runs at the same time as step 1.
+3. Done, on local `main`. Branch `remembered-filters`, from `tabs-from-screens`, because both change the host model. Verified with host tests that restart the model, and one for `--repo`.
+4. Branch `smaller-release-binary`. Verified by comparing release build sizes and rendering the same markdown before and after.
 
 Linked commits have their own plan: `plan/2026-12-17-plans-and-their-pull-requests.md`.
 

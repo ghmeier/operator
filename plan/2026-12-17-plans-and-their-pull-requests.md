@@ -4,7 +4,7 @@ status: active
 tags: [agent-plans]
 created: 2026-12-17
 updated: 2026-12-17
-next_step: Review open-linked-plan; ask the user whether the combined diff covers branches without a pull request
+next_step: Review open-linked-plan, then start plan-combined-changes
 ---
 
 # Plans and their pull requests
@@ -31,10 +31,21 @@ An action on the pull request board, shown only when a document is linked. It op
 
 ### Reading a plan's changes together
 
-- An action on the agent plans board and its document screen opens one diff view with the files of every linked pull request, merged or open, oldest first, under a heading for each pull request.
-- A comment goes to the pull request the file is listed under. Approving and merging stay on the pull request board.
-- A file changed by two pull requests is listed under both. A single net diff is not possible in general, because other work merges in between.
-- The diff view belongs to the pull requests plugin. Agent plans hands the host a value of an exported pull request type, and the host passes it to the plugin that registered for it, so neither plugin uses the other's screens.
+An action on the agent plans board and its document screen opens one view with everything done for the plan.
+
+- The file list has a heading for each part, oldest first, with that part's files beneath it. A part is a pull request, or a linked branch that never had one. Moving past the last file of a part goes on to the next part.
+- The view is made of one ordinary diff screen for each part, so comments, pending comments, and layout work as they do today. Only the file list is drawn for all parts together.
+- A comment on a pull request's file can be posted to that pull request. A comment on a branch without one can only be handed to an agent session.
+- Approving, merging, and checking out stay on the pull request board.
+- A file changed in two parts is listed under both. A single net diff is not possible in general, because other work merges in between.
+- The diff view belongs to the pull requests plugin. It registers with the host that it can open a set of changes, and agent plans hands the host that set, so neither plugin uses the other's screens. The action is not offered when the pull requests plugin is off.
+
+What a branch without a pull request changed is read from the local checkout with git. Its end is the local branch if it still exists, otherwise the commit apl recorded. Its start is found in this order:
+
+1. For a branch that is not in the default branch: their merge base.
+2. For a branch that was fast-forwarded: the default branch's reflog, from the entry `merge <branch>: Fast-forward`. Checked: it holds one entry for each branch merged in this work. The branch name has to match, because a branch that was only just created points at the end of the one merged before it.
+3. For a branch merged with a merge commit: the merge base with that commit's first parent.
+4. Otherwise the start is unknown, and the heading says so with no files. The reflog is kept for 90 days by default and only on the machine that merged.
 
 ## Steps
 
