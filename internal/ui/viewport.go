@@ -30,7 +30,8 @@ func (viewport *Viewport) Clamp(lineCount, rows int) {
 
 func (viewport *Viewport) Visible(lines []string, rows int) []string {
 	viewport.Clamp(len(lines), rows)
-	return lines[viewport.Offset:min(len(lines), viewport.Offset+rows)]
+	end := min(len(lines), viewport.Offset+rows)
+	return lines[viewport.Offset:end:end]
 }
 
 func (viewport Viewport) Position(lineCount, rows int) string {

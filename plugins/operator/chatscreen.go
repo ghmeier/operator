@@ -141,7 +141,7 @@ func (screen *chatScreen) View(width, height int) string {
 	screen.refresh()
 	body := screen.visible()
 	for len(body) < screen.rows() {
-		body = append(body[:len(body):len(body)], "")
+		body = append(body, "")
 	}
 	return strings.Join(append(body, screen.input.View()), "\n")
 }

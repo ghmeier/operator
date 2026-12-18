@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -178,5 +179,25 @@ func TestChatDrawsMessagesWithTabsAndCarriageReturnsWithinTheWidth(t *testing.T)
 		if strings.ContainsAny(line, "\t\r") || ansi.StringWidth(line) > width {
 			t.Fatalf("line %q is not drawn within %d columns", line, width)
 		}
+	}
+}
+
+func TestChatKeepsTheLineBelowTheWindowWhenDrawnScrolledUp(t *testing.T) {
+	fixture := newHarness(t, 30)
+	for number := 1; number <= 40; number++ {
+		fixture.loop.record(turn{reply: fmt.Sprintf("reply number %d", number)})
+	}
+	screen := chatOf(fixture)
+	screen.View(80, 10)
+	screen.Update(tea.KeyMsg{Type: tea.KeyUp})
+	screen.Update(tea.KeyMsg{Type: tea.KeyUp})
+	screen.View(80, 10)
+
+	screen.Update(tea.KeyMsg{Type: tea.KeyDown})
+	view := screen.View(80, 10)
+
+	lines := strings.Split(ansi.Strip(view), "\n")
+	if strings.Count(view, screen.input.Placeholder) != 1 {
+		t.Fatalf("the input line was drawn into the conversation: %q", lines)
 	}
 }
