@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, host, tools]
 created: 2026-12-18
 updated: 2026-12-18
-next_step: Get approval, then dispatch step 1 (show and filter labels).
+next_step: Step 2 (change labels) dispatched on pull-request-labels-change.
 ---
 # Labels on pull requests
 
