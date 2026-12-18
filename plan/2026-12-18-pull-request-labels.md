@@ -1,10 +1,10 @@
 ---
 title: Labels on pull requests
-status: active
+status: completed
 tags: [pull-requests, host, tools]
 created: 2026-12-18
 updated: 2026-12-18
-next_step: Step 2 (change labels) dispatched on pull-request-labels-change.
+next_step: None; complete.
 ---
 # Labels on pull requests
 
