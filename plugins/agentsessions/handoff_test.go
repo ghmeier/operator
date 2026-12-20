@@ -106,3 +106,19 @@ func TestListSessionsReportsWhetherASessionIsLimitedAndUntilWhen(t *testing.T) {
 		t.Fatalf("listed = %+v, expected limited until %v", listed[0], until)
 	}
 }
+
+func TestHandOffFromThePullRequestBoardNamesThePlanAsTheSessionReportedIt(t *testing.T) {
+	fixture, _ := startFixture(t)
+	fixture.second = &fakeProvider{program: "second-agent"}
+	commands := recordWindowCommands(t)
+	session := limitedSession(fixture, time.Time{})
+	session.Documents = []DocumentReference{{Repository: fixture.source.Name, File: samplePlan}}
+	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
+
+	plugintest.Press(t, model, "H", "y")
+
+	ran := commands.all()
+	if len(ran) != 1 || !strings.Contains(ran[0][len(ran[0])-1], "Plan: "+session.Documents[0].String()) {
+		t.Fatalf("ran = %q, expected the plan as %s", ran, session.Documents[0])
+	}
+}

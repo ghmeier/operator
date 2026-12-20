@@ -3,7 +3,6 @@ package agentsessions
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -106,7 +105,7 @@ func firstPlanOf(limited Session) string {
 	if len(limited.Documents) == 0 {
 		return ""
 	}
-	return filepath.Join(".apl", limited.Documents[0].File)
+	return limited.Documents[0].String()
 }
 
 func firstPullRequestOf(limited Session) string {
