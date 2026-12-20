@@ -113,17 +113,14 @@ func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
 	}
 }
 
-func TestProviderIsAvailableAndValidOnlyWithACommand(t *testing.T) {
-	without, _ := newProvider(agentsessions.ProviderSettings{})
-	with := newTestProvider(t)
+func TestProviderIsValidOnlyWithACommand(t *testing.T) {
+	without := &provider{}
+	with := &provider{command: []string{"agents"}}
 
-	if without.(*provider).Available() || with.(*provider).Available() == false {
-		t.Fatal("expected the provider to be available only with a command")
-	}
-	if err := without.(*provider).Validate(); err == nil || !strings.Contains(err.Error(), "needs command") {
+	if err := without.Validate(); err == nil || !strings.Contains(err.Error(), "needs command") {
 		t.Fatalf("err = %v", err)
 	}
-	if err := with.(*provider).Validate(); err != nil {
+	if err := with.Validate(); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 }

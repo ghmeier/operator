@@ -24,7 +24,7 @@ plugins = ["pull_requests", "agent_sessions"]
 repositories = ["your-organization/your-repository"]
 
 [agent_sessions]
-command = ["~/git/operator/docs/example-agents.py"]
+command = ["/path/to/operator/docs/example-agents.py"]
 ```
 
 The made-up session works on pull request 1 of `acme/storefront`. Change `REPOSITORY` at the top of the example to
