@@ -37,6 +37,19 @@ type Reply struct {
 	At   time.Time
 }
 
+type ChatMessage struct {
+	FromPerson bool
+	Sender     string
+	Text       string
+	At         time.Time
+}
+
+type ChatUpdate struct {
+	Message *ChatMessage
+	Status  Status
+	Detail  string
+}
+
 type Session struct {
 	Provider     string
 	ID           string

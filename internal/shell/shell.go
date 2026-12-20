@@ -73,6 +73,14 @@ func runWithTimeout(directory, input string, arguments []string) ([]byte, error)
 	return output, err
 }
 
+func failedCommand(standardError *bytes.Buffer, cause error) commandError {
+	message := strings.TrimSpace(standardError.String())
+	if message == "" {
+		message = cause.Error()
+	}
+	return commandError{message: message, cause: cause}
+}
+
 func run(ctx context.Context, directory, input string, arguments []string) ([]byte, error) {
 	var standardError bytes.Buffer
 	command := exec.CommandContext(ctx, arguments[0], arguments[1:]...)
@@ -92,11 +100,7 @@ func run(ctx context.Context, directory, input string, arguments []string) ([]by
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, commandError{message: arguments[0] + " stopped: " + ctxErr.Error(), cause: ctxErr}
 		}
-		message := strings.TrimSpace(standardError.String())
-		if message == "" {
-			message = err.Error()
-		}
-		return output, commandError{message: message, cause: err}
+		return output, failedCommand(&standardError, err)
 	}
 	return output, nil
 }

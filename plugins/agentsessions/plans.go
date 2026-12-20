@@ -17,9 +17,3 @@ func worksOnDocument(session Session, row agentplans.Row) bool {
 func planColumn(provider Provider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, agentplans.StatusColumn, matchRows(worksOnDocument))
 }
-
-func planMessageAction(provider Provider) plugin.Action {
-	return messageAction(provider, func(row plugin.Row) string {
-		return row.(agentplans.Row).MessagePrefill()
-	})
-}

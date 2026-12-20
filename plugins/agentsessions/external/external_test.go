@@ -1,6 +1,7 @@
 package external
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -109,6 +110,53 @@ func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
 		t.Fatalf("input = %q, command = %q", input, command)
 	}
 	if err == nil || err.Error() != "the session is archived" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func streamLines(t *testing.T, lines ...string) *[]string {
+	t.Helper()
+	command := new([]string)
+	original := shell.Stream
+	t.Cleanup(func() { shell.Stream = original })
+	shell.Stream = func(_ context.Context, onLine func([]byte) error, arguments ...string) error {
+		*command = arguments
+		for _, line := range lines {
+			if err := onLine([]byte(line)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return command
+}
+
+func TestWatchReadsEachLineOfTheConversation(t *testing.T) {
+	command := streamLines(t,
+		`{"message": {"from": "you", "text": "Rebase it.", "at": "2026-11-25T09:00:00Z"}}`,
+		`{"status": "busy", "detail": "Rebasing"}`,
+		`{"message": {"from": "Parent agent", "text": "Report back."}}`,
+	)
+	var updates []agentsessions.ChatUpdate
+
+	err := newTestProvider(t).(*provider).Watch(context.Background(), agentsessions.Session{ID: "a/1"}, func(update agentsessions.ChatUpdate) { updates = append(updates, update) })
+
+	expected := []agentsessions.ChatUpdate{
+		{Message: &agentsessions.ChatMessage{FromPerson: true, Text: "Rebase it.", At: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)}},
+		{Status: agentsessions.StatusBusy, Detail: "Rebasing"},
+		{Message: &agentsessions.ChatMessage{Sender: "Parent agent", Text: "Report back."}},
+	}
+	if err != nil || !reflect.DeepEqual(updates, expected) || !slices.Equal(*command, []string{"agents", "--team", "watch", "a/1"}) {
+		t.Fatalf("updates = %+v, command = %q, err = %v", updates, *command, err)
+	}
+}
+
+func TestWatchRefusesAMessageThatDoesNotSayWhoItIsFrom(t *testing.T) {
+	streamLines(t, `{"message": {"text": "Hi"}}`)
+
+	err := newTestProvider(t).(*provider).Watch(context.Background(), agentsessions.Session{ID: "a/1"}, func(agentsessions.ChatUpdate) {})
+
+	if err == nil || !strings.Contains(err.Error(), "who it is from") {
 		t.Fatalf("err = %v", err)
 	}
 }

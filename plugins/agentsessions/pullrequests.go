@@ -21,12 +21,6 @@ func pullRequestColumn(provider Provider, mark string) plugin.Column {
 	}))
 }
 
-func pullRequestMessageAction(provider Provider) plugin.Action {
-	return messageAction(provider, func(row plugin.Row) string {
-		return row.(pullrequests.Row).PullRequest.MessagePrefill()
-	})
-}
-
 func commentAction(provider Provider) plugin.Action {
 	return plugin.Action{
 		Key:     "s",

@@ -420,6 +420,10 @@ repositories = ["your-organization/your-repository"]
 # session ends; operator stops it after two minutes. Leave it out to turn start_session off. For a kitty
 # tab (needs remote control on in kitty.conf; see the README):
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
+# Make "c" open a live chat with a session, in place of your editor, for sessions of a provider that
+# can follow a conversation; today that is "external", and the README describes its watch command.
+# Sessions of other providers still open your editor. Default false.
+# chat = false
 # What marks a pull request or document that has a session. Empty leaves only the ⚡ of a busy session and
 # the ❗ of one that waits for you. Default "🤖".
 # mark = "🤖"

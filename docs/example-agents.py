@@ -64,11 +64,21 @@ def start(name, prompt):
     print(f"Starting {name}. This made-up agent only prints what it was asked.\n\n{prompt}")
 
 
+def watch(session):
+    """Your agent: print the conversation, then each new message as it happens, until stopped."""
+    if session != SESSION:
+        raise ValueError(f"there is no session {session}")
+    for message in messages():
+        print(json.dumps({"message": message}), flush=True)
+    print(json.dumps({"status": "idle"}), flush=True)
+
+
 def arguments():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list")
     commands.add_parser("send").add_argument("session")
+    commands.add_parser("watch").add_argument("session")
     begin = commands.add_parser("start")
     begin.add_argument("name")
     begin.add_argument("prompt")
@@ -81,6 +91,8 @@ def run(options):
             return list_sessions()
         case "send":
             return send(options.session, sys.stdin.read().strip())
+        case "watch":
+            return watch(options.session)
         case "start":
             return start(options.name, options.prompt)
 

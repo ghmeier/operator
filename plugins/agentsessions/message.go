@@ -9,15 +9,18 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-func messageAction(provider Provider, prefill func(row plugin.Row) string) plugin.Action {
+func messageAction(provider Provider, topicOf func(row plugin.Row) topic, chatting bool) plugin.Action {
 	return plugin.Action{
 		Key:     "c",
 		Label:   "message session",
 		Applies: hasSessions,
 		Run: func(selection plugin.Selection) plugin.Effect {
-			opening := prefill(selection.Row)
+			about := topicOf(selection.Row)
 			return withSession(sessionsOf(selection), "Message which session?", "Nothing sent", func(session Session) plugin.Effect {
-				return writeMessage(provider, selection, session, opening)
+				if chatting && canChat(provider, session) {
+					return openChatScreen(provider, selection, session, about)
+				}
+				return writeMessage(provider, selection, session, about.opening)
 			})
 		},
 	}
@@ -69,13 +72,19 @@ func sessionOption(session Session) string {
 }
 
 func writeMessage(provider Provider, selection plugin.Selection, session Session, opening string) plugin.Effect {
+	return editMessage(selection, opening, func(text string) tea.Cmd {
+		return selection.Run(sendMessage(provider, session, text))
+	})
+}
+
+func editMessage(selection plugin.Selection, opening string, send func(text string) tea.Cmd) plugin.Effect {
 	return plugin.Effect{Edit: &plugin.Edit{
 		Text: opening,
 		Done: func(text string) tea.Cmd {
 			if text == "" || text == strings.TrimSpace(opening) {
 				return selection.Run(plugin.Effect{Notice: "Nothing sent"})
 			}
-			return selection.Run(sendMessage(provider, session, text))
+			return send(text)
 		},
 	}}
 }

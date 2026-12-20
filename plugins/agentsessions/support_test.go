@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -28,6 +29,10 @@ type fakeProvider struct {
 	queued   bool
 	remote   bool
 	settings ProviderSettings
+
+	conversation []ChatUpdate
+	watchErr     error
+	watchContext context.Context
 }
 
 type sentMessage struct {
@@ -74,15 +79,17 @@ func registerFake(t *testing.T, provider *fakeProvider) {
 }
 
 type boardFixture struct {
-	toolAddress   string
-	source        pullrequests.Repository
-	now           func() time.Time
-	cloneRoot     string
-	windowCommand []string
-	signIn        pullrequests.PullRequest
-	tidy          pullrequests.PullRequest
-	planSettings  string
-	second        *fakeProvider
+	toolAddress      string
+	source           pullrequests.Repository
+	now              func() time.Time
+	cloneRoot        string
+	windowCommand    []string
+	chat             bool
+	signIn           pullrequests.PullRequest
+	tidy             pullrequests.PullRequest
+	planSettings     string
+	second           *fakeProvider
+	secondCannotChat bool
 }
 
 func newBoardFixture() boardFixture {
@@ -136,7 +143,12 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	registerFake(t, provider)
 	providerSetting := "provider = \"fake\"\n"
 	if fixture.second != nil {
-		registerTestProvider(t, "second", func(ProviderSettings) (Provider, error) { return fixture.second, nil })
+		registerTestProvider(t, "second", func(ProviderSettings) (Provider, error) {
+			if fixture.secondCannotChat {
+				return struct{ Provider }{fixture.second}, nil
+			}
+			return fixture.second, nil
+		})
 		providerSetting = "providers = [\"fake\", \"second\"]\n"
 	}
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
@@ -158,6 +170,9 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 			quoted[index] = fmt.Sprintf("%q", argument)
 		}
 		text = strings.Replace(text, providerSetting, providerSetting+"window_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
+	}
+	if fixture.chat {
+		text = strings.Replace(text, providerSetting, providerSetting+"chat = true\n", 1)
 	}
 	if fixture.planSettings != "" {
 		text += fixture.planSettings

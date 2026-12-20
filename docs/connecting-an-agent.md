@@ -39,6 +39,18 @@ Each step is useful without the next:
 1. `list`, which puts the session mark on pull requests.
 2. `send`, which makes `c` work.
 3. `start`, for sessions that `start_session` opens in a window of your choosing.
+4. `watch`, which lets `c` open a live chat when you set `chat = true`.
+
+## Follow the conversation
+
+With `chat = true`, `c` opens a chat that runs `watch <id>` and draws each line it prints. Print the recent
+messages first, then each new one as it happens, flushing after every line, and keep running until `opr` stops you.
+Each line is one JSON object, either `{"message": {"from": ..., "text": ..., "at": ...}}` or
+`{"status": ..., "detail": ...}`; the README lists what `from` may be.
+
+[`example-agents.py`](example-agents.py) prints the conversation and exits when it has run out of messages, which is
+enough to see the chat fill in. A real agent keeps going. When `opr` is killed, nothing stops your program, so end it
+when your parent process is gone.
 
 ## Linking things together
 
@@ -81,6 +93,7 @@ Run the commands by hand before `opr` does:
 ```bash
 docs/example-agents.py list
 echo "Please rebase." | AGENTS_DRY_RUN=1 docs/example-agents.py send 41
+docs/example-agents.py watch 41
 ```
 
 Give your program a way to show what it would send without sending it, as `AGENTS_DRY_RUN` does here, so that a
