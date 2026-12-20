@@ -28,43 +28,9 @@ fails that script and the CI build step, and the fix is to update the patch.
 
 ## Architecture
 
-```
-main.go                        flags, configuration, wiring; nothing else
-internal/config                the TOML file: top-level settings, strict per-table decoding, --init
-internal/plugin                the host: plugin registry, boards, columns, actions, screens, facets, tabs
-internal/migration             moves a prs setup to opr on first run: directories, state file names, the configuration file
-internal/images                inline images: the gallery that fetches, caches, and draws them, and when a terminal can show them
-internal/ui                    styles, segments, and text helpers shared by everything
-internal/shell                 runs external commands; tests replace shell.Run
-internal/registry              the provider registry that each plugin with providers holds
-plugins/pullrequests           the pull request board, its diff and description screens, and the Provider interface
-plugins/pullrequests/github    the GitHub provider; the only package that runs gh
-plugins/pullrequests/pullrequeststest  a small fake provider for tests of plugins that extend the pull request board
-plugins/workflows              the workflow runs plugin: one board per configured section, its run screen, and the Provider interface
-plugins/workflows/github       the GitHub Actions provider; the only other package that runs gh
-plugins/events                 the events plugin: a board of the latest events that boards and plugins report
-plugins/operator               the operator plugin: wakes an agent on board events, its loop, and the Provider interface
-plugins/operator/claude        the Claude provider; the only operator package that runs claude
-plugins/tickets                the example plugin from the guide; ships disabled, built from main.go
-docs                           the guide to writing a plugin; its code blocks are plugins/tickets
-```
-
 A plugin is a package that registers itself from `init()` and is switched on by the
 `plugins` list in the configuration file. In `Setup(host)` it reads its own configuration
-table and registers contributions. A plugin is not the same thing as a tab, because a
-contribution can target a board that another plugin owns:
-
-| Contribution | What it is |
-| --- | --- |
-| Board | A tab, or one pane of a tab that several boards share through `Board.Tab`. The plugin supplies how to load rows, the columns, actions, and filter facets. The host owns the table, cursor, filter menu, refresh, status line, confirmation prompt, and tabs. |
-| Column | A column on any board, with an optional background loader that delivers values keyed by row. |
-| Action | A key on a board's rows. It returns an `Effect` that describes what to do (notice, confirmation, command, refresh, screen) and the host carries it out. |
-| Screen | A view that an action opens in place of its tab's boards, such as the diff view; the host keeps the tab bar and bottom lines around it, and the screen stays open while another tab is shown. A screen that takes typed text implements `Typing`, so digits reach it instead of switching tabs. A screen keeps the `Selection` it was opened with and calls `selection.Run(effect)` to have the host do something for that board: set a notice, ask, run a command, refresh, or open another screen. |
-| Facet | A way of narrowing a board's rows, shown in the filter menu. |
-| Opener | A way of showing a kind of value, such as a set of pull requests, as a screen. The plugin that owns the screen registers it with `host.AddOpener`, and a plugin that has such a value looks it up with `host.OpenerFor` when its action runs or is offered, so neither imports the other. |
-| Tool | Something an agent can call through the local MCP server that `[mcp] address` switches on. `Run` reads the boards through `ToolCall.Rows` on the update loop, and slow work goes in the result's `Command`. A tool offers a plugin's data and actions to agents, so it belongs to the plugin that owns them. |
-| Feed | A source of events that has to be polled, such as the list of what happened on a pull request. `Poll` returns what the source lists now, and the host delivers each event ID once, taking the first poll as the baseline. `host.PollFeed` polls at once, such as through `Effect.After` for an action whose result shows in the feed. |
-| Event | What happened, with an optional `ID` and `Actor`. Use `Board.Changes` for a change in state between two loads, such as CI or conflicts; a `Feed` for things people did that the source lists with ids, such as comments; and `host.Publish` for what the plugin itself knows just happened. Plugins receive events through `host.Subscribe` on the update loop. |
+table and registers contributions; `docs/writing-a-plugin.md` describes each kind.
 
 Where plugin code runs matters. `Board.Load`, each column `Fetch`, `Effect.Command`, and
 `Feed.Poll` run on background goroutines. `Column.Load`, `Cell`, `Facet.Value`, `Action.Run`, and `Tool.Run` run on the
@@ -76,18 +42,13 @@ A plugin that adds a column or action to another plugin's board checks
 Rows are matched across plugins through the owning plugin's exported row type, for example
 `row.(pullrequests.Row).PullRequest.HeadBranch`.
 
-The guide in `docs/writing-a-plugin.md` quotes `plugins/tickets` verbatim. When you change that
-package, copy the change into the guide's matching blocks; the test in
-`plugins/tickets/guide_test.go` fails when a block differs from its file.
-
-A provider is a data source behind a plugin. The pull request plugin only talks to its
-`Provider` interface, and a provider registers with the plugin that consumes it.
+A provider is a data source behind a plugin and registers with the plugin that consumes it.
 
 ### Boundaries to keep
 
-- Only the GitHub provider packages, `plugins/pullrequests/github` and `plugins/workflows/github`,
-  may run `gh` or know GitHub's API shapes and vocabulary. `plugins/pullrequests` and
-  `plugins/workflows` use their own neutral types for things like CI state and run status.
+- Only a provider package runs the command-line tool of the service it wraps (such as `gh`
+  or `claude`) or knows that service's API shapes and vocabulary. The plugin above it uses
+  its own neutral types.
 - `internal/plugin` and `internal/ui` know nothing about pull requests or any other plugin.
 - A plugin may import another plugin's package only for its exported row and domain types,
   in order to add a column or an action to that plugin's board.
@@ -96,8 +57,7 @@ A provider is a data source behind a plugin. The pull request plugin only talks 
 
 ## Configuration
 
-The file is `~/.config/opr/config.toml`, or the path given by `--config`, `$OPR_CONFIG`, or
-`$XDG_CONFIG_HOME`. The top level holds `plugins`, `refresh_interval`, and `[editor]`.
+The top level holds `plugins`, `refresh_interval`, and `[editor]`.
 Every other table belongs to exactly one plugin or provider, which decodes it strictly
 through `host.Section`. An unknown key or table is an error that names the file once.
 
@@ -124,20 +84,17 @@ comment judge from the `judges` plugin enforces this rubric on every edit.
 package uses. Prefer extending the host or an existing helper over adding a parallel one.
 
 **Tests.**
-- Each test states one invariant and is named by subject and expected behavior, such as
-  `TestFilterMenuTogglesTheRepositoryUnderTheCursor`.
-- Arrange, act, and assert are separated by blank lines.
-- A test earns its place by catching a realistic regression no other test catches. Do not
-  add a negative twin to a positive test unless the change alters that side of the
-  condition, and fold tests that differ only in inputs into one table-driven test.
-- Assert against the fixture's own values, never a re-typed literal.
-- Shared setup goes in a small helper, or in a test-support package (`configtest`,
-  `plugintest`) when several packages need it.
-- Host behavior is tested in `internal/plugin` with fake plugins and rows. Plugin tests cover
-  only what is specific to the plugin, driving the real host with a fake provider. Provider
-  tests replace `shell.Run` and assert the exact command lines and the parsing of canned
-  responses.
-- Tests never call the network or the real `gh`.
+- One invariant per test, named by subject and expected behavior, such as
+  `TestFilterMenuTogglesTheRepositoryUnderTheCursor`. Separate arrange, act, and assert with
+  blank lines, and assert against the fixture's own values, never a re-typed literal.
+- A test earns its place by catching a realistic regression no other test catches. No
+  negative twin unless the change alters that side of the condition; fold tests that differ
+  only in inputs into one table-driven test.
+- Shared setup goes in a small helper, or in `configtest` or `plugintest` when several
+  packages need it.
+- Host behavior is tested in `internal/plugin` with fake plugins and rows. Plugin tests drive
+  the real host with a fake provider. Provider tests replace `shell.Run` and assert the exact
+  command lines and the parsing of canned responses. Tests never call the network or the real `gh`.
 - The test judge from the `judges` plugin reviews the tests a branch adds when its pull
   request is opened, and refuses the ones its rubric says to delete or merge.
 

@@ -14,7 +14,8 @@ Read `CLAUDE.md`, then the branch's diff against its base and the changed files 
 Invoke the `simplify` skill, then enforce the repository's standards on what the branch
 changed:
 
-- Boundaries: no `gh` call or GitHub vocabulary outside `plugins/pullrequests/github`;
+- Boundaries: only a provider package runs the command-line tool of the service it wraps
+  or knows that service's vocabulary;
   nothing about a specific plugin in `internal/plugin` or `internal/ui`; generic board
   behavior lives in the host, not in a plugin.
 - Exported surface: unexport anything no other package uses. Report helpers that exist only
