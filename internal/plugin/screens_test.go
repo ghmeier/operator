@@ -509,6 +509,20 @@ func TestScreenStatusShowsDimAboveTheHelpLineWhichEndsInEscBack(t *testing.T) {
 	}
 }
 
+func TestScreenHelpLineInANarrowTerminalKeepsEscBack(t *testing.T) {
+	var selection Selection
+	screen := &fakeScreen{title: "details", help: []string{"j", "next line of the file", "k", "previous line of the file"}}
+	model := modelForBoard(t, boardOpeningScreen(&selection, screen))
+	plugintest.Press(t, model, "x")
+	plugintest.Resize(t, model, 20, 20)
+
+	help := helpLine(model)
+
+	if ansi.StringWidth(help) > model.width || !strings.HasSuffix(help, "esc back") {
+		t.Fatalf("help = %q", help)
+	}
+}
+
 func TestBoardNoticeReplacesTheScreenStatusAndAddsNoLine(t *testing.T) {
 	notice := "Working on it"
 	model, screen := modelWithScreenRunningAction(t, newRowSource(groceries()...), func(fakeRow) Effect {
