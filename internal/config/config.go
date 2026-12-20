@@ -406,12 +406,13 @@ repositories = ["your-organization/your-repository"]
 # auto-merge for your approved pull requests. It never marks a pull request ready or merges it; when
 # you have to decide or do something, it raises a to-do on its own tab, which is saved across restarts.
 # [operator]
-# Where the agent comes from. Only "claude" is supported today; it uses the login of claude.
+# Where the agent comes from: "claude" or "codex"; each uses the login of its own command.
 # provider = "claude"
-# The model that runs each turn.
+# The model that runs each turn. Leaving it out uses the provider's default: "sonnet" for claude, and
+# whatever codex is set to use for codex.
 # model = "sonnet"
 # How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
-# leaves it to claude.
+# leaves it to the provider.
 # effort = ""
 # The pull request tiers the operator agent acts on and wakes for; see agent_tiers above for the names.
 # A pull request outside them is only read, and its events do not wake the operator agent. Agents are

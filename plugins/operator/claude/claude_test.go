@@ -256,3 +256,15 @@ func TestWakeStartsANewConversationWhenResumingFindsNone(t *testing.T) {
 		t.Fatalf("commands = %q, prompts = %q", fake.commands, fake.prompts)
 	}
 }
+
+func TestWakeRunsTheDefaultModelWhenNoneIsSet(t *testing.T) {
+	fake := installFakeShell(t)
+	provider := newProvider(t)
+	provider.settings.Model = ""
+
+	provider.Wake(context.Background(), "prompt")
+
+	if !strings.Contains(strings.Join(fake.commands[0], " "), "--model "+defaultModel+" ") {
+		t.Fatalf("command = %q", fake.commands[0])
+	}
+}

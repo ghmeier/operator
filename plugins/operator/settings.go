@@ -13,7 +13,6 @@ import (
 
 const (
 	defaultProviderName    = "claude"
-	defaultModel           = "sonnet"
 	defaultMaxTurnsPerHour = 30
 )
 
@@ -68,7 +67,6 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	}
 	loaded := settings{
 		providerName:    cmp.Or(section.Provider, defaultProviderName),
-		model:           defaultModel,
 		effort:          section.Effort,
 		maxTurnsPerHour: defaultMaxTurnsPerHour,
 		tiers:           slices.Clone(defaultTiers),
@@ -78,9 +76,9 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	}
 	if section.Model != nil {
 		loaded.model = *section.Model
-	}
-	if loaded.model == "" {
-		return settings{}, fmt.Errorf("[%s] model must name a model, such as %q", pluginName, defaultModel)
+		if loaded.model == "" {
+			return settings{}, fmt.Errorf("[%s] model must name a model when it is set; leave it out to use the provider's default", pluginName)
+		}
 	}
 	if loaded.effort != "" && !slices.Contains(efforts, loaded.effort) {
 		return settings{}, fmt.Errorf("[%s] effort must be one of %s, not %q", pluginName, strings.Join(efforts, ", "), loaded.effort)

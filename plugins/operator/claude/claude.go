@@ -1,7 +1,7 @@
 package claude
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -27,6 +27,8 @@ func init() {
 func newClaudeProvider(settings operator.ProviderSettings) *provider {
 	return &provider{settings: settings, sessionID: savedSessionID(settings.StatePath)}
 }
+
+const defaultModel = "sonnet"
 
 var cacheDirectory = os.UserCacheDir
 
@@ -106,7 +108,7 @@ func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (
 	if err != nil {
 		return operator.Reply{}, err
 	}
-	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model}
+	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", cmp.Or(provider.settings.Model, defaultModel)}
 	if provider.settings.Effort != "" {
 		arguments = append(arguments, "--effort", provider.settings.Effort)
 	}
@@ -161,7 +163,7 @@ func parseStream(output []byte) (operator.Reply, error) {
 				case block.Type == "tool_use":
 					positions[block.ID] = len(reply.ToolUses)
 					reply.ToolUses = append(reply.ToolUses, operator.ToolUse{
-						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: compactInput(block.Input),
+						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: operator.CompactInput(block.Input),
 					})
 				case block.Type == "tool_result" && block.IsError:
 					if position, found := positions[block.ToolUseID]; found {
@@ -185,15 +187,4 @@ func parseStream(output []byte) (operator.Reply, error) {
 		return operator.Reply{}, errors.New("claude printed no result")
 	}
 	return operator.Reply{}, fmt.Errorf("claude printed no result: %s", first)
-}
-
-func compactInput(input json.RawMessage) string {
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, input); err != nil {
-		return ""
-	}
-	if text := compact.String(); text != "{}" && text != "null" {
-		return text
-	}
-	return ""
 }

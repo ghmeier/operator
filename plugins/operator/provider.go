@@ -1,7 +1,9 @@
 package operator
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 
 	"github.com/ghmeier/operator/internal/registry"
 )
@@ -45,4 +47,15 @@ func newProvider(name string, settings ProviderSettings) (Provider, error) {
 		return nil, err
 	}
 	return factory(settings)
+}
+
+func CompactInput(input json.RawMessage) string {
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, input); err != nil {
+		return ""
+	}
+	if text := compact.String(); text != "{}" && text != "null" {
+		return text
+	}
+	return ""
 }
