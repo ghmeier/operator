@@ -23,6 +23,7 @@ type transcript struct {
 	lastActive        time.Time
 	limited           bool
 	limitedUntil      time.Time
+	lastReply         agentsessions.Reply
 	pullRequests      []agentsessions.PullRequestReference
 	documents         []agentsessions.DocumentReference
 }
@@ -176,7 +177,11 @@ func (scanned *transcript) read(entry transcriptEntry) {
 	if (entry.Type == "user" || entry.Type == "assistant") && !entry.IsVirtual && !entry.IsMeta {
 		scanned.limited, scanned.limitedUntil = false, time.Time{}
 		if entry.Type == "assistant" {
-			scanned.limited, scanned.limitedUntil = limitIn(entry.conversationText())
+			text := entry.conversationText()
+			scanned.limited, scanned.limitedUntil = limitIn(text)
+			if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && !scanned.limited && strings.TrimSpace(text) != "" {
+				scanned.lastReply = agentsessions.Reply{Text: text, At: stamp}
+			}
 		}
 	}
 	if entry.Directory != "" {

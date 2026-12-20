@@ -180,3 +180,15 @@ func TestMessageActionEndsWithTheReplyLineOnlyWhenTheSessionCanReachTheToolServe
 		})
 	}
 }
+
+func TestMessageSessionSaysQueuedForWhenTheProviderOnlyQueuesTheMessage(t *testing.T) {
+	fixture := newBoardFixture()
+	session := fixture.mentioning("storefront-1", fixture.signIn)
+	client := fixture.serve(t, &fakeProvider{sessions: []Session{session}, queued: true})
+
+	text, failed := client.Call(t, "message_session", map[string]any{"session_id": session.ID, "message": "Please rebase."})
+
+	if failed || !strings.Contains(text, `"queued_for":"`+session.Name+`"`) || strings.Contains(text, "sent_to") {
+		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+}

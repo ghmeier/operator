@@ -40,7 +40,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
-			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the apl documents, as paths within .apl, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
+			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the documents, as the agent plans board names them, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
 			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
@@ -48,7 +48,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 		},
 		{
 			Name:        "message_session",
-			Description: "Sends a message to a live agent session, by the id that list_sessions reports.",
+			Description: "Sends a message to a live agent session, by the id that list_sessions reports. A session whose provider queues messages answers queued_for instead of sent_to: the message waits until that session is next opened.",
 			Input:       messageSessionInput{},
 			Run: func(call plugin.ToolCall) plugin.ToolResult {
 				input := call.Arguments.(messageSessionInput)
@@ -130,6 +130,9 @@ func messageSession(provider Provider, input messageSessionInput) (any, error) {
 	}
 	if err := provider.Send(sessions[position], input.Message); err != nil {
 		return nil, err
+	}
+	if queuesMessages(provider, sessions[position]) {
+		return map[string]any{"queued_for": sessions[position].Name}, nil
 	}
 	return map[string]any{"sent_to": sessions[position].Name}, nil
 }

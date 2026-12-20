@@ -384,3 +384,21 @@ func TestStartSessionForARepositoryKeysTheTenMinuteRuleByThePrompt(t *testing.T)
 		t.Fatalf("failed = %v, %v, %v, ran = %q", firstFailed, otherFailed, repeatFailed, commands.all())
 	}
 }
+
+func TestStartSessionStartsTheProviderTheInputNamesAndRefusesOneThatCannotStart(t *testing.T) {
+	fixture, checkout := startFixture(t)
+	commands := recordWindowCommands(t)
+	fixture.second = &fakeProvider{program: "second-agent"}
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	_, namedFailed := client.Call(t, "start_session", map[string]any{"pull_request": fixture.signIn.URL, "provider": "second", "prompt": "Fix it."})
+	text, unknownFailed := client.Call(t, "start_session", map[string]any{"repository": fixture.source.Name, "provider": "missing", "prompt": "Fix it."})
+
+	ran := commands.all()
+	if namedFailed || len(ran) != 1 || !slices.Equal(ran[0][:3], []string{"open-window", "--cwd=" + checkout, "second-agent"}) {
+		t.Fatalf("failed = %v, ran = %q", namedFailed, ran)
+	}
+	if !unknownFailed || !strings.Contains(text, "fake, second") {
+		t.Fatalf("text = %q, failed = %v", text, unknownFailed)
+	}
+}

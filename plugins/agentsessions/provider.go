@@ -132,7 +132,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		}()
 	}
 	waiting.Wait()
-	var sessions []Session
+	var sessions, unrelayed []Session
 	var errs []error
 	for index, member := range combined.members {
 		if failures[index] != nil {
@@ -142,6 +142,9 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		for _, session := range results[index] {
 			session.Provider = member.name
 			sessions = append(sessions, session)
+			if !answersThroughTool(member.provider) {
+				unrelayed = append(unrelayed, session)
+			}
 		}
 	}
 	if len(errs) == len(combined.members) {
@@ -149,7 +152,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 	}
 	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
-		combined.replies.publishNewReplies(sessions)
+		combined.replies.publishNewReplies(unrelayed)
 	}
 	return sessions, nil
 }
