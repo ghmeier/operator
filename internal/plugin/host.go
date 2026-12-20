@@ -168,43 +168,45 @@ func (host *Host) boardIndex(name string) (int, bool) {
 }
 
 func validateDisplay(board Board, owner string) error {
-	if board.Display.Columns != nil {
-		var allowed []string
-		for _, column := range board.Columns {
-			if column.Within == "" {
-				allowed = append(allowed, column.Header)
-			}
-		}
-		if len(board.Display.Columns) == 0 {
-			return fmt.Errorf("[%s] columns: list at least one column, or leave columns out", owner)
-		}
-		for position, header := range board.Display.Columns {
-			index := slices.IndexFunc(board.Columns, func(column Column) bool { return column.Header == header })
-			switch {
-			case index < 0:
-				return fmt.Errorf("[%s] columns: %q is not a column of the %s board; its columns are %s", owner, header, board.Name, strings.Join(allowed, ", "))
-			case board.Columns[index].Within != "":
-				return fmt.Errorf("[%s] columns: %q is drawn inside the %q column and cannot be listed; the columns of the %s board are %s", owner, header, board.Columns[index].Within, board.Name, strings.Join(allowed, ", "))
-			case slices.Contains(board.Display.Columns[:position], header):
-				return fmt.Errorf("[%s] columns: %q is listed more than once", owner, header)
-			}
+	var drawable, filters []string
+	for _, column := range board.Columns {
+		if column.Within == "" {
+			drawable = append(drawable, column.Header)
 		}
 	}
-	if board.Display.Filters != nil {
-		var allowed []string
-		for _, facet := range board.Facets {
-			allowed = append(allowed, facet.Title)
+	for _, facet := range board.Facets {
+		filters = append(filters, facet.Title)
+	}
+	within := func(header string) string {
+		index := slices.IndexFunc(board.Columns, func(column Column) bool { return column.Header == header })
+		if index < 0 {
+			return ""
 		}
-		if len(board.Display.Filters) == 0 {
-			return fmt.Errorf("[%s] filters: list at least one filter, or leave filters out", owner)
-		}
-		for position, title := range board.Display.Filters {
-			switch {
-			case !slices.Contains(allowed, title):
-				return fmt.Errorf("[%s] filters: %q is not a filter of the %s board; its filters are %s", owner, title, board.Name, strings.Join(allowed, ", "))
-			case slices.Contains(board.Display.Filters[:position], title):
-				return fmt.Errorf("[%s] filters: %q is listed more than once", owner, title)
-			}
+		return board.Columns[index].Within
+	}
+	if err := validateListedNames(board, owner, "columns", "column", board.Display.Columns, drawable, within); err != nil {
+		return err
+	}
+	return validateListedNames(board, owner, "filters", "filter", board.Display.Filters, filters, func(string) string { return "" })
+}
+
+func validateListedNames(board Board, owner, key, noun string, listed, allowed []string, within func(name string) string) error {
+	if listed == nil {
+		return nil
+	}
+	if len(listed) == 0 {
+		return fmt.Errorf("[%s] %s: list at least one %s, or leave %s out", owner, key, noun, key)
+	}
+	for position, name := range listed {
+		options := fmt.Sprintf("the %s of the %s board are %s", key, board.Name, strings.Join(allowed, ", "))
+		switch {
+		case slices.Contains(listed[:position], name):
+			return fmt.Errorf("[%s] %s: %q is listed more than once", owner, key, name)
+		case slices.Contains(allowed, name):
+		case within(name) != "":
+			return fmt.Errorf("[%s] %s: %q is drawn inside the %q %s and cannot be listed; %s", owner, key, name, within(name), noun, options)
+		default:
+			return fmt.Errorf("[%s] %s: %q is not a %s of the %s board; %s", owner, key, name, noun, board.Name, options)
 		}
 	}
 	return nil
