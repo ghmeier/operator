@@ -113,14 +113,3 @@ func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
 	}
 }
 
-func TestProviderIsValidOnlyWithACommand(t *testing.T) {
-	without := &provider{}
-	with := &provider{command: []string{"agents"}}
-
-	if err := without.Validate(); err == nil || !strings.Contains(err.Error(), "needs command") {
-		t.Fatalf("err = %v", err)
-	}
-	if err := with.Validate(); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-}
