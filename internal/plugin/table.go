@@ -11,7 +11,8 @@ import (
 
 const (
 	columnGap            = "  "
-	minimumFlexibleWidth = 20
+	minimumFlexibleWidth = 15
+	minimumCutWidth      = 6
 )
 
 func columnWidths(columns []Column, rows [][][]ui.Segment, width int) []int {
@@ -33,16 +34,52 @@ func columnWidths(columns []Column, rows [][][]ui.Segment, width int) []int {
 			widths[index] = min(widths[index], column.MaxWidth)
 		}
 	}
-	if flexibleColumn >= 0 {
-		widthOfOtherColumns := len(columnGap) * (len(widths) - 1)
-		for index, columnWidth := range widths {
-			if index != flexibleColumn {
-				widthOfOtherColumns += columnWidth
-			}
-		}
-		widths[flexibleColumn] = max(minimumFlexibleWidth, min(widths[flexibleColumn], width-widthOfOtherColumns))
+	for _, next := range narrowings(columns, flexibleColumn) {
+		overflow := widthThrough(widths, next.through) - width
+		widths[next.column] -= max(0, min(overflow, widths[next.column]-next.minimum))
 	}
 	return widths
+}
+
+type narrowing struct {
+	column  int
+	minimum int
+	// through is how many columns, from the left, must fit before this one stops giving way.
+	through int
+}
+
+func narrowings(columns []Column, flexibleColumn int) []narrowing {
+	all, uncut := len(columns), len(columns)
+	for uncut > 0 && !columns[uncut-1].NeverCut {
+		uncut--
+	}
+	var order []narrowing
+	for index, column := range columns {
+		if column.MinWidth > 0 {
+			order = append(order, narrowing{index, column.MinWidth, all})
+		}
+	}
+	if flexibleColumn >= 0 {
+		order = append(order, narrowing{flexibleColumn, minimumFlexibleWidth, all})
+	}
+	for index, column := range columns[:uncut] {
+		if column.MaxWidth > 0 && !column.NeverCut {
+			order = append(order, narrowing{index, minimumCutWidth, uncut})
+		}
+	}
+	if flexibleColumn >= 0 && flexibleColumn < uncut {
+		order = append(order, narrowing{flexibleColumn, 1, uncut})
+	}
+	return order
+}
+
+func widthThrough(widths []int, count int) int {
+	gaps := min(count, len(widths)-1)
+	total := len(columnGap) * gaps
+	for _, columnWidth := range widths[:count] {
+		total += columnWidth
+	}
+	return total
 }
 
 func columnAt(widths []int, x int) (int, bool) {
