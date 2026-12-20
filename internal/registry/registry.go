@@ -14,11 +14,7 @@ type Registry[Factory any] struct {
 	factories map[string]Factory
 }
 
-func New[Factory any](table, kind string) *Registry[Factory] {
-	return NewForKey[Factory](table, "provider", kind)
-}
-
-func NewForKey[Factory any](table, key, kind string) *Registry[Factory] {
+func New[Factory any](table, key, kind string) *Registry[Factory] {
 	return &Registry[Factory]{table: table, key: key, kind: kind, factories: map[string]Factory{}}
 }
 

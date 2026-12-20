@@ -31,7 +31,7 @@ type DocumentsSettings struct {
 
 type DocumentsFactory func(settings DocumentsSettings) (Documents, error)
 
-var documentsProviders = registry.NewForKey[DocumentsFactory](pluginName, "documents", "documents provider")
+var documentsProviders = registry.New[DocumentsFactory](pluginName, "documents", "documents provider")
 
 func RegisterDocuments(name string, factory DocumentsFactory) {
 	documentsProviders.Register(name, factory)

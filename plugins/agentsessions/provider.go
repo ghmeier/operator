@@ -23,7 +23,7 @@ type ProviderSettings struct {
 
 type ProviderFactory func(settings ProviderSettings) (Provider, error)
 
-var providers = registry.New[ProviderFactory](pluginName, "agent session provider")
+var providers = registry.New[ProviderFactory](pluginName, "provider", "agent session provider")
 
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)

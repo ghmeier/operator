@@ -23,7 +23,7 @@ func init() {
 	agentplans.RegisterDocuments("external", newExternal)
 }
 
-type provider struct {
+type commandDocuments struct {
 	command       []string
 	directory     string
 	statusRefusal string
@@ -34,7 +34,7 @@ func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error)
 	if settings.Command != nil {
 		return nil, fmt.Errorf(`%s is only read with documents = "external"`, commandSetting)
 	}
-	return provider{
+	return commandDocuments{
 		command:       []string{"apl"},
 		directory:     ".apl",
 		statusRefusal: "changing a status needs apl " + minimumStatusVersion.String() + " or later",
@@ -50,7 +50,7 @@ func newExternal(settings agentplans.DocumentsSettings) (agentplans.Documents, e
 		return nil, fmt.Errorf("%s must start with a program", commandSetting)
 	}
 	program := settings.Command[0]
-	return provider{
+	return commandDocuments{
 		command:       settings.Command,
 		statusRefusal: commandSetting + " cannot change a status",
 		checks: []plugin.Check{{Title: commandSetting, Run: func() []plugin.Finding {
@@ -67,8 +67,8 @@ func (missing notInstalled) Error() string {
 
 func (notInstalled) Is(target error) bool { return target == exec.ErrNotFound }
 
-func (provider provider) run(checkout string, arguments ...string) ([]byte, error) {
-	return shell.RunIn(checkout, append(slices.Clone(provider.command), arguments...)...)
+func (documents commandDocuments) run(checkout string, arguments ...string) ([]byte, error) {
+	return shell.RunIn(checkout, append(slices.Clone(documents.command), arguments...)...)
 }
 
 type listing struct {
@@ -92,17 +92,17 @@ type listing struct {
 	} `json:"files"`
 }
 
-func (provider provider) List(checkout string) ([]agentplans.Doc, error) {
-	output, err := provider.run(checkout, "ls", "--json")
+func (documents commandDocuments) List(checkout string) ([]agentplans.Doc, error) {
+	output, err := documents.run(checkout, "ls", "--json")
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, notInstalled{program: provider.command[0]}
+		return nil, notInstalled{program: documents.command[0]}
 	}
 	if err != nil {
 		return nil, err
 	}
 	var parsed listing
 	if err := json.Unmarshal(output, &parsed); err != nil {
-		return nil, fmt.Errorf("cannot read the output of %s ls: %w", provider.command[0], err)
+		return nil, fmt.Errorf("cannot read the output of %s ls: %w", documents.command[0], err)
 	}
 	docs := make([]agentplans.Doc, len(parsed.Files))
 	for index, file := range parsed.Files {
@@ -125,14 +125,14 @@ type typeListing struct {
 	} `json:"types"`
 }
 
-func (provider provider) Types(checkout string) (map[string][]string, error) {
-	output, err := provider.run(checkout, "types", "--json")
+func (documents commandDocuments) Types(checkout string) (map[string][]string, error) {
+	output, err := documents.run(checkout, "types", "--json")
 	if err != nil {
 		return nil, err
 	}
 	var parsed typeListing
 	if err := json.Unmarshal(output, &parsed); err != nil {
-		return nil, fmt.Errorf("cannot read the output of %s types: %w", provider.command[0], err)
+		return nil, fmt.Errorf("cannot read the output of %s types: %w", documents.command[0], err)
 	}
 	statuses := make(map[string][]string, len(parsed.Types))
 	for _, listed := range parsed.Types {
@@ -151,19 +151,19 @@ type noteListing struct {
 	} `json:"entries"`
 }
 
-func (provider provider) Notes(checkout, file string, limit int) ([]agentplans.Note, error) {
+func (documents commandDocuments) Notes(checkout, file string, limit int) ([]agentplans.Note, error) {
 	arguments := []string{"log"}
 	if file != "" {
 		arguments = append(arguments, file)
 	}
 	arguments = append(arguments, "--json", "-n", strconv.Itoa(limit))
-	output, err := provider.run(checkout, arguments...)
+	output, err := documents.run(checkout, arguments...)
 	if err != nil {
 		return nil, err
 	}
 	var parsed noteListing
 	if err := json.Unmarshal(output, &parsed); err != nil {
-		return nil, fmt.Errorf("cannot read the output of %s log: %w", provider.command[0], err)
+		return nil, fmt.Errorf("cannot read the output of %s log: %w", documents.command[0], err)
 	}
 	notes := make([]agentplans.Note, len(parsed.Entries))
 	for index, entry := range parsed.Entries {
@@ -172,21 +172,21 @@ func (provider provider) Notes(checkout, file string, limit int) ([]agentplans.N
 	return notes, nil
 }
 
-func (provider provider) SetStatus(checkout, file, status string) error {
-	_, err := provider.run(checkout, "set", file, "--status", status)
+func (documents commandDocuments) SetStatus(checkout, file, status string) error {
+	_, err := documents.run(checkout, "set", file, "--status", status)
 	if err != nil && strings.Contains(err.Error(), "unknown command") {
-		return errors.New(provider.statusRefusal)
+		return errors.New(documents.statusRefusal)
 	}
 	return err
 }
 
-func (provider provider) Path(checkout string, doc agentplans.Doc) string {
+func (documents commandDocuments) Path(checkout string, doc agentplans.Doc) string {
 	if filepath.IsAbs(doc.Path) {
 		return doc.Path
 	}
-	return filepath.Join(checkout, provider.directory, doc.File)
+	return filepath.Join(checkout, documents.directory, doc.File)
 }
 
-func (provider provider) Directory() string { return provider.directory }
+func (documents commandDocuments) Directory() string { return documents.directory }
 
-func (provider provider) Checks() []plugin.Check { return provider.checks }
+func (documents commandDocuments) Checks() []plugin.Check { return documents.checks }

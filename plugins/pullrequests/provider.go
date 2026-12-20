@@ -33,7 +33,7 @@ type SectionDecoder func(name string, target any) error
 
 type ProviderFactory func(decodeSection SectionDecoder) (Provider, error)
 
-var providers = registry.New[ProviderFactory](pluginName, "pull request provider")
+var providers = registry.New[ProviderFactory](pluginName, "provider", "pull request provider")
 
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)

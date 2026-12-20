@@ -3,7 +3,7 @@ package registry
 import "testing"
 
 func newThings() *Registry[func() string] {
-	registry := New[func() string]("things", "thing provider")
+	registry := New[func() string]("things", "provider", "thing provider")
 	registry.Register("second", func() string { return "two" })
 	registry.Register("first", func() string { return "one" })
 	return registry
