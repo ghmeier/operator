@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/shell"
@@ -117,6 +119,12 @@ func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (
 		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "opr-operator")
 	output, err := shell.RunInWithInputContext(ctx, directory, prompt, arguments...)
 	if err != nil {
+		if limit := usageLimitIn(output); limit != nil {
+			return operator.Reply{}, limit
+		}
+		if isUsageLimit(err.Error()) {
+			return operator.Reply{}, &operator.UsageLimitError{Provider: "claude"}
+		}
 		return operator.Reply{}, err
 	}
 	return parseStream(output)
@@ -125,9 +133,13 @@ func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (
 const toolPrefix = "mcp__opr__"
 
 type streamLine struct {
-	Type    string `json:"type"`
-	IsError bool   `json:"is_error"`
-	Result  string `json:"result"`
+	Type          string `json:"type"`
+	IsError       bool   `json:"is_error"`
+	Result        string `json:"result"`
+	RateLimitInfo struct {
+		Status   string `json:"status"`
+		ResetsAt int64  `json:"resetsAt"`
+	} `json:"rate_limit_info"`
 	Message struct {
 		// Content is a list of blocks, or a plain string in a message that the user side sent.
 		Content json.RawMessage `json:"content"`
@@ -147,6 +159,7 @@ func parseStream(output []byte) (operator.Reply, error) {
 	var reply operator.Reply
 	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
+	var rejectedResetsAt time.Time
 	for _, text := range strings.Split(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &line); err != nil {
@@ -171,8 +184,16 @@ func parseStream(output []byte) (operator.Reply, error) {
 					}
 				}
 			}
+		// Claude Code reports the window a request was refused by in rate_limit_info, with resetsAt in Unix seconds.
+		case "rate_limit_event":
+			if line.RateLimitInfo.Status == "rejected" && line.RateLimitInfo.ResetsAt > 0 {
+				rejectedResetsAt = time.Unix(line.RateLimitInfo.ResetsAt, 0)
+			}
 		case "result":
 			if line.IsError {
+				if isUsageLimit(line.Result) {
+					return operator.Reply{}, &operator.UsageLimitError{Provider: "claude", ResetsAt: rejectedResetsAt}
+				}
 				if line.Result == "" {
 					return operator.Reply{}, errors.New("claude reported an error without saying what it was")
 				}
@@ -187,4 +208,20 @@ func parseStream(output []byte) (operator.Reply, error) {
 		return operator.Reply{}, errors.New("claude printed no result")
 	}
 	return operator.Reply{}, fmt.Errorf("claude printed no result: %s", first)
+}
+
+func usageLimitIn(output []byte) *operator.UsageLimitError {
+	_, err := parseStream(output)
+	var limit *operator.UsageLimitError
+	if errors.As(err, &limit) {
+		return limit
+	}
+	return nil
+}
+
+var usageLimitPhrases = []string{"usage limit", "limit reached", "rate limit", "hit your limit"}
+
+func isUsageLimit(text string) bool {
+	text = strings.ToLower(text)
+	return slices.ContainsFunc(usageLimitPhrases, func(phrase string) bool { return strings.Contains(text, phrase) })
 }

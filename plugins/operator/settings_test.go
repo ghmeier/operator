@@ -14,7 +14,7 @@ import (
 func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
 	loaded, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	expected := settings{providerName: "claude", maxTurnsPerHour: 30, tiers: []string{"my_drafts", "my_awaiting_review", "my_reviewed"}, ignoredEvents: defaultIgnoredEvents}
+	expected := settings{providerNames: []string{"claude"}, maxTurnsPerHour: 30, tiers: []string{"my_drafts", "my_awaiting_review", "my_reviewed"}, ignoredEvents: defaultIgnoredEvents}
 	if err != nil || !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
@@ -25,7 +25,7 @@ func TestSettingsReadEveryKey(t *testing.T) {
 
 	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
 
-	expected := settings{providerName: "other", model: "opus", maxTurnsPerHour: 5, instructions: "Be brief.", tiers: defaultTiers, ignoredEvents: defaultIgnoredEvents}
+	expected := settings{providerNames: []string{"other"}, model: "opus", maxTurnsPerHour: 5, instructions: "Be brief.", tiers: defaultTiers, ignoredEvents: defaultIgnoredEvents}
 	if err != nil || !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
@@ -155,5 +155,37 @@ func TestSettingsRejectAnInstructionsFileThatIsADirectory(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "[operator] instructions_file") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestSettingsReadTheProviderAsAStringOrAListAndRejectWhatCannotBeTried(t *testing.T) {
+	cases := []struct {
+		name     string
+		value    string
+		expected []string
+		failure  string
+	}{
+		{name: "a string", value: `"codex"`, expected: []string{"codex"}},
+		{name: "a list", value: `["claude", "codex"]`, expected: []string{"claude", "codex"}},
+		{name: "an empty list", value: `[]`, failure: "[operator] provider must name at least one"},
+		{name: "a repeat", value: `["claude", "codex", "claude"]`, failure: `[operator] provider names "claude" more than once`},
+		{name: "an empty name", value: `["claude", ""]`, failure: "[operator] provider must not contain an empty name"},
+		{name: "a number", value: `3`, failure: "[operator] provider must be a name or a list of names"},
+		{name: "a list of numbers", value: `[1]`, failure: "[operator] provider must be a name or a list of names"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			loaded, err := loadSettings(configtest.Load(t, "[operator]\nprovider = "+test.value+"\n").Section, configtest.ResolveIn(t.TempDir()))
+
+			if test.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), test.failure) {
+					t.Fatalf("error = %v, expected one containing %q", err, test.failure)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(loaded.providerNames, test.expected) {
+				t.Fatalf("provider names = %q, error = %v", loaded.providerNames, err)
+			}
+		})
 	}
 }

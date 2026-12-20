@@ -3,11 +3,13 @@ package codex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/operator"
@@ -147,13 +149,13 @@ func TestWakeReturnsTheLastMessageAndTheToolCallsWithTheFailedOneMarked(t *testi
 func TestWakeFailsWithTheMessageOfAFailedTurn(t *testing.T) {
 	installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"t1"}
 {"type":"turn.started"}
-{"type":"error","message":"You've hit your usage limit."}
-{"type":"turn.failed","error":{"message":"You've hit your usage limit."}}
+{"type":"error","message":"The model is overloaded."}
+{"type":"turn.failed","error":{"message":"The model is overloaded."}}
 `})
 
 	_, err := newProvider(t).Wake(context.Background(), "prompt")
 
-	if err == nil || err.Error() != "You've hit your usage limit." {
+	if err == nil || err.Error() != "The model is overloaded." {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -214,14 +216,14 @@ func TestWakeStartsANewThreadAndSavesItWhenResumingFindsNone(t *testing.T) {
 
 func TestWakeThatFailsAfterStartingAThreadSavesItAndTheNextWakeResumesIt(t *testing.T) {
 	fake := installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"01c00000-cccc"}
-{"type":"turn.failed","error":{"message":"usage limit"}}
-`, err: errors.New("usage limit")})
+{"type":"turn.failed","error":{"message":"model overloaded"}}
+`, err: errors.New("model overloaded")})
 	statePath := filepath.Join(t.TempDir(), "operator-provider.json")
 
 	_, firstErr := newProviderSavingTo(statePath).Wake(context.Background(), "first")
 	newProviderSavingTo(statePath).Wake(context.Background(), "second")
 
-	if firstErr == nil || firstErr.Error() != "usage limit" {
+	if firstErr == nil || firstErr.Error() != "model overloaded" {
 		t.Fatalf("error = %v", firstErr)
 	}
 	if fake.commands[1][2] != "resume" || fake.commands[1][3] != "01c00000-cccc" {
@@ -239,5 +241,76 @@ func TestFailedTurnKeepsTheThreadForTheNextWake(t *testing.T) {
 
 	if fake.commands[2][2] != "resume" || fake.commands[2][3] != "01a29524-aaaa" {
 		t.Fatalf("command = %q", fake.commands[2])
+	}
+}
+
+func writeRollout(t *testing.T, threadID string, lines ...string) {
+	t.Helper()
+	home := t.TempDir()
+	original := codexHome
+	t.Cleanup(func() { codexHome = original })
+	codexHome = func() string { return home }
+	directory := filepath.Join(home, "sessions", "2026", "12", "20")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "rollout-2026-12-20T09-00-00-"+threadID+".jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func tokenCount(primaryUsed float64, primaryResets int64, secondaryUsed float64, secondaryResets int64) string {
+	return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":%v,"window_minutes":300,"resets_at":%d},"secondary":{"used_percent":%v,"window_minutes":10080,"resets_at":%d}}}}`,
+		primaryUsed, primaryResets, secondaryUsed, secondaryResets)
+}
+
+const limitedStream = `{"type":"thread.started","thread_id":"01d00000-dddd"}
+{"type":"turn.started"}
+{"type":"error","message":"You've hit your usage limit. Try again at 5:53 PM."}
+{"type":"turn.failed","error":{"message":"You've hit your usage limit. Try again at 5:53 PM.","code":"usage_limit_reached"}}
+`
+
+func TestWakeThatHitsTheUsageLimitFailsWithTheResetOfTheFullWindowFromTheRollout(t *testing.T) {
+	installFakeShell(t, outcome{output: limitedStream, err: errors.New("exit status 1")})
+	earlier, fullReset, laterButNotFull := int64(1798000000), int64(1798100000), int64(1798900000)
+	writeRollout(t, "01d00000-dddd",
+		tokenCount(10, earlier, 20, earlier),
+		tokenCount(100, fullReset, 40, laterButNotFull),
+		`{"type":"event_msg","payload":{"type":"agent_message"}}`)
+
+	_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	var limit *operator.UsageLimitError
+	if !errors.As(err, &limit) || limit.Provider != "codex" || !limit.ResetsAt.Equal(time.Unix(fullReset, 0)) {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestWakeThatHitsTheUsageLimitTakesTheLaterResetWhenNoWindowIsFull(t *testing.T) {
+	installFakeShell(t, outcome{output: limitedStream})
+	later := int64(1798900000)
+	writeRollout(t, "01d00000-dddd", tokenCount(60, 1798100000, 40, later))
+
+	_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	var limit *operator.UsageLimitError
+	if !errors.As(err, &limit) || !limit.ResetsAt.Equal(time.Unix(later, 0)) {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestWakeThatHitsTheUsageLimitLeavesTheResetEmptyWhenThereIsNoRollout(t *testing.T) {
+	installFakeShell(t, outcome{output: limitedStream})
+	home := t.TempDir()
+	original := codexHome
+	t.Cleanup(func() { codexHome = original })
+	codexHome = func() string { return home }
+
+	_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	var limit *operator.UsageLimitError
+	if !errors.As(err, &limit) || !limit.ResetsAt.IsZero() {
+		t.Fatalf("error = %#v", err)
 	}
 }

@@ -1,7 +1,6 @@
 package operator
 
 import (
-	"cmp"
 	"fmt"
 	"os"
 	"slices"
@@ -35,8 +34,48 @@ var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 var defaultTiers = pullrequests.DefaultAgentTierNames()
 
+type providerNames struct {
+	names   []string
+	present bool
+}
+
+func (value *providerNames) UnmarshalTOML(data any) error {
+	value.present = true
+	switch typed := data.(type) {
+	case string:
+		value.names = []string{typed}
+	case []any:
+		value.names = make([]string, 0, len(typed))
+		for _, entry := range typed {
+			name, isString := entry.(string)
+			if !isString {
+				return fmt.Errorf("[%s] provider must be a name or a list of names", pluginName)
+			}
+			value.names = append(value.names, name)
+		}
+	default:
+		return fmt.Errorf("[%s] provider must be a name or a list of names", pluginName)
+	}
+	return nil
+}
+
+func checkProviderNames(names []string) error {
+	if len(names) == 0 {
+		return fmt.Errorf("[%s] provider must name at least one provider", pluginName)
+	}
+	for index, name := range names {
+		if name == "" {
+			return fmt.Errorf("[%s] provider must not contain an empty name", pluginName)
+		}
+		if slices.Contains(names[:index], name) {
+			return fmt.Errorf("[%s] provider names %q more than once", pluginName, name)
+		}
+	}
+	return nil
+}
+
 type settings struct {
-	providerName     string
+	providerNames    []string
 	model            string
 	effort           string
 	maxTurnsPerHour  int
@@ -50,11 +89,11 @@ type settings struct {
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		plugin.Display
-		Provider        string    `toml:"provider"`
-		Model           *string   `toml:"model"`
-		Effort          string    `toml:"effort"`
-		MaxTurnsPerHour *int      `toml:"max_turns_per_hour"`
-		Tiers           *[]string `toml:"tiers"`
+		Provider        providerNames `toml:"provider"`
+		Model           *string       `toml:"model"`
+		Effort          string        `toml:"effort"`
+		MaxTurnsPerHour *int          `toml:"max_turns_per_hour"`
+		Tiers           *[]string     `toml:"tiers"`
 		IgnoredEvents   *[]struct {
 			Board string `toml:"board"`
 			Kind  string `toml:"kind"`
@@ -66,13 +105,20 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 		return settings{}, err
 	}
 	loaded := settings{
-		providerName:    cmp.Or(section.Provider, defaultProviderName),
+		providerNames:   section.Provider.names,
 		effort:          section.Effort,
 		maxTurnsPerHour: defaultMaxTurnsPerHour,
 		tiers:           slices.Clone(defaultTiers),
 		ignoredEvents:   slices.Clone(defaultIgnoredEvents),
 		instructions:    section.Instructions,
 		display:         section.Display,
+	}
+	if section.Provider.present {
+		if err := checkProviderNames(section.Provider.names); err != nil {
+			return settings{}, err
+		}
+	} else {
+		loaded.providerNames = []string{defaultProviderName}
 	}
 	if section.Model != nil {
 		loaded.model = *section.Model

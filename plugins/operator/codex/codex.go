@@ -99,6 +99,9 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 		provider.threadID = threadID
 		_ = plugin.WriteStateFile(provider.settings.StatePath, threadDocument{ThreadID: threadID})
 	}
+	if errors.Is(parseErr, errUsageLimit) || (err != nil && isUsageLimit(err.Error())) {
+		return operator.Reply{}, &operator.UsageLimitError{Provider: "codex", ResetsAt: limitResetsAt(provider.threadID)}
+	}
 	if err != nil {
 		return operator.Reply{}, err
 	}
@@ -168,7 +171,14 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 		}
 	}
 	if turnFailed {
-		return operator.Reply{}, threadID, errors.New(cmp.Or(failureMessage, streamError, "codex reported a failed turn without saying why"))
+		message := cmp.Or(failureMessage, streamError, "codex reported a failed turn without saying why")
+		if isUsageLimit(message) || isUsageLimit(streamError) {
+			return operator.Reply{}, threadID, fmt.Errorf("%w: %s", errUsageLimit, message)
+		}
+		return operator.Reply{}, threadID, errors.New(message)
+	}
+	if isUsageLimit(streamError) && text == "" {
+		return operator.Reply{}, threadID, fmt.Errorf("%w: %s", errUsageLimit, streamError)
 	}
 	if text == "" {
 		first := ui.FirstLineOfText(string(output))
