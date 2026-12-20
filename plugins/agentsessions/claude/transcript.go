@@ -5,12 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,11 +14,6 @@ import (
 )
 
 const transcriptTail = 2 << 20
-
-var (
-	pullRequestPattern = regexp.MustCompile(`github\.com/([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+)/pull/(\d+)`)
-	documentPattern    = regexp.MustCompile(`\.apl/([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+\.md)`)
-)
 
 type transcript struct {
 	directory, branch string
@@ -132,39 +123,28 @@ func readTranscript(path string) (transcript, error) {
 	}
 	reader := bufio.NewReader(file)
 	if info.Size() > transcriptTail {
-		if _, err := file.Seek(info.Size()-transcriptTail, io.SeekStart); err != nil {
+		if err := agentsessions.SkipToTail(file, reader, info.Size(), transcriptTail); err != nil {
 			return transcript{}, err
-		}
-		reader.Reset(file)
-		_, skipErr := reader.ReadBytes('\n')
-		if skipErr == nil {
-			_, skipErr = reader.Peek(1)
-		}
-		if skipErr != nil {
-			return transcript{}, fmt.Errorf("the last %d bytes of the transcript hold no whole line: %w", transcriptTail, skipErr)
 		}
 	}
 
 	var scanned transcript
-	var pullRequests []agentsessions.PullRequestReference
-	var documents []string
+	var mentions agentsessions.Mentions
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
 			var entry transcriptEntry
 			if json.Unmarshal(line, &entry) == nil {
 				scanned.read(entry)
-				mentioned := entry.mentionedText()
-				pullRequests = append(pullRequests, pullRequestsIn(mentioned)...)
-				documents = append(documents, documentsIn(mentioned)...)
+				mentions.Add(entry.mentionedText())
 			}
 		}
 		if err != nil {
 			break
 		}
 	}
-	scanned.pullRequests = latestFirst(pullRequests)
-	scanned.documents = latestFirst(documents)
+	scanned.pullRequests = mentions.PullRequests()
+	scanned.documents = mentions.Documents()
 	return scanned, nil
 }
 
@@ -175,34 +155,4 @@ func (scanned *transcript) read(entry transcriptEntry) {
 	if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && stamp.After(scanned.lastActive) {
 		scanned.lastActive = stamp
 	}
-}
-
-func pullRequestsIn(text string) []agentsessions.PullRequestReference {
-	var found []agentsessions.PullRequestReference
-	for _, match := range pullRequestPattern.FindAllStringSubmatch(text, -1) {
-		if number, err := strconv.Atoi(match[3]); err == nil {
-			found = append(found, agentsessions.PullRequestReference{Repository: match[1] + "/" + match[2], Number: number})
-		}
-	}
-	return found
-}
-
-func documentsIn(text string) []string {
-	var found []string
-	for _, match := range documentPattern.FindAllStringSubmatch(text, -1) {
-		found = append(found, match[1]+"/"+match[2])
-	}
-	return found
-}
-
-func latestFirst[Mention comparable](mentions []Mention) []Mention {
-	seen := map[Mention]bool{}
-	var latest []Mention
-	for index := len(mentions) - 1; index >= 0; index-- {
-		if !seen[mentions[index]] {
-			seen[mentions[index]] = true
-			latest = append(latest, mentions[index])
-		}
-	}
-	return latest
 }

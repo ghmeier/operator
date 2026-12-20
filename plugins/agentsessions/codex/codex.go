@@ -63,9 +63,9 @@ func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	names := provider.cache.sessionNames(filepath.Join(home, "session_index.jsonl"))
 	var sessions []agentsessions.Session
 	livePaths := map[string]bool{}
-	for _, path := range recentRollouts(home, now) {
-		livePaths[path] = true
-		if session, keep := provider.describe(path, names, now); keep {
+	for _, file := range recentRollouts(home, now) {
+		livePaths[file.path] = true
+		if session, keep := provider.describe(file, names, now); keep {
 			sessions = append(sessions, session)
 		}
 	}
@@ -73,9 +73,14 @@ func (provider provider) Sessions() ([]agentsessions.Session, error) {
 	return sessions, nil
 }
 
-func recentRollouts(home string, now time.Time) []string {
+type rolloutFile struct {
+	path string
+	info os.FileInfo
+}
+
+func recentRollouts(home string, now time.Time) []rolloutFile {
 	cutoff := now.Add(-sessionWindow)
-	var paths []string
+	var files []rolloutFile
 	for day := cutoff.AddDate(0, 0, -1); !day.After(now.AddDate(0, 0, 1)); day = day.AddDate(0, 0, 1) {
 		matches, err := filepath.Glob(filepath.Join(home, "sessions", day.Format("2006"), day.Format("01"), day.Format("02"), "rollout-*.jsonl"))
 		if err != nil {
@@ -83,20 +88,16 @@ func recentRollouts(home string, now time.Time) []string {
 		}
 		for _, path := range matches {
 			if info, err := os.Stat(path); err == nil && info.ModTime().After(cutoff) {
-				paths = append(paths, path)
+				files = append(files, rolloutFile{path: path, info: info})
 			}
 		}
 	}
-	slices.Sort(paths)
-	return paths
+	slices.SortFunc(files, func(left, right rolloutFile) int { return strings.Compare(left.path, right.path) })
+	return files
 }
 
-func (provider provider) describe(path string, names map[string]string, now time.Time) (agentsessions.Session, bool) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return agentsessions.Session{}, false
-	}
-	rollout, err := provider.cache.rollout(path, info)
+func (provider provider) describe(file rolloutFile, names map[string]string, now time.Time) (agentsessions.Session, bool) {
+	rollout, err := provider.cache.rollout(file.path, file.info)
 	if err != nil || !rollout.personal {
 		return agentsessions.Session{}, false
 	}
@@ -105,7 +106,7 @@ func (provider provider) describe(path string, names map[string]string, now time
 		name = rollout.id
 	}
 	status := agentsessions.StatusIdle
-	if rollout.turnOpen && now.Sub(info.ModTime()) < busyWindow {
+	if rollout.turnOpen && now.Sub(file.info.ModTime()) < busyWindow {
 		status = agentsessions.StatusBusy
 	}
 	return agentsessions.Session{
