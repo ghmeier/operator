@@ -112,4 +112,3 @@ func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
-
