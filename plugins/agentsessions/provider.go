@@ -118,6 +118,8 @@ type combinedProvider struct {
 	members []namedProvider
 	replies *replyWatcher
 	now     func() time.Time
+
+	toolServer bool
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -142,7 +144,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		for _, session := range results[index] {
 			session.Provider = member.name
 			sessions = append(sessions, session)
-			if !answersThroughTool(member.provider) {
+			if !answersThroughTool(combined.toolServer, member.provider) {
 				unrelayed = append(unrelayed, session)
 			}
 		}
@@ -214,11 +216,15 @@ func (combined combinedProvider) handoffProvider(limited Session) (string, bool)
 		if reporter, reports := member.provider.(availabilityReporter); reports && !reporter.Available() {
 			continue
 		}
-		if len(member.provider.StartCommand("probe", "probe")) > 0 {
+		if canStartSessions(member.provider) {
 			return member.name, true
 		}
 	}
 	return "", false
+}
+
+func canStartSessions(provider Provider) bool {
+	return len(provider.StartCommand("probe", "probe")) > 0
 }
 
 func queuesMessages(provider Provider, session Session) bool {

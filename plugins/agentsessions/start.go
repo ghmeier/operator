@@ -22,7 +22,6 @@ const startCooldown = 10 * time.Minute
 
 type sessionStarter struct {
 	provider      combinedProvider
-	toolServer    bool
 	windowCommand []string
 	now           func() time.Time
 
@@ -199,7 +198,7 @@ func (starter *sessionStarter) member(providerName string) (namedProvider, bool)
 func (starter *sessionStarter) startingMember(providerName string) (namedProvider, error) {
 	var starting []string
 	for _, member := range starter.provider.members {
-		if len(member.provider.StartCommand("probe", "probe")) == 0 {
+		if !canStartSessions(member.provider) {
 			continue
 		}
 		if providerName == "" || member.name == providerName {
@@ -223,7 +222,7 @@ func (starter *sessionStarter) startCommand(providerName, sessionName, prompt st
 
 func (starter *sessionStarter) answersByTool(providerName string) bool {
 	member, found := starter.member(providerName)
-	return found && starter.toolServer && reachesToolServer(member.provider)
+	return found && answersThroughTool(starter.provider.toolServer, member.provider)
 }
 
 func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent bool) {

@@ -146,10 +146,11 @@ func (scanned *rollout) readItem(entry record) string {
 		scanned.turnOpen = false
 		scanned.rememberReply(entry, item.LastAgentMessage)
 	case entry.Type == "response_item":
+		text := item.conversationText()
 		if item.Role == "assistant" {
-			scanned.rememberReply(entry, item.conversationText())
+			scanned.rememberReply(entry, text)
 		}
-		return item.conversationText()
+		return text
 	}
 	return ""
 }

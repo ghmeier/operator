@@ -173,14 +173,20 @@ func limitIn(text string) (limited bool, resetsAt time.Time) {
 	return true, time.Time{}
 }
 
+func (scanned *transcript) rememberReply(timestamp, text string) {
+	if stamp, err := time.Parse(time.RFC3339Nano, timestamp); err == nil && strings.TrimSpace(text) != "" {
+		scanned.lastReply = agentsessions.Reply{Text: text, At: stamp}
+	}
+}
+
 func (scanned *transcript) read(entry transcriptEntry) {
 	if (entry.Type == "user" || entry.Type == "assistant") && !entry.IsVirtual && !entry.IsMeta {
 		scanned.limited, scanned.limitedUntil = false, time.Time{}
 		if entry.Type == "assistant" {
 			text := entry.conversationText()
 			scanned.limited, scanned.limitedUntil = limitIn(text)
-			if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && !scanned.limited && strings.TrimSpace(text) != "" {
-				scanned.lastReply = agentsessions.Reply{Text: text, At: stamp}
+			if !scanned.limited {
+				scanned.rememberReply(entry.Timestamp, text)
 			}
 		}
 	}
