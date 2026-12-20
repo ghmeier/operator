@@ -388,7 +388,7 @@ cells stay unloaded.
 The action reads the loaded value with `selection.Data("Ticket")`, which looks a column up by
 its header. If no ticket was delivered, it sets a notice and runs nothing. Choose a key that
 the target board does not already use; the pull request board uses `enter`, `p`, `o`, `v`,
-`d`, `e`, and `m`.
+`d`, `t`, `L`, `m`, `a`, and `x`.
 
 ### Switching it on
 

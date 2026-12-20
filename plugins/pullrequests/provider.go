@@ -20,6 +20,7 @@ type Provider interface {
 	SetDraft(pullRequest PullRequest, draft bool) error
 	SetAutoMerge(pullRequest PullRequest, enabled bool) error
 	Merge(pullRequest PullRequest) error
+	Close(pullRequest PullRequest) error
 	RequestReview(pullRequest PullRequest, reviewer Reviewer) error
 	TeamMembers(repository Repository) ([]string, error)
 	RepositoryLabels(repository Repository) ([]string, error)

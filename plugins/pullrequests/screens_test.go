@@ -776,7 +776,7 @@ func TestScreenHelpOffersTheBoardsChangeKeysBeforeBack(t *testing.T) {
 
 			help := helpLine(model)
 
-			expected := "d ready · t request · L label · m merge · a review · esc back"
+			expected := "d ready · t request · L label · m merge · a review · x close · esc back"
 			if !strings.Contains(help, expected) {
 				t.Fatalf("help = %q, expected it to contain %q", help, expected)
 			}

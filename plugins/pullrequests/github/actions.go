@@ -222,6 +222,11 @@ func (github *provider) Merge(pr pullrequests.PullRequest) error {
 	return err
 }
 
+func (github *provider) Close(pr pullrequests.PullRequest) error {
+	_, err := shell.Run("gh", "pr", "close", pr.URL)
+	return err
+}
+
 func reviewEventText(event pullrequests.ReviewEvent) string {
 	switch event {
 	case pullrequests.ReviewEventRequestChanges:

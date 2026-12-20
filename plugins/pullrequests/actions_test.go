@@ -103,7 +103,7 @@ func TestHelpListsTheActionsInTheOrderOfTheBoardAndNamesTheConfiguredEditor(t *t
 	help := helpLine(model)
 
 	expected := "enter diff · p description · o open · v " + testEditorName + " · d ready · t request" +
-		" · L label · m merge · a review · f filters · r refresh · q quit"
+		" · L label · m merge · a review · x close · f filters · r refresh · q quit"
 	if help != expected {
 		t.Fatalf("help = %q, expected %q", help, expected)
 	}
@@ -187,6 +187,26 @@ func TestChoosingToMergeNowOnADraftSaysItIsMarkedReadyThenMarksItReadyAndMerges(
 		t.Fatalf("view while asking:\n%s", asked)
 	}
 	assertCalls(t, provider, draftCall(draft, false), mergeCall(draft))
+}
+
+func TestCloseKeyClosesThePullRequestOnlyOnceConfirmed(t *testing.T) {
+	provider := newFakeProvider()
+	model := loadedBoardWith(t, provider)
+	selected := provider.pullRequest(3)
+
+	press(t, model, "down", "x")
+	asked := view(model)
+	press(t, model, "n")
+	callsAfterNo := provider.recorded()
+	press(t, model, "x", "y")
+
+	if !strings.Contains(asked, "Close "+selected.Label()+" without merging?") || len(callsAfterNo) != 0 {
+		t.Fatalf("view while asking:\n%s\ncalls after n = %v", asked, callsAfterNo)
+	}
+	assertCalls(t, provider, recordedCall{method: "Close", url: selected.URL})
+	if strings.Contains(view(model), selected.Title) {
+		t.Fatalf("the closed pull request is still listed:\n%s", view(model))
+	}
 }
 
 func TestMergingADraftNowDoesNotMergeWhenMarkingItReadyFails(t *testing.T) {
