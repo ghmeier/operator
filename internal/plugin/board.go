@@ -184,8 +184,29 @@ func (board *boardState) rowWithKey(key string) (Row, bool) {
 	return nil, false
 }
 
+func (board *boardState) drawnColumnIndexes() []int {
+	var indexes []int
+	if board.spec.Display.Columns == nil {
+		for index, column := range board.spec.Columns {
+			if column.Within == "" {
+				indexes = append(indexes, index)
+			}
+		}
+		return indexes
+	}
+	for _, header := range board.spec.Display.Columns {
+		indexes = append(indexes, slices.IndexFunc(board.spec.Columns, func(column Column) bool { return column.Header == header }))
+	}
+	return indexes
+}
+
 func (board *boardState) drawnColumns() []Column {
-	return slices.DeleteFunc(slices.Clone(board.spec.Columns), func(column Column) bool { return column.Within != "" })
+	indexes := board.drawnColumnIndexes()
+	columns := make([]Column, len(indexes))
+	for position, index := range indexes {
+		columns[position] = board.spec.Columns[index]
+	}
+	return columns
 }
 
 func joinedCell(columns []Column, columnIndex int, row Row, valueOf func(columnIndex int) any) []ui.Segment {
@@ -211,11 +232,9 @@ func (board *boardState) cells() [][][]ui.Segment {
 			prefixes[columnIndex] = nestingPrefixes(board.visible, column.Parents(board.visible))
 		}
 	}
+	drawn := board.drawnColumnIndexes()
 	for rowIndex, row := range board.visible {
-		for columnIndex, column := range board.spec.Columns {
-			if column.Within != "" {
-				continue
-			}
+		for _, columnIndex := range drawn {
 			cell := joinedCell(board.spec.Columns, columnIndex, row, func(joinedIndex int) any {
 				return board.data[joinedIndex][row.Key()]
 			})

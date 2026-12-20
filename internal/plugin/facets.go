@@ -115,10 +115,12 @@ func (state facetState) summary() string {
 	return state.facet.Title + ": " + strings.Join(parts, "  ")
 }
 
-func facetSummary(facets []facetState) string {
-	parts := make([]string, len(facets))
-	for index, state := range facets {
-		parts[index] = state.summary()
+func (board *boardState) facetSummary() string {
+	var parts []string
+	for _, state := range board.facets {
+		if board.spec.Display.Filters == nil || slices.Contains(board.spec.Display.Filters, state.facet.Title) {
+			parts = append(parts, state.summary())
+		}
 	}
 	return strings.Join(parts, "    ")
 }

@@ -52,7 +52,7 @@ func (m *Model) aboveLines(tabIndex int) []string {
 	lines := m.tabBarLines()
 	boards := m.tabs[tabIndex].boards
 	if len(boards) == 1 && m.boards[boards[0]].spec.Screen == nil {
-		lines = append(lines, strings.Split(facetSummary(m.boards[boards[0]].facets), "\n")...)
+		lines = append(lines, strings.Split(m.boards[boards[0]].facetSummary(), "\n")...)
 	}
 	if m.mode == filterMode && tabIndex == m.currentTab() {
 		room := m.height - linesBelowPanes - len(lines) - m.minimumBoardLines(tabIndex)
@@ -152,7 +152,7 @@ func (m *Model) renderPane(shown pane) []string {
 	if shown.titled {
 		lines = append(lines, m.paneTitle(shown))
 		if board.spec.Screen == nil {
-			lines = append(lines, ansi.Truncate(facetSummary(board.facets), shown.width, "…"))
+			lines = append(lines, ansi.Truncate(board.facetSummary(), shown.width, "…"))
 		}
 	}
 	if board.spec.Screen != nil {

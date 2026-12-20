@@ -22,6 +22,7 @@ func board(settings settings) plugin.Board {
 		Name:    BoardName,
 		Title:   "Agent plans",
 		RowNoun: "docs",
+		Display: settings.display,
 		Load:    settings.load,
 		Restore: settings.restoreRows,
 		Actions: []plugin.Action{

@@ -85,6 +85,8 @@ provider = "github"                # only "github" is supported; default "github
 clone_root = "~/git"               # default "~/git"; a clone lives at <clone_root>/<name>
 order = ["my_drafts", "my_awaiting_review", "my_reviewed", "review_requested", "others", "others_drafts"]   # default []
 agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the default; the tiers agents may change
+columns = ["#", "Title", "State", "Review requested", "Updated"]   # default: every column; see below
+filters = ["Repositories", "Labels"]   # default: every filter in the line above the board; see below
 
 [github]                           # the settings of the provider named above
 repositories = ["acme/storefront", "acme/billing"]   # required; owners may differ
@@ -129,6 +131,18 @@ address = "127.0.0.1:7341"         # a loopback host and a port; default "", whi
 The repositories and the review team belong to the provider, so they live in the table named
 after it. Without `review_team`, the `t` key is disabled and no team is highlighted or counted
 as waiting on you.
+
+Every board takes two optional keys in its own table: `[pull_requests]`, `[agent_plans]`,
+`[events]`, `[operator]` (for its to-do board), and each `[[workflows.sections]]` entry. `columns`
+lists the headers of the columns to draw, in that order; left out, every column is drawn. A
+column that another plugin adds, such as `Plan` from `agent_plans`, can be listed, but one whose
+plugin is switched off cannot, and neither can a column that is drawn inside another, such as
+the agent session mark inside `State`; that one is drawn whenever the column it belongs to is.
+`filters` lists the titles of the filters to show in the line above the board, in their usual order;
+left out, all are shown. The filter menu (`f`) always lists every filter, and unlisted columns still
+load their data, so events and agent tools are unaffected. An empty list, a name the board does not
+have, and a name listed twice are reported at startup with the table, the key, and the names that
+are allowed.
 
 A path in the file, which is `clone_root`, an `[agent_plans]` repository, `[operator] instructions_file`,
 and `[events] database`, may start with `~` for your home directory. A relative one is from the
@@ -436,6 +450,7 @@ status = ["queued", "running"]     # runs only: queued, running, succeeded, fail
 trigger = ["push"]                 # runs and workflows: push, pull_request, schedule, manual, merge_queue
 repositories = ["acme/storefront"] # replaces the list above for this section
 limit = 20                         # runs only: recent runs per workflow, or per repository; 1 to 100; default 20
+columns = ["Workflow", "Status", "Started"]   # the columns to draw, in this order; default: all
 
 [[workflows.sections]]
 title = "Merge queue"

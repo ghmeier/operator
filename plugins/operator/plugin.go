@@ -74,7 +74,9 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	host.AddTool(resolveTodoTool(todos, host.Publish))
 	board := &operatorBoard{loop: loop, todos: todos, readOnly: host.ToolIsReadOnly, publish: host.Publish}
 	host.AddBoard(board.chatSpec())
-	host.AddBoard(board.todosSpec())
+	todosSpec := board.todosSpec()
+	todosSpec.Display = loaded.display
+	host.AddBoard(todosSpec)
 	if host.Enabled(pullrequests.BoardName) {
 		board.pullRequestPrefill = func(url string) string {
 			row, found := host.Row(pullrequests.BoardName, url)

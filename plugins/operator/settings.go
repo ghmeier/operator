@@ -45,10 +45,12 @@ type settings struct {
 	ignoredEvents    []ignoredEvent
 	instructionsFile string
 	instructions     string
+	display          plugin.Display
 }
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		plugin.Display
 		Provider        string    `toml:"provider"`
 		Model           *string   `toml:"model"`
 		Effort          string    `toml:"effort"`
@@ -72,6 +74,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 		tiers:           slices.Clone(defaultTiers),
 		ignoredEvents:   slices.Clone(defaultIgnoredEvents),
 		instructions:    section.Instructions,
+		display:         section.Display,
 	}
 	if section.Model != nil {
 		loaded.model = *section.Model

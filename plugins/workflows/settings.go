@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const (
@@ -32,6 +34,7 @@ type section struct {
 	triggers     []Trigger
 	repositories []Repository
 	limit        int
+	display      plugin.Display
 }
 
 type boardSettings struct {
@@ -106,6 +109,7 @@ func (settings boardSettings) configuredRepository(text string) (Repository, boo
 }
 
 type rawSection struct {
+	plugin.Display
 	Title        string   `toml:"title"`
 	Kind         string   `toml:"kind"`
 	Workflows    []string `toml:"workflows"`
@@ -193,7 +197,7 @@ func parseSection(label string, entry rawSection, pluginRepositories []Repositor
 	if entry.Title == "" {
 		return section{}, fmt.Errorf("%s: title is required", label)
 	}
-	parsed := section{title: entry.Title, workflows: entry.Workflows, limit: defaultLimit, repositories: pluginRepositories}
+	parsed := section{title: entry.Title, workflows: entry.Workflows, limit: defaultLimit, repositories: pluginRepositories, display: entry.Display}
 	kindKnown := false
 	for _, known := range sectionKinds {
 		if known.name == cmp.Or(entry.Kind, sectionKinds[0].name) {

@@ -290,6 +290,12 @@ type Board struct {
 	Columns         []Column
 	Actions         []Action
 	Facets          []Facet
+	Display         Display
+}
+
+type Display struct {
+	Columns []string `toml:"columns"`
+	Filters []string `toml:"filters"`
 }
 
 type Feed struct {
