@@ -45,12 +45,13 @@ func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string
 	ready := pr.MergeState == MergeStateReady
+	if ready {
+		marks = append(marks, "🚢")
+	}
 	switch {
 	case pr.IsDraft:
 		marks = append(marks, "📝")
-	case ready:
-		marks = append(marks, "🚢")
-	case pr.ReviewDecision == ReviewDecisionApproved:
+	case pr.ReviewDecision == ReviewDecisionApproved && !ready:
 		marks = append(marks, "✅")
 	case pr.ReviewDecision == ReviewDecisionChangesRequested:
 		marks = append(marks, "❌")

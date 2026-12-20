@@ -45,6 +45,7 @@ func TestStateMarksCoverEachState(t *testing.T) {
 		"🔴":      {PullRequest{}, failing},
 		"⏩ 💥 🔴":  {PullRequest{AutoMerge: true, MergeState: MergeStateConflicting}, failing},
 		"🚢":      {PullRequest{ReviewDecision: ReviewDecisionApproved, MergeState: MergeStateReady}, passing},
+		"🚢 ❌ 🟡":  {PullRequest{ReviewDecision: ReviewDecisionChangesRequested, MergeState: MergeStateReady}, running},
 		"🚢 🔴":    {PullRequest{MergeState: MergeStateReady}, failing},
 		"✅ ⏫ 🟢":  {PullRequest{ReviewDecision: ReviewDecisionApproved, MergeState: MergeStateBehind}, passing},
 	}
