@@ -607,6 +607,7 @@ func (s setup) started(t *testing.T) *plugin.Model {
 	}
 	model := host.Model()
 	plugintest.Start(t, model)
+	plugintest.Resize(t, model, 160, 30)
 	return model
 }
 

@@ -143,7 +143,7 @@ func (board *pullRequestBoard) columns() []plugin.Column {
 		{Header: "#", Cell: func(row plugin.Row, _ any) []ui.Segment {
 			return ui.PlainSegments(strconv.Itoa(row.(Row).PullRequest.Number))
 		}},
-		{Header: "Title", Flexible: true, Cell: func(row plugin.Row, _ any) []ui.Segment {
+		{Header: "Title", Flexible: true, Parents: stackParentKeys, Cell: func(row plugin.Row, _ any) []ui.Segment {
 			return ui.PlainSegments(row.(Row).PullRequest.Title)
 		}},
 		{Header: "Branch", MaxWidth: 30, Cell: func(row plugin.Row, _ any) []ui.Segment {

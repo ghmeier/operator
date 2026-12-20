@@ -206,7 +206,7 @@ By default the board lists pull requests by last update. `order` arranges it by 
 | `others` | Someone else's, ready (after `review_requested`, only those without a request) |
 | `others_drafts` | Someone else's, still a draft |
 
-Whatever the order, a pull request stacked on another one (its base branch is the other's head branch) is listed right after its parent. With `agent_plans` on, pull requests linked to the same document are kept together within their tier.
+Whatever the order, a pull request stacked on another one (its base branch is the other's head branch) is listed below its parent and indented in the Title column. Lines connect the pull requests that share a parent when at least one of them has others stacked on it. A stack is placed by the most recent update to any pull request in it. With `agent_plans` on, pull requests linked to the same document are kept together within their tier.
 
 Board keys:
 

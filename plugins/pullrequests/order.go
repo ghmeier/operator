@@ -84,9 +84,8 @@ func (settings boardSettings) section(row plugin.Row) int {
 	return position
 }
 
-func inStackOrder(rows []plugin.Row) []plugin.Row {
+func stackParents(rows []plugin.Row) []int {
 	type branch struct{ repository, name string }
-	parentOf := make([]int, len(rows))
 	owners := map[branch]int{}
 	for index, row := range rows {
 		pr := row.(Row).PullRequest
@@ -98,36 +97,60 @@ func inStackOrder(rows []plugin.Row) []plugin.Row {
 			owners[key] = index
 		}
 	}
-	children := make([][]int, len(rows))
+	parentOf := make([]int, len(rows))
 	for index, row := range rows {
 		pr := row.(Row).PullRequest
 		parentOf[index] = -1
 		if parent, found := owners[branch{pr.Repository.FullName(), pr.BaseBranch}]; found && parent != index {
 			parentOf[index] = parent
-			children[parent] = append(children[parent], index)
 		}
 	}
-	ordered := make([]plugin.Row, 0, len(rows))
-	placed := make([]bool, len(rows))
+	return parentOf
+}
+
+func stackParentKeys(rows []plugin.Row) map[string]string {
+	keys := map[string]string{}
+	for index, parent := range stackParents(rows) {
+		if parent >= 0 {
+			keys[rows[index].Key()] = rows[parent].Key()
+		}
+	}
+	return keys
+}
+
+func inStackOrder(newestFirst []plugin.Row) []plugin.Row {
+	parentOf := stackParents(newestFirst)
+	children := make([][]int, len(newestFirst))
+	reached := make([]bool, len(newestFirst))
+	var roots []int
+	for index := range newestFirst {
+		for current := index; !reached[current]; current = parentOf[current] {
+			reached[current] = true
+			if parentOf[current] < 0 {
+				roots = append(roots, current)
+				break
+			}
+			children[parentOf[current]] = append(children[parentOf[current]], current)
+		}
+	}
+	ordered := make([]plugin.Row, 0, len(newestFirst))
+	placed := make([]bool, len(newestFirst))
 	var place func(index int)
 	place = func(index int) {
+		if placed[index] {
+			return
+		}
 		placed[index] = true
-		ordered = append(ordered, rows[index])
+		ordered = append(ordered, newestFirst[index])
 		for _, child := range children[index] {
-			if !placed[child] {
-				place(child)
-			}
+			place(child)
 		}
 	}
-	for index := range rows {
-		if parentOf[index] < 0 {
-			place(index)
-		}
+	for _, root := range roots {
+		place(root)
 	}
-	for index := range rows {
-		if !placed[index] {
-			place(index)
-		}
+	for index := range newestFirst {
+		place(index)
 	}
 	return ordered
 }

@@ -52,6 +52,7 @@ type Column struct {
 	Restore  func(saved []byte) (map[string]any, error)
 	Within   string
 	Group    func(row Row, data any) string
+	Parents  func(rows []Row) map[string]string
 	Changes  func(row Row, previous, current any) []Event
 }
 
