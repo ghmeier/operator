@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -164,7 +163,7 @@ func parseStream(output []byte) (operator.Reply, error) {
 				case block.Type == "tool_use":
 					positions[block.ID] = len(reply.ToolUses)
 					reply.ToolUses = append(reply.ToolUses, operator.ToolUse{
-						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: compactInput(block.Input),
+						Name: strings.TrimPrefix(block.Name, toolPrefix), Input: operator.CompactInput(block.Input),
 					})
 				case block.Type == "tool_result" && block.IsError:
 					if position, found := positions[block.ToolUseID]; found {
@@ -188,15 +187,4 @@ func parseStream(output []byte) (operator.Reply, error) {
 		return operator.Reply{}, errors.New("claude printed no result")
 	}
 	return operator.Reply{}, fmt.Errorf("claude printed no result: %s", first)
-}
-
-func compactInput(input json.RawMessage) string {
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, input); err != nil {
-		return ""
-	}
-	if text := compact.String(); text != "{}" && text != "null" {
-		return text
-	}
-	return ""
 }

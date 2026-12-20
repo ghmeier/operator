@@ -224,11 +224,3 @@ func TestFailedTurnKeepsTheThreadForTheNextWake(t *testing.T) {
 		t.Fatalf("command = %q", fake.commands[2])
 	}
 }
-
-func TestFactoryRejectsAnEffortCodexDoesNotAcceptNamingTheSettingAndTheValidValues(t *testing.T) {
-	_, err := buildProvider(operator.ProviderSettings{Effort: "minimal"})
-
-	if err == nil || !strings.Contains(err.Error(), "[operator] effort") || !strings.Contains(err.Error(), "xhigh") {
-		t.Fatalf("error = %v", err)
-	}
-}

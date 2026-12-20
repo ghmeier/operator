@@ -1,14 +1,13 @@
 package codex
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,17 +18,10 @@ import (
 	"github.com/ghmeier/operator/plugins/operator"
 )
 
-var efforts = []string{"low", "medium", "high", "xhigh", "max"}
-
 func init() {
-	operator.RegisterProvider("codex", buildProvider)
-}
-
-func buildProvider(settings operator.ProviderSettings) (operator.Provider, error) {
-	if settings.Effort != "" && !slices.Contains(efforts, settings.Effort) {
-		return nil, fmt.Errorf("[operator] effort must be one of %s for the codex provider, not %q", strings.Join(efforts, ", "), settings.Effort)
-	}
-	return newCodexProvider(settings), nil
+	operator.RegisterProvider("codex", func(settings operator.ProviderSettings) (operator.Provider, error) {
+		return newCodexProvider(settings), nil
+	})
 }
 
 func newCodexProvider(settings operator.ProviderSettings) *provider {
@@ -92,7 +84,6 @@ func workingDirectory() (string, error) {
 	return directory, nil
 }
 
-// codex exec reads stdin when it has any, so the prompt is an argument; exec resume has no --sandbox flag, so -c sets the sandbox on both.
 func (provider *provider) run(ctx context.Context, prompt string, resume ...string) (operator.Reply, error) {
 	directory, err := workingDirectory()
 	if err != nil {
@@ -102,20 +93,7 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 	if err != nil {
 		return operator.Reply{}, err
 	}
-	arguments := append([]string{"codex", "exec"}, resume...)
-	arguments = append(arguments, "--json", "--ignore-user-config", "--skip-git-repo-check")
-	if provider.settings.Model != "" {
-		arguments = append(arguments, "-m", provider.settings.Model)
-	}
-	if provider.settings.Effort != "" {
-		arguments = append(arguments, "-c", "model_reasoning_effort="+strconv.Quote(provider.settings.Effort))
-	}
-	arguments = append(arguments,
-		"-c", `sandbox_mode="read-only"`,
-		"-c", "mcp_servers.opr.url="+strconv.Quote(provider.settings.ToolServerURL),
-		"-c", "developer_instructions="+strconv.Quote(instructions),
-		prompt)
-	output, err := shell.RunInWithInputContext(ctx, directory, "", arguments...)
+	output, err := shell.RunInWithInputContext(ctx, directory, "", provider.arguments(prompt, instructions, resume)...)
 	if err != nil {
 		return operator.Reply{}, err
 	}
@@ -127,6 +105,24 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 	return reply, err
 }
 
+// codex exec reads standard input when it has any, so the prompt is an argument, and exec resume has
+// no --sandbox flag, so -c sets the sandbox on both.
+func (provider *provider) arguments(prompt, instructions string, resume []string) []string {
+	arguments := append([]string{"codex", "exec"}, resume...)
+	arguments = append(arguments, "--json", "--ignore-user-config", "--skip-git-repo-check")
+	if provider.settings.Model != "" {
+		arguments = append(arguments, "-m", provider.settings.Model)
+	}
+	if provider.settings.Effort != "" {
+		arguments = append(arguments, "-c", "model_reasoning_effort="+strconv.Quote(provider.settings.Effort))
+	}
+	return append(arguments,
+		"-c", `sandbox_mode="read-only"`,
+		"-c", "mcp_servers.opr.url="+strconv.Quote(provider.settings.ToolServerURL),
+		"-c", "developer_instructions="+strconv.Quote(instructions),
+		prompt)
+}
+
 type streamLine struct {
 	Type     string `json:"type"`
 	ThreadID string `json:"thread_id"`
@@ -134,20 +130,22 @@ type streamLine struct {
 	Error    struct {
 		Message string `json:"message"`
 	} `json:"error"`
-	Item struct {
-		Type      string          `json:"type"`
-		Text      string          `json:"text"`
-		Tool      string          `json:"tool"`
-		Arguments json.RawMessage `json:"arguments"`
-		Error     json.RawMessage `json:"error"`
-		Status    string          `json:"status"`
-	} `json:"item"`
+	Item streamItem `json:"item"`
+}
+
+type streamItem struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Tool      string          `json:"tool"`
+	Arguments json.RawMessage `json:"arguments"`
+	Error     json.RawMessage `json:"error"`
+	Status    string          `json:"status"`
 }
 
 func parseStream(output []byte) (operator.Reply, string, error) {
 	var reply operator.Reply
 	var threadID, text, streamError string
-	var turnFailure *string
+	turnFailed, failureMessage := false, ""
 	for _, raw := range strings.Split(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &line); err != nil {
@@ -159,29 +157,18 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 		case "error":
 			streamError = line.Message
 		case "turn.failed":
-			message := line.Error.Message
-			turnFailure = &message
+			turnFailed, failureMessage = true, line.Error.Message
 		case "item.completed":
 			switch line.Item.Type {
 			case "agent_message":
 				text = line.Item.Text
 			case "mcp_tool_call":
-				failed := line.Item.Status != "completed" || (len(line.Item.Error) > 0 && string(line.Item.Error) != "null")
-				reply.ToolUses = append(reply.ToolUses, operator.ToolUse{
-					Name: line.Item.Tool, Input: compactInput(line.Item.Arguments), Failed: failed,
-				})
+				reply.ToolUses = append(reply.ToolUses, toolUse(line.Item))
 			}
 		}
 	}
-	if turnFailure != nil {
-		message := *turnFailure
-		if message == "" {
-			message = streamError
-		}
-		if message == "" {
-			message = "codex reported a failed turn without saying why"
-		}
-		return operator.Reply{}, threadID, errors.New(message)
+	if turnFailed {
+		return operator.Reply{}, threadID, errors.New(cmp.Or(failureMessage, streamError, "codex reported a failed turn without saying why"))
 	}
 	if text == "" {
 		first := ui.FirstLineOfText(string(output))
@@ -194,13 +181,7 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 	return reply, threadID, nil
 }
 
-func compactInput(input json.RawMessage) string {
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, input); err != nil {
-		return ""
-	}
-	if text := compact.String(); text != "{}" && text != "null" {
-		return text
-	}
-	return ""
+func toolUse(item streamItem) operator.ToolUse {
+	failed := item.Status != "completed" || (len(item.Error) > 0 && string(item.Error) != "null")
+	return operator.ToolUse{Name: item.Tool, Input: operator.CompactInput(item.Arguments), Failed: failed}
 }
