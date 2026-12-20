@@ -105,6 +105,7 @@ providers = ["claude", "codex"]    # sessions come from each listed provider; "c
 # command = ["~/bin/agents"]       # the program behind the "external" provider; setting it adds that provider to the default list
 mark = "🤖"                        # what marks a pull request or document that has a session; "" leaves only ⚡ and ❗; default "🤖"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
+# chat = true                      # make "c" open a live chat with sessions of a provider that can follow a conversation; default false
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
 [operator]                         # read only when "operator" is in plugins; needs [mcp] address
@@ -499,6 +500,7 @@ directory of the configuration file. `opr` adds one of these to the end of the c
 | `list` | Prints the sessions as JSON. |
 | `send <id>` | Sends the message on its standard input to the session. |
 | `start <name> <prompt>` | Runs a new session in the window that `window_command` opened. Needed only when you set `window_command`, and only when `external` is the first provider. |
+| `watch <id>` | Prints the session's conversation as it happens, until `opr` stops it. Needed only when you set `chat`. |
 
 `list` prints an object like this one. Only `id` is required:
 
@@ -525,6 +527,23 @@ newer than the start of `opr` becomes a `session_reply` event, once, the next ti
 A session matches a pull request it lists, or one on its `branch` in its `repository`. When the program exits
 with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
 answer with the `reply` tool, because a session may run on another machine.
+
+Set `chat = true` in `[agent_sessions]` to make `c` open a chat with a session that `external` provides, in place
+of your editor. It shows the conversation as it happens, with what the agent is doing at the top. `enter` sends
+what you typed, `ctrl+e` writes a longer message in your editor, and `esc` goes back. From a pull request, the
+first message you type starts with `[PR #123]`, because one session can have several. A session from a provider
+that cannot follow a conversation, such as Claude Code or Codex, still opens your editor. `opr` runs `watch` only
+while the chat is open. It prints one JSON object per line, first for the recent messages and then for each new one:
+
+```json
+{"message": {"from": "you", "text": "Please rebase.", "at": "2026-11-25T09:00:00Z"}}
+{"status": "busy", "detail": "Resolving a conflict in the form"}
+{"message": {"from": "agent", "text": "Rebased it. CI is green.", "at": "2026-11-25T09:04:00Z"}}
+```
+
+A message is from `you`, the `agent`, or anyone else by name, such as `Parent agent`. The chat already shows what
+you send from it, and replaces that with the conversation's own copy when `watch` prints one. `detail` is optional.
+If `opr` is killed, nothing stops the program, so it should end by itself when its parent process is gone.
 
 ## Workflows
 

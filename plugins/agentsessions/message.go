@@ -9,15 +9,19 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-func messageAction(provider Provider, prefill func(row plugin.Row) string) plugin.Action {
+func messageAction(provider Provider, topicOf func(row plugin.Row) topic, chatting bool) plugin.Action {
 	return plugin.Action{
 		Key:     "c",
 		Label:   "message session",
 		Applies: hasSessions,
 		Run: func(selection plugin.Selection) plugin.Effect {
-			opening := prefill(selection.Row)
+			about := topicOf(selection.Row)
 			return withSession(sessionsOf(selection), "Message which session?", "Nothing sent", func(session Session) plugin.Effect {
-				return writeMessage(provider, selection, session, opening)
+				if chatting && canChat(provider, session) {
+					send := func(text string) error { return provider.Send(session, text) }
+					return plugin.Effect{Screen: newChatScreen(provider.(chatProvider), send, session, selection, about)}
+				}
+				return writeMessage(provider, selection, session, about.opening)
 			})
 		},
 	}

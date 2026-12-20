@@ -2,6 +2,7 @@ package external
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -117,6 +118,49 @@ func (provider *provider) Send(session agentsessions.Session, message string) er
 
 func (provider *provider) StartCommand(name, prompt string) []string {
 	return provider.with("start", name, prompt)
+}
+
+func (provider *provider) Watch(ctx context.Context, session agentsessions.Session, update func(agentsessions.ChatUpdate)) error {
+	return shell.Stream(ctx, func(line []byte) error {
+		read, err := chatUpdateOf(line)
+		if err != nil {
+			return fmt.Errorf("reading the conversation that %s printed: %w", provider.command[0], err)
+		}
+		update(read)
+		return nil
+	}, provider.with("watch", session.ID)...)
+}
+
+func chatUpdateOf(line []byte) (agentsessions.ChatUpdate, error) {
+	var printed struct {
+		Message *struct {
+			From string    `json:"from"`
+			Text string    `json:"text"`
+			At   time.Time `json:"at"`
+		} `json:"message"`
+		Status string `json:"status"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(line, &printed); err != nil {
+		return agentsessions.ChatUpdate{}, err
+	}
+	update := agentsessions.ChatUpdate{Detail: printed.Detail}
+	if printed.Status != "" {
+		update.Status = statusOf(printed.Status)
+	}
+	if said := printed.Message; said != nil {
+		update.Message = &agentsessions.ChatMessage{Text: said.Text, At: said.At}
+		switch said.From {
+		case "":
+			return agentsessions.ChatUpdate{}, errors.New("a message does not say who it is from")
+		case "you":
+			update.Message.FromPerson = true
+		case "agent":
+		default:
+			update.Message.Sender = said.From
+		}
+	}
+	return update, nil
 }
 
 func (provider *provider) with(arguments ...string) []string {

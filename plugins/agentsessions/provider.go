@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,6 +15,10 @@ type Provider interface {
 	Sessions() ([]Session, error)
 	Send(session Session, message string) error
 	StartCommand(name, prompt string) []string
+}
+
+type chatProvider interface {
+	Watch(ctx context.Context, session Session, update func(ChatUpdate)) error
 }
 
 type toolServerReacher interface{ ReachesToolServer() bool }
@@ -162,6 +167,15 @@ func (combined combinedProvider) Send(session Session, message string) error {
 	return fmt.Errorf("session %s belongs to the provider %q, which is not in [%s] providers", session.Name, session.Provider, pluginName)
 }
 
+func (combined combinedProvider) Watch(ctx context.Context, session Session, update func(ChatUpdate)) error {
+	if member, found := combined.memberOf(session); found {
+		if chat, chats := member.(chatProvider); chats {
+			return chat.Watch(ctx, session, update)
+		}
+	}
+	return fmt.Errorf("session %s belongs to the provider %q, which cannot follow a conversation", session.Name, session.Provider)
+}
+
 func (combined combinedProvider) StartCommand(name, prompt string) []string {
 	return combined.members[0].provider.StartCommand(name, prompt)
 }
@@ -176,4 +190,16 @@ func queuesMessages(provider Provider, session Session) bool {
 	}
 	queuer, queues := provider.(MessageQueuer)
 	return queues && queuer.QueuesMessages()
+}
+
+func canChat(provider Provider, session Session) bool {
+	if combined, isCombined := provider.(combinedProvider); isCombined {
+		member, found := combined.memberOf(session)
+		if !found {
+			return false
+		}
+		provider = member
+	}
+	_, chats := provider.(chatProvider)
+	return chats
 }

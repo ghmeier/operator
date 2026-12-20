@@ -2,6 +2,8 @@ package agentsessions
 
 import (
 	"flag"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -57,6 +59,9 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 			members[index].provider = replyLineProvider{Provider: member.provider}
 		}
 	}
+	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
+		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
+	}
 	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now())}
 	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
 	starter.answersByTool = answersByTool
@@ -71,13 +76,13 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	}
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider, settings.mark))
-		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
+		host.AddAction(pullrequests.BoardName, messageAction(provider, pullRequestTopic, settings.chat))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))
 		host.AddAction(pullrequests.BoardName, openAction("s"))
 	}
 	if host.Enabled(agentplans.BoardName) {
 		host.AddColumn(agentplans.BoardName, planColumn(provider, settings.mark))
-		host.AddAction(agentplans.BoardName, planMessageAction(provider))
+		host.AddAction(agentplans.BoardName, messageAction(provider, documentTopic, settings.chat))
 		host.AddAction(agentplans.BoardName, commentAction(provider))
 		host.AddAction(agentplans.BoardName, openAction("o"))
 	}

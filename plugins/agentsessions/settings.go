@@ -19,6 +19,7 @@ type configuredProviders struct {
 }
 
 type settings struct {
+	chat          bool
 	command       []string
 	mark          string
 	providers     configuredProviders
@@ -28,6 +29,7 @@ type settings struct {
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		Chat          bool      `toml:"chat"`
 		Command       []string  `toml:"command"`
 		Mark          *string   `toml:"mark"`
 		Provider      *string   `toml:"provider"`
@@ -38,7 +40,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
-	loaded := settings{relayModel: defaultRelayModel, mark: defaultMark}
+	loaded := settings{chat: section.Chat, relayModel: defaultRelayModel, mark: defaultMark}
 	if section.Mark != nil {
 		loaded.mark = *section.Mark
 	}
