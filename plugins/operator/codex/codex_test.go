@@ -190,10 +190,14 @@ func TestWakeStartsANewThreadAndSavesItWhenResumingFindsNone(t *testing.T) {
 	}
 }
 
+const sameThreadStream = `{"type":"thread.started","thread_id":"01c00000-cccc"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Nothing to do"}}
+`
+
 func TestWakeThatFailsAfterStartingAThreadKeepsItForTheNextWakeAndAfterARestart(t *testing.T) {
 	fake := installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"01c00000-cccc"}
 {"type":"turn.failed","error":{"message":"model overloaded"}}
-`, err: errors.New("model overloaded")}, outcome{output: stream}, outcome{output: stream})
+`, err: errors.New("model overloaded")}, outcome{output: sameThreadStream}, outcome{output: sameThreadStream})
 	statePath := filepath.Join(t.TempDir(), "operator-provider.json")
 	provider := newProviderSavingTo(statePath)
 
