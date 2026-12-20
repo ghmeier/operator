@@ -226,6 +226,18 @@ func TestMergeSquashMergesThePullRequestByItsUrl(t *testing.T) {
 	stub.assertCommands(t, []string{"gh", "pr", "merge", pr.URL, "--squash"})
 }
 
+func TestCloseClosesThePullRequestByItsUrl(t *testing.T) {
+	pr := fixturePullRequest(storefront)
+	stub := stubShell(t, "")
+
+	err := providerFor(storefront).Close(pr)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub.assertCommands(t, []string{"gh", "pr", "close", pr.URL})
+}
+
 func TestRequestReviewSendsTheTeamSlugAsATeamReviewerAndAPersonsLoginAsAReviewer(t *testing.T) {
 	cases := map[string]struct {
 		reviewer pullrequests.Reviewer
@@ -477,6 +489,7 @@ func TestEveryMethodReturnsTheFailureOfTheCommandItRan(t *testing.T) {
 		"SetDraft":         func(p *provider) error { return p.SetDraft(pr, false) },
 		"SetAutoMerge":     func(p *provider) error { return p.SetAutoMerge(pr, true) },
 		"Merge":            func(p *provider) error { return p.Merge(pr) },
+		"Close":            func(p *provider) error { return p.Close(pr) },
 		"SubmitReview":     func(p *provider) error { return p.SubmitReview(pr, pullrequests.Review{}) },
 		"RequestReview":    func(p *provider) error { return p.RequestReview(pr, pullrequests.Reviewer{Login: "alice"}) },
 		"RepositoryLabels": func(p *provider) error { _, err := p.RepositoryLabels(storefront); return err },

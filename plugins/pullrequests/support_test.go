@@ -448,8 +448,12 @@ func (fake *fakeProvider) SetAutoMerge(pr PullRequest, enabled bool) error {
 	return fake.change("SetAutoMerge", recordedCall{url: pr.URL, flag: enabled})
 }
 
-func (fake *fakeProvider) Merge(pr PullRequest) error {
-	err := fake.change("Merge", recordedCall{url: pr.URL})
+func (fake *fakeProvider) Merge(pr PullRequest) error { return fake.takeOffTheBoard("Merge", pr) }
+
+func (fake *fakeProvider) Close(pr PullRequest) error { return fake.takeOffTheBoard("Close", pr) }
+
+func (fake *fakeProvider) takeOffTheBoard(method string, pr PullRequest) error {
+	err := fake.change(method, recordedCall{url: pr.URL})
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	if err == nil {
@@ -607,6 +611,7 @@ func (s setup) started(t *testing.T) *plugin.Model {
 	}
 	model := host.Model()
 	plugintest.Start(t, model)
+	plugintest.Resize(t, model, 160, 30)
 	return model
 }
 

@@ -99,7 +99,7 @@ package uses. Prefer extending the host or an existing helper over adding a para
   request is opened, and refuses the ones its rubric says to delete or merge.
 
 **Verifying against real data.** `go run . --config <temporary file> --once` is read-only
-and safe. Do not press keys that change real pull requests (`d`, `e`, `m`, posting a
+and safe. Do not press keys that change real pull requests (`d`, `e`, `m`, `x`, posting a
 comment, saving a description) while verifying; cover those with tests.
 
 ## Working here

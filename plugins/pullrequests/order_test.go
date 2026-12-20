@@ -128,7 +128,7 @@ func TestBoardListsPullRequestsByLastUpdateWhenNoOrderIsConfigured(t *testing.T)
 	}
 }
 
-func TestBoardListsAStackedPullRequestAfterItsParentEvenWhenItWasUpdatedMoreRecently(t *testing.T) {
+func TestBoardPlacesAStackByItsMostRecentUpdateWithEachParentFirst(t *testing.T) {
 	parent := orderedPullRequest(1, 1, nil)
 	child := orderedPullRequest(2, 3, func(pr *PullRequest) { pr.BaseBranch = parent.HeadBranch })
 	grandchild := orderedPullRequest(3, 4, func(pr *PullRequest) { pr.BaseBranch = child.HeadBranch })
@@ -137,7 +137,7 @@ func TestBoardListsAStackedPullRequestAfterItsParentEvenWhenItWasUpdatedMoreRece
 
 	titles := shownTitles(t, provider)
 
-	if expected := titlesOf(unrelated, parent, child, grandchild); !slices.Equal(titles, expected) {
+	if expected := titlesOf(parent, child, grandchild, unrelated); !slices.Equal(titles, expected) {
 		t.Fatalf("shown = %v, expected %v", titles, expected)
 	}
 }
@@ -175,5 +175,24 @@ func TestBoardStillListsPullRequestsWhoseBranchesFormALoop(t *testing.T) {
 
 	if expected := titlesOf(first, second); !slices.Equal(titles, expected) {
 		t.Fatalf("shown = %v, expected %v", titles, expected)
+	}
+}
+
+func TestBoardOrdersStackedSiblingsByTheMostRecentUpdateAboveEachAndConnectsThem(t *testing.T) {
+	parent := orderedPullRequest(1, 1, nil)
+	quiet := orderedPullRequest(2, 3, func(pr *PullRequest) { pr.BaseBranch = parent.HeadBranch })
+	busy := orderedPullRequest(3, 2, func(pr *PullRequest) { pr.BaseBranch = parent.HeadBranch })
+	newest := orderedPullRequest(4, 4, func(pr *PullRequest) { pr.BaseBranch = busy.HeadBranch })
+	provider := providerWith(parent, quiet, busy, newest)
+
+	screen := view(newSetup(provider).started(t))
+
+	remaining := screen
+	for _, expected := range []string{parent.Title, "├ " + busy.Title, "│   " + newest.Title, "└ " + quiet.Title} {
+		_, after, found := strings.Cut(remaining, expected)
+		if !found {
+			t.Fatalf("%q is not shown in its place:\n%s", expected, screen)
+		}
+		remaining = after
 	}
 }

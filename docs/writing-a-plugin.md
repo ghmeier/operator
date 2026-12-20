@@ -271,10 +271,14 @@ the key across refreshes, so a key that changes on every load makes the cursor j
 
 Each column has a `Header` and a `Cell` function that draws one row as styled segments. At
 most one column may be `Flexible`; it shrinks when the terminal is narrow. A column's
-`MaxWidth` caps how wide it is drawn, and longer cells end in `…`. A column with `Within` set to
+`MaxWidth` caps how wide it is drawn, and longer cells end in `…`. A column with a
+`MinWidth` shrinks to it before the `Flexible` column shrinks. A `NeverCut` column is always drawn in
+full: in a narrow window the columns before it that have a `MaxWidth` shrink further, and then the
+`Flexible` one. A column with `Within` set to
 another column's header has no place of its own: its cell is drawn at the end of that column's
 cell, so a plugin can add a mark to a column it does not own, and its data is still read by its own
-header. The facet adds a
+header. A column with `Parents` draws nested rows: the function returns the key of each nested row's
+parent by the row's own key, and a row listed below its parent is indented under it. The facet adds a
 choice to the filter menu (`f`): its `Value` function says which option a row has, and with no
 `Selected` set, every option starts selected. A facet with `OptionsFromRows` also gets an option
 for every other value its loaded rows have, so a plugin need not know the values in advance.
@@ -384,7 +388,7 @@ cells stay unloaded.
 The action reads the loaded value with `selection.Data("Ticket")`, which looks a column up by
 its header. If no ticket was delivered, it sets a notice and runs nothing. Choose a key that
 the target board does not already use; the pull request board uses `enter`, `p`, `o`, `v`,
-`d`, `e`, and `m`.
+`d`, `t`, `L`, `m`, `a`, and `x`.
 
 ### Switching it on
 

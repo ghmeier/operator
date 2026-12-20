@@ -205,14 +205,24 @@ func joinedCell(columns []Column, columnIndex int, row Row, valueOf func(columnI
 
 func (board *boardState) cells() [][][]ui.Segment {
 	cells := make([][][]ui.Segment, len(board.visible))
+	prefixes := make([][]string, len(board.spec.Columns))
+	for columnIndex, column := range board.spec.Columns {
+		if column.Parents != nil {
+			prefixes[columnIndex] = nestingPrefixes(board.visible, column.Parents(board.visible))
+		}
+	}
 	for rowIndex, row := range board.visible {
 		for columnIndex, column := range board.spec.Columns {
 			if column.Within != "" {
 				continue
 			}
-			cells[rowIndex] = append(cells[rowIndex], joinedCell(board.spec.Columns, columnIndex, row, func(joinedIndex int) any {
+			cell := joinedCell(board.spec.Columns, columnIndex, row, func(joinedIndex int) any {
 				return board.data[joinedIndex][row.Key()]
-			}))
+			})
+			if prefixes[columnIndex] != nil {
+				cell = prefixedCell(prefixes[columnIndex][rowIndex], cell)
+			}
+			cells[rowIndex] = append(cells[rowIndex], cell)
 		}
 	}
 	return cells

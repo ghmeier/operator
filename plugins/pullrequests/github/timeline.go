@@ -12,11 +12,7 @@ import (
 
 // GitHub leaves the review that holds a reply on a diff thread out of the timeline, so reviews
 // are asked for apart from the timeline items.
-const timelineQuery = `
-query($owner: String!, $name: String!, $pageSize: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: $pageSize, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes {
+const timelineSelection = `
         number
         url
         timelineItems(last: 10, itemTypes: [ISSUE_COMMENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) {
@@ -31,7 +27,13 @@ query($owner: String!, $name: String!, $pageSize: Int!) {
           }
         }
         reviews(last: 10) { nodes { id author { login __typename } state body submittedAt comments(first: 1) { nodes { replyTo { id } } } } }
-      }
+`
+
+const timelineQuery = `
+query($owner: String!, $name: String!, $pageSize: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: $pageSize, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes {` + timelineSelection + `      }
     }
   }
 }
@@ -111,32 +113,27 @@ func (node reviewNode) item() (pullrequests.TimelineItem, bool) {
 }
 
 func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests.TimelineItem, error) {
-	output, err := shell.Run(
-		"gh", "api", "graphql", "-f", "query="+timelineQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
-		"-F", fmt.Sprintf("pageSize=%d", github.timelinePageSize(source)),
-	)
+	output, err := shell.Run(github.openPullRequestsCommand(
+		source, timelineQuery, timelineSelection, "-F", fmt.Sprintf("pageSize=%d", github.timelinePageSize(source)),
+	)...)
 	if err != nil {
 		return nil, err
 	}
 	var response struct {
 		Data struct {
-			Repository struct {
-				PullRequests struct {
-					Nodes []struct {
-						Number        int
-						URL           string `json:"url"`
-						TimelineItems struct{ Nodes []timelineNode }
-						Reviews       struct{ Nodes []reviewNode }
-					}
-				}
-			}
+			Repository openPullRequests[struct {
+				Number        int
+				URL           string `json:"url"`
+				TimelineItems struct{ Nodes []timelineNode }
+				Reviews       struct{ Nodes []reviewNode }
+			}]
 		}
 	}
 	if err := json.Unmarshal(output, &response); err != nil {
 		return nil, err
 	}
 	var items []pullrequests.TimelineItem
-	for _, pullRequest := range response.Data.Repository.PullRequests.Nodes {
+	for _, pullRequest := range response.Data.Repository.nodes() {
 		var pullRequestItems []pullrequests.TimelineItem
 		for _, node := range pullRequest.TimelineItems.Nodes {
 			if item, listed := node.item(); listed {

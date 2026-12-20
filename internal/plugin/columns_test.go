@@ -1,9 +1,13 @@
 package plugin
 
 import (
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 	"github.com/ghmeier/operator/internal/ui"
@@ -286,5 +290,56 @@ func TestSelectionDataReadFromACommandWhileColumnValuesArriveIsSafe(t *testing.T
 
 	if seen != "before" {
 		t.Fatalf("the command read %v, expected the value the row had when it was selected", seen)
+	}
+}
+
+func TestColumnWithAMinimumWidthShrinksToItBeforeTheFlexibleColumnShrinks(t *testing.T) {
+	const flexibleWidth, shrinkingWidth, shrinkingMinimum = 40, 30, 10
+	columns := []Column{{Header: "Name", Flexible: true}, {Header: "Shrinking header", MinWidth: shrinkingMinimum}}
+	rows := [][][]ui.Segment{{plainCell(strings.Repeat("n", flexibleWidth)), plainCell(strings.Repeat("s", shrinkingWidth))}}
+	natural := flexibleWidth + len(columnGap) + shrinkingWidth
+	cases := []struct {
+		name     string
+		width    int
+		expected []int
+	}{
+		{"everything fits", natural, []int{flexibleWidth, shrinkingWidth}},
+		{"a little too narrow", natural - 5, []int{flexibleWidth, shrinkingWidth - 5}},
+		{"too narrow for the minimum alone", natural - 25, []int{flexibleWidth - 5, shrinkingMinimum}},
+		{"narrower than both minimums", 1, []int{minimumFlexibleWidth, shrinkingMinimum}},
+	}
+
+	for _, example := range cases {
+		if widths := columnWidths(columns, rows, example.width); !slices.Equal(widths, example.expected) {
+			t.Errorf("%s: widths = %v, expected %v", example.name, widths, example.expected)
+		}
+	}
+}
+
+func TestColumnsBeforeAWholeColumnGiveWayToItInANarrowWindow(t *testing.T) {
+	const fixedWidth, wholeWidth = 4, 8
+	columns := []Column{{Header: "Name", Flexible: true}, {Header: "Base", MaxWidth: 20}, {Header: "Size"}, {Header: "State", NeverCut: true}, {Header: "Updated"}}
+	rows := [][][]ui.Segment{{
+		plainCell(strings.Repeat("n", 40)), plainCell(strings.Repeat("b", 20)), plainCell(strings.Repeat("s", fixedWidth)),
+		plainCell(strings.Repeat("w", wholeWidth)), plainCell("now"),
+	}}
+	othersAndGaps := fixedWidth + wholeWidth + 4*len(columnGap)
+	cases := []struct {
+		name     string
+		width    int
+		expected []int
+	}{
+		{"whole column just fits", othersAndGaps + minimumFlexibleWidth + 20, []int{minimumFlexibleWidth, 20, fixedWidth, wholeWidth}},
+		{"cut column gives way first", othersAndGaps + minimumFlexibleWidth + 9, []int{minimumFlexibleWidth, 9, fixedWidth, wholeWidth}},
+		{"then the flexible column", othersAndGaps + 5 + minimumCutWidth, []int{5, minimumCutWidth, fixedWidth, wholeWidth}},
+	}
+
+	for _, example := range cases {
+		widths := columnWidths(columns, rows, example.width)
+		table := ansi.Strip(renderTable(columns, rows, example.width, -1, 0, 1))
+
+		if !slices.Equal(widths[:4], example.expected) || !strings.Contains(table, strings.Repeat("w", wholeWidth)) {
+			t.Errorf("%s: widths = %v, expected %v, table:\n%s", example.name, widths, example.expected, table)
+		}
 	}
 }

@@ -125,7 +125,8 @@ func TestAuthorColumnCutsALongAuthorNameWithAnEllipsis(t *testing.T) {
 	provider.pullRequests[0].Author = strings.Repeat("a", 30)
 	pr := provider.pullRequests[0]
 
-	line := lineWith(t, loadedBoardWith(t, provider), pr.Title)
+	model := loadedBoardWith(t, provider)
+	line := lineWith(t, model, pr.Title)
 
 	if !strings.Contains(line, strings.Repeat("a", 19)+"…") || strings.Contains(line, pr.Author) {
 		t.Fatalf("line = %q", line)

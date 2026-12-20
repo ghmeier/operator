@@ -46,12 +46,15 @@ type Column struct {
 	Header   string
 	Flexible bool
 	Wrap     bool
+	MinWidth int
+	NeverCut bool
 	MaxWidth int
 	Cell     func(row Row, data any) []ui.Segment
 	Load     func(rows []Row) []Fetch
 	Restore  func(saved []byte) (map[string]any, error)
 	Within   string
 	Group    func(row Row, data any) string
+	Parents  func(rows []Row) map[string]string
 	Changes  func(row Row, previous, current any) []Event
 }
 

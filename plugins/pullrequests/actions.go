@@ -29,6 +29,7 @@ func (board *pullRequestBoard) actions() []plugin.Action {
 		plugin.Action{Key: "L", LabelFor: board.labelActionLabel, Run: board.chooseLabel},
 		plugin.Action{Key: "m", Label: "merge", Run: board.chooseMerge},
 		plugin.Action{Key: "a", LabelFor: board.reviewLabel, Run: board.review},
+		plugin.Action{Key: "x", Label: "close", Run: board.closePullRequest},
 	)
 }
 
@@ -73,7 +74,7 @@ func (board *pullRequestBoard) reviewLabel(row plugin.Row) string {
 	return fmt.Sprintf("review (%d pending)", pending)
 }
 
-var screenActionKeys = []string{"d", "t", "L", "m", "a"}
+var screenActionKeys = []string{"d", "t", "L", "m", "a", "x"}
 
 func (board *pullRequestBoard) screenActions() []plugin.Action {
 	var offered []plugin.Action
@@ -201,6 +202,16 @@ func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effec
 		Confirm:    pr.mergeNowConfirmation(),
 		Notice:     pr.mergeNowNotice(),
 		Command:    board.afterMarkingReady(pr, true, func() error { return board.provider.Merge(pr) }),
+		RefreshRow: selection.Row,
+	}
+}
+
+func (board *pullRequestBoard) closePullRequest(selection plugin.Selection) plugin.Effect {
+	pullRequest := pullRequestOf(selection)
+	return plugin.Effect{
+		Confirm:    "Close " + pullRequest.Label() + " without merging?",
+		Notice:     "Closing " + pullRequest.Label() + "…",
+		Command:    func() error { return board.provider.Close(pullRequest) },
 		RefreshRow: selection.Row,
 	}
 }
