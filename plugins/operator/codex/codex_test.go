@@ -190,20 +190,24 @@ func TestWakeStartsANewThreadAndSavesItWhenResumingFindsNone(t *testing.T) {
 	}
 }
 
-func TestWakeThatFailsAfterStartingAThreadSavesItAndTheNextWakeResumesIt(t *testing.T) {
+func TestWakeThatFailsAfterStartingAThreadKeepsItForTheNextWakeAndAfterARestart(t *testing.T) {
 	fake := installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"01c00000-cccc"}
 {"type":"turn.failed","error":{"message":"model overloaded"}}
-`, err: errors.New("model overloaded")})
+`, err: errors.New("model overloaded")}, outcome{output: stream}, outcome{output: stream})
 	statePath := filepath.Join(t.TempDir(), "operator-provider.json")
+	provider := newProviderSavingTo(statePath)
 
-	_, firstErr := newProviderSavingTo(statePath).Wake(context.Background(), "first")
-	newProviderSavingTo(statePath).Wake(context.Background(), "second")
+	_, firstErr := provider.Wake(context.Background(), "first")
+	provider.Wake(context.Background(), "second, by the same provider")
+	newProviderSavingTo(statePath).Wake(context.Background(), "third, after a restart")
 
 	if firstErr == nil || firstErr.Error() != "model overloaded" {
 		t.Fatalf("error = %v", firstErr)
 	}
-	if fake.commands[1][2] != "resume" || fake.commands[1][3] != "01c00000-cccc" {
-		t.Fatalf("command = %q", fake.commands[1])
+	for _, command := range fake.commands[1:] {
+		if command[2] != "resume" || command[3] != "01c00000-cccc" {
+			t.Fatalf("command = %q", command)
+		}
 	}
 }
 

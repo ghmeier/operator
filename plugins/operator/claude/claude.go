@@ -219,7 +219,7 @@ func usageLimitIn(output []byte) *operator.UsageLimitError {
 	return nil
 }
 
-var usageLimitPhrases = []string{"usage limit", "limit reached", "rate limit", "hit your limit"}
+var usageLimitPhrases = []string{"usage limit", "limit reached", "hit your limit"}
 
 func isUsageLimit(text string) bool {
 	text = strings.ToLower(text)
