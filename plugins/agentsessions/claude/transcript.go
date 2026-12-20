@@ -19,7 +19,7 @@ type transcript struct {
 	directory, branch string
 	lastActive        time.Time
 	pullRequests      []agentsessions.PullRequestReference
-	documents         []string
+	documents         []agentsessions.DocumentReference
 }
 
 type transcriptEntry struct {

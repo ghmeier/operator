@@ -96,7 +96,7 @@ func TestSessionsCollectPullRequestsAndDocumentsNewestFirstWithoutDuplicates(t *
 	if len(sessions[0].PullRequests) != 2 || sessions[0].PullRequests[0] != expectedPullRequests[0] || sessions[0].PullRequests[1] != expectedPullRequests[1] {
 		t.Fatalf("pull requests = %v, expected %v", sessions[0].PullRequests, expectedPullRequests)
 	}
-	expectedDocuments := []string{"plan/2026-11-01-sign-in.md", "research/passwords.md"}
+	expectedDocuments := []agentsessions.DocumentReference{{File: "plan/2026-11-01-sign-in.md"}, {File: "research/passwords.md"}}
 	if len(sessions[0].Documents) != 2 || sessions[0].Documents[0] != expectedDocuments[0] || sessions[0].Documents[1] != expectedDocuments[1] {
 		t.Fatalf("documents = %v, expected %v", sessions[0].Documents, expectedDocuments)
 	}

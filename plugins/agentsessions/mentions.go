@@ -16,7 +16,7 @@ var (
 
 type Mentions struct {
 	pullRequests []PullRequestReference
-	documents    []string
+	documents    []DocumentReference
 }
 
 func (mentions *Mentions) Add(text string) {
@@ -26,7 +26,7 @@ func (mentions *Mentions) Add(text string) {
 		}
 	}
 	for _, match := range documentPattern.FindAllStringSubmatch(text, -1) {
-		mentions.documents = append(mentions.documents, match[1]+"/"+match[2])
+		mentions.documents = append(mentions.documents, DocumentReference{File: match[1] + "/" + match[2]})
 	}
 }
 
@@ -34,7 +34,7 @@ func (mentions *Mentions) PullRequests() []PullRequestReference {
 	return latestFirst(mentions.pullRequests)
 }
 
-func (mentions *Mentions) Documents() []string {
+func (mentions *Mentions) Documents() []DocumentReference {
 	return latestFirst(mentions.documents)
 }
 

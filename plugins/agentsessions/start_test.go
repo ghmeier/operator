@@ -119,6 +119,19 @@ func TestStartSessionRunsTheWindowCommandInTheCheckoutWithTheProvidersCommandLin
 	}
 }
 
+func TestStartSessionDoesNotAskForAnAnswerThatCannotReachTheToolServer(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	client := fixture.servedAfterLoad(t, &fakeProvider{remote: true})
+
+	_, failed := startSession(t, client, fixture.signIn.URL)
+
+	ran := commands.all()
+	if failed || len(ran) != 1 || !strings.HasSuffix(ran[0][len(ran[0])-1], "started by opr for "+fixture.signIn.URL+".") {
+		t.Fatalf("failed = %v, ran = %q", failed, ran)
+	}
+}
+
 func TestStartSessionRefusesWithoutAWindowCommandAndRunsNothing(t *testing.T) {
 	fixture, _ := startFixture(t)
 	fixture.windowCommand = nil

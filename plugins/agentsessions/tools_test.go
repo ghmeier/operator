@@ -92,7 +92,9 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	newer := fixture.mentioning("storefront-2", fixture.tidy)
 	newer.LastActive = older.LastActive.Add(time.Hour)
 	newer.Status = StatusBusy
-	newer.Documents = []string{"plan/2026-11-25-sign-in.md"}
+	newer.URL = "https://agents.test/newer"
+	newer.LastReply = Reply{Text: "Rebased it.", At: newer.LastActive}
+	newer.Documents = []DocumentReference{{File: "plan/2026-11-25-sign-in.md"}, {Repository: "acme/billing", File: "plan/invoices.md"}}
 	client := fixture.serve(t, &fakeProvider{sessions: []Session{older, newer}})
 
 	text, failed := client.Call(t, "list_sessions", nil)
@@ -108,8 +110,11 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	if len(listed[0].PullRequests) != 1 || listed[0].PullRequests[0] != mention {
 		t.Fatalf("pull requests = %v, expected %q", listed[0].PullRequests, mention)
 	}
-	if !slices.Equal(listed[0].Documents, newer.Documents) || len(listed[1].Documents) != 0 {
+	if !slices.Equal(listed[0].Documents, []string{newer.Documents[0].String(), newer.Documents[1].String()}) || len(listed[1].Documents) != 0 {
 		t.Fatalf("documents = %v and %v, expected %v and none", listed[0].Documents, listed[1].Documents, newer.Documents)
+	}
+	if listed[0].URL != newer.URL || listed[0].LastReply != newer.LastReply.Text || listed[1].URL != "" || listed[1].LastReply != "" {
+		t.Fatalf("pages and replies = %+v and %+v", listed[0], listed[1])
 	}
 }
 
@@ -142,13 +147,21 @@ func TestMessageSessionNamesAnIdNoSessionHasAndSendsNothing(t *testing.T) {
 	}
 }
 
-func TestMessageActionEndsWithTheReplyLineOnlyWhenTheToolServerIsConfigured(t *testing.T) {
-	for name, toolAddress := range map[string]string{"configured": "127.0.0.1:7341", "not configured": ""} {
+func TestMessageActionEndsWithTheReplyLineOnlyWhenTheSessionCanReachTheToolServer(t *testing.T) {
+	for name, server := range map[string]struct {
+		address   string
+		remote    bool
+		reachable bool
+	}{
+		"configured":                  {address: "127.0.0.1:7341", reachable: true},
+		"not configured":              {},
+		"configured, remote sessions": {address: "127.0.0.1:7341", remote: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newBoardFixture()
-			fixture.toolAddress = toolAddress
+			fixture.toolAddress = server.address
 			session := fixture.mentioning("storefront-1", fixture.signIn)
-			provider := &fakeProvider{sessions: []Session{session}}
+			provider := &fakeProvider{sessions: []Session{session}, remote: server.remote}
 			model := fixture.start(t, provider)
 			editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
 
@@ -158,10 +171,10 @@ func TestMessageActionEndsWithTheReplyLineOnlyWhenTheToolServerIsConfigured(t *t
 				t.Fatalf("sent = %+v", provider.sent)
 			}
 			text := provider.sent[0].text
-			if toolAddress != "" && !strings.HasSuffix(text, "Please rename the helper.\n\n"+answerLine(session.Name)) {
+			if server.reachable && !strings.HasSuffix(text, "Please rename the helper.\n\n"+answerLine(session.Name)) {
 				t.Fatalf("text = %q, expected it to end with the reply line", text)
 			}
-			if toolAddress == "" && strings.Contains(text, answerLine(session.Name)) {
+			if !server.reachable && strings.Contains(text, answerLine(session.Name)) {
 				t.Fatalf("text = %q, expected no reply line", text)
 			}
 		})

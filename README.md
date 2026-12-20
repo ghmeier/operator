@@ -99,7 +99,9 @@ repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts tha
 provider = "github"                # only "github" is supported; default "github"
 
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
-providers = ["claude", "codex"]    # sessions come from each listed provider; "claude" and "codex" are supported; default every supported provider that is installed
+providers = ["claude", "codex"]    # sessions come from each listed provider; "claude", "codex", and "external" are supported; default every supported provider that is installed
+# command = ["~/bin/agents"]       # the program behind the "external" provider; setting it adds that provider to the default list
+mark = "🤖"                        # what marks a pull request or document that has a session; "" leaves only ⚡ and ❗; default "🤖"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
@@ -371,7 +373,8 @@ pull request board when `pull_requests` is on, and to the plans board when `agen
 its session, `start_session` starts a session with the first provider, and `list_sessions` reports
 each session's provider. When one provider fails to list its sessions, the others still show. Leave
 `providers` out to use every supported provider whose program is on your `PATH`, or `claude` when
-none is. `provider = "claude"` still works as a list of one; setting both keys is an error.
+none is. `provider = "claude"` still works as a list of one; setting both keys is an error. `external` is
+a program of your own; see [Sessions from another agent](#sessions-from-another-agent).
 
 Codex sessions come from the rollout files that Codex writes under `$CODEX_HOME/sessions` (`~/.codex`
 when it is not set): a session shows when its file changed in the last 24 hours and it was started from
@@ -383,7 +386,9 @@ queues it: it arrives when that session is next open in a terminal, so the board
 and not that it was sent. Codex cannot name a session when it starts, so a session started by
 `start_session` shows under its thread name or id, not the name `opr` chose.
 
-A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
+A pull request with one or more matching sessions gets a 🤖 at the end of its State column, followed by
+⚡ when the latest session is busy and ❗ when it is blocked, waiting for you. Set `mark` to show something
+else in place of the 🤖; with `mark = ""`, only the ⚡ and ❗ are shown. A
 session matches a pull request when it has mentioned the pull request's address (operator reads the last
 2 MiB of the session's transcript under `~/.claude/projects`, or of its Codex rollout file), or when it is on the pull request's
 head branch in a checkout of the same repository. A session in a worktree counts as a session of the
@@ -429,6 +434,54 @@ first; use your own shell in place of `/bin/zsh`.
 The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live
 session already works on, and a second start for the same pull request within 10 minutes, because a
 new session takes a while to show in the list.
+
+### Sessions from another agent
+
+If your agents are not Claude Code or Codex, write a program that knows them and name it in `command`.
+It is one provider among the others: its sessions show next to theirs, and a message goes to the
+provider of the session it is for. [Connecting an agent](docs/connecting-an-agent.md) explains how to write
+one, with a working example.
+
+```toml
+[agent_sessions]
+command = ["~/bin/agents"]
+```
+
+Setting `command` adds `external` to the default providers. With an explicit `providers` list, name
+`"external"` in it as well. A leading `~` is your home directory, and a path with a `/` is relative to the
+directory of the configuration file. `opr` adds one of these to the end of the command:
+
+| Arguments | What the program does |
+| --- | --- |
+| `list` | Prints the sessions as JSON. |
+| `send <id>` | Sends the message on its standard input to the session. |
+| `start <name> <prompt>` | Runs a new session in the window that `window_command` opened. Needed only when you set `window_command`, and only when `external` is the first provider. |
+
+`list` prints an object like this one. Only `id` is required:
+
+```json
+{"sessions": [{
+  "id": "41",
+  "name": "Sign-in form",
+  "repository": "acme/storefront",
+  "branch": "feature/sign-in",
+  "status": "busy",
+  "last_active": "2026-11-25T09:00:00Z",
+  "pull_requests": [{"repository": "acme/storefront", "number": 1}],
+  "documents": [{"file": "plan/sign-in.md"}, {"repository": "acme/billing", "file": "plan/invoices.md"}],
+  "url": "https://agents.example.com/41",
+  "last_reply": {"text": "Rebased it. CI is green.", "at": "2026-11-25T08:59:00Z"}
+}]}
+```
+
+`status` is `idle`, `busy`, or `blocked`, and anything else counts as unknown. Every `repository` is
+`owner/name`, but a session's can be the name alone when the program only knows a local checkout. A document's
+`file` is its path within `.apl`, and it needs a `repository` only when that is not the session's. `url` is the
+session's page, and `s` on the pull request board and `o` on the plans board open it. A `last_reply` that is
+newer than the start of `opr` becomes a `session_reply` event, once, the next time a board refreshes.
+A session matches a pull request it lists, or one on its `branch` in its `repository`. When the program exits
+with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
+answer with the `reply` tool, because a session may run on another machine.
 
 ## Workflows
 
@@ -768,6 +821,9 @@ A plugin is a Go package, compiled in, that registers boards and may add columns
 another plugin's board. It runs only when its name is in the `plugins` list. A provider is a
 data source behind a plugin: the pull request plugin reads pull requests through a
 `Provider` interface, and GitHub is one implementation of it.
+
+To connect an agent other than Claude Code or Codex, you do not need a plugin:
+[docs/connecting-an-agent.md](docs/connecting-an-agent.md) explains how to write a program that `opr` runs.
 
 [docs/writing-a-plugin.md](docs/writing-a-plugin.md) builds a small plugin step by step and
 covers writing a provider. Its example, `plugins/tickets`, ships disabled; add `"tickets"`

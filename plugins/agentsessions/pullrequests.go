@@ -1,22 +1,22 @@
 package agentsessions
 
 import (
+	"slices"
+
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) bool {
-	repository := pullRequest.Repository
-	for _, mentioned := range session.PullRequests {
-		if mentioned.Repository == repository.Owner+"/"+repository.Name && mentioned.Number == pullRequest.Number {
-			return true
-		}
+	repository := pullRequest.Repository.FullName()
+	if slices.Contains(session.PullRequests, PullRequestReference{Repository: repository, Number: pullRequest.Number}) {
+		return true
 	}
-	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && session.Repository == repository.Name
+	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && sameRepository(session.Repository, repository)
 }
 
-func pullRequestColumn(provider Provider) plugin.Column {
-	return sessionColumn(provider, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
+func pullRequestColumn(provider Provider, mark string) plugin.Column {
+	return sessionColumn(provider, mark, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
 		return worksOnPullRequest(session, row.PullRequest)
 	}))
 }
@@ -39,7 +39,7 @@ func commentAction(provider Provider) plugin.Action {
 				return plugin.Effect{Notice: "Nothing sent: this is not a comment"}
 			}
 			text := comment.Message()
-			return withSession(sessionsOf(selection), "Send to which session?", func(session Session) plugin.Effect {
+			return withSession(sessionsOf(selection), "Send to which session?", "Nothing sent", func(session Session) plugin.Effect {
 				return sendMessage(provider, session, text)
 			})
 		},

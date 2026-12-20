@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 func TestSessionColumnMarksThePullRequestThatASessionHasMentionedThePullRequest(t *testing.T) {
@@ -17,10 +19,10 @@ func TestSessionColumnMarksThePullRequestThatASessionHasMentionedThePullRequest(
 	if header := lineWith(model, "Review requested"); strings.Contains(header, columnHeader) {
 		t.Fatalf("header = %q, expected no column of its own", header)
 	}
-	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, sessionMark) {
+	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected the mark", line)
 	}
-	if line := lineWith(model, fixture.tidy.Title); strings.Contains(line, sessionMark) {
+	if line := lineWith(model, fixture.tidy.Title); strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected no mark for the other pull request", line)
 	}
 }
@@ -31,7 +33,7 @@ func TestSessionColumnMarksThePullRequestOnWhoseBranchASessionWorksInTheSameRepo
 
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
 
-	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, sessionMark) {
+	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected the mark", line)
 	}
 }
@@ -45,7 +47,7 @@ func TestSessionColumnIgnoresASessionOnTheSameBranchInAnotherRepositoryAndASessi
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session, scratch}})
 
 	for _, pullRequest := range []string{fixture.signIn.Title, fixture.tidy.Title} {
-		if line := lineWith(model, pullRequest); line == "" || strings.Contains(line, sessionMark) {
+		if line := lineWith(model, pullRequest); line == "" || strings.Contains(line, defaultMark) {
 			t.Fatalf("line = %q, expected the pull request without a session", line)
 		}
 	}
@@ -60,7 +62,7 @@ func TestSessionColumnShowsTheMarkOnceHoweverManySessionsMatch(t *testing.T) {
 	model := fixture.start(t, &fakeProvider{sessions: []Session{older, newer}})
 
 	line := lineWith(model, fixture.signIn.Title)
-	if strings.Count(line, sessionMark) != 1 || strings.Contains(line, older.Name) || strings.Contains(line, newer.Name) {
+	if strings.Count(line, defaultMark) != 1 || strings.Contains(line, older.Name) || strings.Contains(line, newer.Name) {
 		t.Fatalf("line = %q, expected one mark and no session names", line)
 	}
 }
@@ -73,9 +75,30 @@ func TestSavedSessionColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T
 		t.Fatal(err)
 	}
 
-	restored, err := sessionColumn(&fakeProvider{}, "", nil).Restore(saved)
+	restored, err := sessionColumn(&fakeProvider{}, "", "", nil).Restore(saved)
 
 	if err != nil || !reflect.DeepEqual(restored, matched) {
 		t.Fatalf("restored = %+v, err = %v, expected %+v", restored, err, matched)
+	}
+}
+
+func TestSessionCellShowsTheMarkAndWhetherTheSessionIsWorkingOrWaitingForYou(t *testing.T) {
+	for _, mark := range []string{defaultMark, ""} {
+		for status, symbol := range map[Status]string{StatusIdle: "", StatusUnknown: "", StatusBusy: "⚡", StatusBlocked: "❗"} {
+			cell := sessionColumn(&fakeProvider{}, mark, "", nil).Cell(nil, matchedSessions{{Status: status}})
+
+			if shown := ui.PlainText(cell); shown != mark+symbol {
+				t.Errorf("%s with the mark %q shows %q, expected %q", status, mark, shown, mark+symbol)
+			}
+		}
+	}
+}
+
+func TestWorksOnPullRequestTellsOwnersApartWhenTheSessionNamesOne(t *testing.T) {
+	pullRequest := newBoardFixture().signIn
+	for repository, expected := range map[string]bool{pullRequest.Repository.Name: true, pullRequest.Repository.FullName(): true, "someone/" + pullRequest.Repository.Name: false} {
+		if found := worksOnPullRequest(onBranch("session", repository, pullRequest.HeadBranch), pullRequest); found != expected {
+			t.Errorf("a session in %s works on it = %v", repository, found)
+		}
 	}
 }

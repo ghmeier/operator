@@ -1,0 +1,114 @@
+package external
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentsessions"
+)
+
+func programPrints(t *testing.T, output string, err error) *[][]string {
+	t.Helper()
+	var runs [][]string
+	original := shell.Run
+	t.Cleanup(func() { shell.Run = original })
+	shell.Run = func(arguments ...string) ([]byte, error) {
+		runs = append(runs, arguments)
+		return []byte(output), err
+	}
+	return &runs
+}
+
+func newTestProvider(t *testing.T) agentsessions.Provider {
+	t.Helper()
+	made, err := newProvider(agentsessions.ProviderSettings{Command: []string{"agents", "--team"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return made
+}
+
+func TestSessionsReadsWhatTheProgramLists(t *testing.T) {
+	runs := programPrints(t, `{"sessions": [
+		{"id": "a/1", "name": "Sign-in", "repository": "acme/storefront", "branch": "feature/sign-in", "status": "busy", "last_active": "2026-11-25T09:00:00Z",
+		 "pull_requests": [{"repository": "acme/storefront", "number": 1}], "documents": [{"file": "plan/sign-in.md"}, {"repository": "acme/billing", "file": "plan/invoices.md"}],
+		 "url": "https://agents.test/a/1", "last_reply": {"text": "Done.", "at": "2026-11-25T08:59:00Z"}},
+		{"id": "b", "status": "asleep"}
+	]}`, nil)
+
+	sessions, err := newTestProvider(t).Sessions()
+
+	expected := []agentsessions.Session{
+		{ID: "a/1", Name: "Sign-in", Repository: "acme/storefront", Branch: "feature/sign-in", Status: agentsessions.StatusBusy,
+			LastActive:   time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC),
+			PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 1}}, Documents: []agentsessions.DocumentReference{{File: "plan/sign-in.md"}, {Repository: "acme/billing", File: "plan/invoices.md"}},
+			URL: "https://agents.test/a/1", LastReply: agentsessions.Reply{Text: "Done.", At: time.Date(2026, 11, 25, 8, 59, 0, 0, time.UTC)}},
+		{ID: "b", Name: "b", Status: agentsessions.StatusUnknown},
+	}
+	if err != nil || !reflect.DeepEqual(sessions, expected) {
+		t.Fatalf("sessions = %+v, err = %v", sessions, err)
+	}
+	if len(*runs) != 1 || !slices.Equal((*runs)[0], []string{"agents", "--team", "list"}) {
+		t.Fatalf("runs = %q", *runs)
+	}
+}
+
+func TestSessionsRunsTheProgramOnceForBoardsThatLoadTogether(t *testing.T) {
+	runs := programPrints(t, `{"sessions": []}`, nil)
+	made := newTestProvider(t)
+
+	made.Sessions()
+	made.Sessions()
+
+	if len(*runs) != 1 {
+		t.Fatalf("the program ran %d times", len(*runs))
+	}
+}
+
+func TestSessionsReportsAProgramThatFailsOrPrintsSomethingElse(t *testing.T) {
+	for name, printed := range map[string]struct {
+		output   string
+		err      error
+		expected string
+	}{
+		"fails":               {err: errors.New("sign in first"), expected: "sign in first"},
+		"is not JSON":         {output: "hello", expected: "reading the sessions"},
+		"leaves out id":       {output: `{"sessions": [{"name": "x"}]}`, expected: "has no id"},
+		"gives a file as url": {output: `{"sessions": [{"id": "x", "url": "/tmp/x"}]}`, expected: "not a web address"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			programPrints(t, printed.output, printed.err)
+
+			_, err := newTestProvider(t).Sessions()
+
+			if err == nil || !strings.Contains(err.Error(), printed.expected) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
+	var input string
+	var command []string
+	original := shell.RunWithInput
+	t.Cleanup(func() { shell.RunWithInput = original })
+	shell.RunWithInput = func(text string, arguments ...string) ([]byte, error) {
+		input, command = text, arguments
+		return nil, errors.New("the session is archived")
+	}
+
+	err := newTestProvider(t).Send(agentsessions.Session{ID: "a/1"}, "Please rebase.")
+
+	if input != "Please rebase." || !slices.Equal(command, []string{"agents", "--team", "send", "a/1"}) {
+		t.Fatalf("input = %q, command = %q", input, command)
+	}
+	if err == nil || err.Error() != "the session is archived" {
+		t.Fatalf("err = %v", err)
+	}
+}

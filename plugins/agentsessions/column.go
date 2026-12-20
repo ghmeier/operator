@@ -13,9 +13,17 @@ type matcher func(session Session) bool
 
 type matchedSessions []Session
 
-const sessionMark = "🤖"
+func markOf(session Session, mark string) string {
+	switch session.Status {
+	case StatusBusy:
+		return mark + "⚡"
+	case StatusBlocked:
+		return mark + "❗"
+	}
+	return mark
+}
 
-func sessionColumn(provider Provider, within string, matchersFor func(rows []plugin.Row) map[string]matcher) plugin.Column {
+func sessionColumn(provider Provider, mark, within string, matchersFor func(rows []plugin.Row) map[string]matcher) plugin.Column {
 	return plugin.Column{
 		Header:  columnHeader,
 		Within:  within,
@@ -25,7 +33,11 @@ func sessionColumn(provider Provider, within string, matchersFor func(rows []plu
 			if !loaded || len(sessions) == 0 {
 				return nil
 			}
-			return ui.PlainSegments(sessionMark)
+			shown := markOf(sessions[0], mark)
+			if shown == "" {
+				return nil
+			}
+			return ui.PlainSegments(shown)
 		},
 		Load: func(rows []plugin.Row) []plugin.Fetch {
 			matchers := matchersFor(rows)
