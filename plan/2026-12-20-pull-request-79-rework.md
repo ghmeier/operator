@@ -4,7 +4,7 @@ status: active
 tags: [pullrequests, agents]
 created: 2026-12-20
 updated: 2026-12-20
-next_step: Get the user's approval, then dispatch step 1.
+next_step: Wait for the merge-state implementer, refactor and verify it, then dispatch step 3 (pull-request-board-fixes).
 ---
 # Rework of pull request 79: board customization and external agents
 
@@ -118,7 +118,7 @@ Keep only rules and facts a reader could not get elsewhere.
 Each step is one branch off `main`, opened as its own pull request. Steps 2 to 6 touch the pull request
 board and the host table, so they run in order.
 
-1. `claude-md-cleanup`: the CLAUDE.md and refactorer changes above. Verify by reading.
+1. Done in #80. `claude-md-cleanup`: the CLAUDE.md and refactorer changes above. Verify by reading.
 2. `merge-state`: first because GitHub's behavior is the least certain part. Verify with provider tests on
    canned responses for each state and UNKNOWN after a known state, a host-driven test of the marks, and a
    `--once` run against real repositories.
