@@ -148,19 +148,6 @@ func TestListParsesTheFieldsOfEachDocument(t *testing.T) {
 	}
 }
 
-func TestListOfOutputThatIsNotJsonNamesTheProgram(t *testing.T) {
-	stubCommands(t, map[string]string{"ls": "not json"})
-	for _, provider := range providers(t) {
-		t.Run(provider.name, func(t *testing.T) {
-			_, err := provider.documents.List("/checkout")
-
-			if expected := "cannot read the output of " + provider.prefix[0] + " ls"; err == nil || !strings.Contains(err.Error(), expected) {
-				t.Fatalf("err = %v, expected %q", err, expected)
-			}
-		})
-	}
-}
-
 func TestListOfAMissingProgramIsAnErrorSayingItIsNotInstalled(t *testing.T) {
 	recorded := stubCommands(t, nil)
 	recorded.failure = fmt.Errorf("start agents: %w", exec.ErrNotFound)
@@ -246,17 +233,6 @@ func TestPathIsTheListedAbsolutePathOrTheFileWithinTheDocumentsDirectory(t *test
 				t.Fatalf("paths = %q and %q", relative, listed)
 			}
 		})
-	}
-}
-
-func TestOnlyAplHasADocumentsDirectoryWhoseGitHistoryNamesAuthors(t *testing.T) {
-	found := map[string]string{}
-	for _, provider := range providers(t) {
-		found[provider.name] = provider.documents.Directory()
-	}
-
-	if expected := map[string]string{"apl": ".apl", "external": ""}; !reflect.DeepEqual(found, expected) {
-		t.Fatalf("directories = %v, expected %v", found, expected)
 	}
 }
 

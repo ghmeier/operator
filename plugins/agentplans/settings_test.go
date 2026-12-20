@@ -152,13 +152,23 @@ func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
 	}
 }
 
-func TestAnUnknownProviderIsAnErrorNamingTheTableAndTheSupportedProviders(t *testing.T) {
+func TestAnUnknownProviderIsAnErrorNamingTheTableTheKeyAndTheSupportedProviders(t *testing.T) {
 	installFakeApl(t, false)
+	_, loginsError := newProvider("gitea")
+	_, documentsError := newDocuments("wiki", DocumentsSettings{})
 
-	_, err := newProvider("gitea")
-
-	if err == nil || !strings.Contains(err.Error(), "[agent_plans]") || !strings.Contains(err.Error(), "gitea") || !strings.Contains(err.Error(), "github") {
-		t.Fatalf("error = %v", err)
+	for _, example := range []struct {
+		err       error
+		fragments []string
+	}{
+		{loginsError, []string{"[agent_plans] provider", "gitea", "github"}},
+		{documentsError, []string{"[agent_plans] documents", "wiki", "apl"}},
+	} {
+		for _, fragment := range example.fragments {
+			if example.err == nil || !strings.Contains(example.err.Error(), fragment) {
+				t.Fatalf("error = %v, expected it to mention %q", example.err, fragment)
+			}
+		}
 	}
 }
 
@@ -189,16 +199,5 @@ func TestSettingsBuildTheNamedDocumentsProviderFromTheResolvedCommandAndNeedNoDi
 	}
 	if expected := []string{filepath.Join(home, "bin", "agents"), "docs"}; !slices.Equal(received.Command, expected) {
 		t.Fatalf("command = %q, expected %q", received.Command, expected)
-	}
-}
-
-func TestAnUnknownDocumentsProviderIsAnErrorNamingTheKeyAndTheSupportedProviders(t *testing.T) {
-	installFakeApl(t, false)
-	text := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\ndocuments = \"wiki\"\n", checkoutIn(t, t.TempDir(), "storefront"))
-
-	_, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
-
-	if err == nil || !strings.Contains(err.Error(), `[agent_plans] documents "wiki"`) || !strings.Contains(err.Error(), "apl") {
-		t.Fatalf("error = %v", err)
 	}
 }
