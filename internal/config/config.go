@@ -368,8 +368,12 @@ repositories = ["your-organization/your-repository"]
 # Only read when "agent_sessions" is in the plugins list above. Adds a 🤖 mark to the State column of
 # the pull request board, and the "c" key, which writes a message in your editor and sends it to the session.
 # [agent_sessions]
-# Where sessions come from. Only "claude" is supported today; it uses the login of claude.
-# provider = "claude"
+# Where sessions come from, in order: every listed provider's sessions show on the boards, a message
+# goes to the provider of its session, and start_session starts a session with the first one. Only
+# "claude" is supported today; it uses the login of claude. Leave it out to use every supported
+# provider whose program is installed. The older single-name key, provider = "claude", still works
+# but cannot be set together with providers.
+# providers = ["claude"]
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
 # The command that opens a new terminal window or tab for a session that the start_session tool starts.

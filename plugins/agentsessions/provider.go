@@ -1,6 +1,14 @@
 package agentsessions
 
-import "github.com/ghmeier/operator/internal/registry"
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/ghmeier/operator/internal/registry"
+)
 
 type Provider interface {
 	Sessions() ([]Session, error)
@@ -21,10 +29,107 @@ func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
 }
 
+type availabilityReporter interface {
+	Available() bool
+}
+
+type namedProvider struct {
+	name     string
+	provider Provider
+}
+
 func newProvider(name string, settings ProviderSettings) (Provider, error) {
 	factory, err := providers.Lookup(name)
 	if err != nil {
 		return nil, err
 	}
 	return factory(settings)
+}
+
+func newNamedProviders(configured configuredProviders, settings ProviderSettings) ([]namedProvider, error) {
+	names := configured.names
+	if len(names) == 0 {
+		return defaultProviders(settings)
+	}
+	registered := providers.Names()
+	built := make([]namedProvider, len(names))
+	for index, name := range names {
+		if !slices.Contains(registered, name) {
+			return nil, fmt.Errorf("[%s] %s names %q, which is not supported; supported providers: %s", pluginName, configured.key, name, strings.Join(registered, ", "))
+		}
+		provider, err := newProvider(name, settings)
+		if err != nil {
+			return nil, err
+		}
+		built[index] = namedProvider{name: name, provider: provider}
+	}
+	return built, nil
+}
+
+func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
+	var available []namedProvider
+	for _, name := range providers.Names() {
+		provider, err := newProvider(name, settings)
+		if err != nil {
+			return nil, err
+		}
+		if reporter, reports := provider.(availabilityReporter); !reports || reporter.Available() {
+			available = append(available, namedProvider{name: name, provider: provider})
+		}
+	}
+	if len(available) > 0 {
+		return available, nil
+	}
+	provider, err := newProvider(defaultProviderName, settings)
+	if err != nil {
+		return nil, err
+	}
+	return []namedProvider{{name: defaultProviderName, provider: provider}}, nil
+}
+
+type combinedProvider struct {
+	members []namedProvider
+}
+
+func (combined combinedProvider) Sessions() ([]Session, error) {
+	results := make([][]Session, len(combined.members))
+	failures := make([]error, len(combined.members))
+	var waiting sync.WaitGroup
+	for index, member := range combined.members {
+		waiting.Add(1)
+		go func() {
+			defer waiting.Done()
+			results[index], failures[index] = member.provider.Sessions()
+		}()
+	}
+	waiting.Wait()
+	var sessions []Session
+	var errs []error
+	for index, member := range combined.members {
+		if failures[index] != nil {
+			errs = append(errs, failures[index])
+			continue
+		}
+		for _, session := range results[index] {
+			session.Provider = member.name
+			sessions = append(sessions, session)
+		}
+	}
+	if len(errs) == len(combined.members) {
+		return nil, errors.Join(errs...)
+	}
+	return sessions, nil
+}
+
+func (combined combinedProvider) Send(session Session, message string) error {
+	for _, member := range combined.members {
+		if member.name == session.Provider || (session.Provider == "" && len(combined.members) == 1) {
+			return member.provider.Send(session, message)
+		}
+	}
+	return fmt.Errorf("session %s belongs to the provider %q, which is not in [%s] providers", session.Name, session.Provider, pluginName)
+}
+
+func (combined combinedProvider) StartCommand(name, prompt string) []string {
+	return combined.members[0].provider.StartCommand(name, prompt)
 }

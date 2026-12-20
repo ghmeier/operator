@@ -95,7 +95,7 @@ repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts tha
 provider = "github"                # only "github" is supported; default "github"
 
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
-provider = "claude"                # only "claude" is supported; default "claude"
+providers = ["claude"]             # sessions come from each listed provider; only "claude" is supported; default every supported provider that is installed
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
@@ -342,6 +342,12 @@ The `agent_sessions` plugin finds the live Claude Code sessions (the ones `claud
 that are working on each pull request, and sends them a message. It is off until you add
 `"agent_sessions"` to `plugins`, it needs `claude` on your `PATH` and logged in, and it adds to the
 pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
+
+`providers` lists the tools whose sessions show, in order. A message goes to the provider that runs
+its session, `start_session` starts a session with the first provider, and `list_sessions` reports
+each session's provider. When one provider fails to list its sessions, the others still show. Leave
+`providers` out to use every supported provider whose program is on your `PATH`, or `claude` when
+none is. `provider = "claude"` still works as a list of one; setting both keys is an error.
 
 A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
 session matches a pull request when it has mentioned the pull request's address (operator reads the last

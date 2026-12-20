@@ -33,8 +33,12 @@ func (registry *Registry[Factory]) Lookup(name string) (Factory, error) {
 	if !known {
 		return factory, fmt.Errorf(
 			"[%s] provider %q is not supported; supported providers: %s",
-			registry.table, name, strings.Join(slices.Sorted(maps.Keys(registry.factories)), ", "),
+			registry.table, name, strings.Join(registry.Names(), ", "),
 		)
 	}
 	return factory, nil
+}
+
+func (registry *Registry[Factory]) Names() []string {
+	return slices.Sorted(maps.Keys(registry.factories))
 }

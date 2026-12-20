@@ -46,14 +46,17 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	provider, err := newProvider(settings.providerName, ProviderSettings{RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
+	members, err := newNamedProviders(settings.providers, ProviderSettings{RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
 	if err != nil {
 		return err
 	}
-	host.AddChecksOf(provider)
-	if host.ToolServerURL() != "" {
-		provider = replyLineProvider{Provider: provider}
+	for index, member := range members {
+		host.AddChecksOf(member.provider)
+		if host.ToolServerURL() != "" {
+			members[index].provider = replyLineProvider{Provider: member.provider}
+		}
 	}
+	provider := combinedProvider{members: members}
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}

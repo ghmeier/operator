@@ -13,6 +13,11 @@ func init() {
 	agentsessions.RegisterAdvice(suggestAgentSessions)
 }
 
+func (provider) Available() bool {
+	_, err := shell.LookPath("claude")
+	return err == nil
+}
+
 func (provider provider) Checks() []plugin.Check {
 	checks := []plugin.Check{{Title: "claude", Run: func() []plugin.Finding {
 		return []plugin.Finding{plugin.ProgramFinding("claude", plugin.Finding{

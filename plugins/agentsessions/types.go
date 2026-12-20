@@ -17,6 +17,7 @@ type PullRequestReference struct {
 }
 
 type Session struct {
+	Provider     string
 	ID           string
 	Name         string
 	Repository   string
