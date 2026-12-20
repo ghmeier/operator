@@ -505,3 +505,23 @@ func TestSessionsAreNotLimitedWhenAnythingFollowsTheLimitMessage(t *testing.T) {
 		t.Fatalf("session = %+v", sessions[0])
 	}
 }
+
+func TestSessionsTakeTheLastReplyFromTheLastAssistantMessageThatIsNotAUsageLimit(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	answered := startedAt.Add(time.Minute)
+	assistant := func(at time.Time, text string) string {
+		return rawEntry("/launch", "main", at, conversationFields("assistant", map[string]any{"type": "text", "text": text}))
+	}
+	fake.writeTranscript(t, "id-1",
+		entry("/launch", "main", startedAt, "Fix the lint step."),
+		assistant(answered.Add(-time.Second), "First answer."),
+		assistant(answered, "Fixed it.\nCI is green."),
+		assistant(answered.Add(time.Minute), "Claude usage limit reached."))
+
+	sessions := sessionsOf(t)
+
+	if reply := sessions[0].LastReply; reply.Text != "Fixed it.\nCI is green." || !reply.At.Equal(answered) {
+		t.Fatalf("reply = %+v", reply)
+	}
+}

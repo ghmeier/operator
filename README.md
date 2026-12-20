@@ -414,7 +414,7 @@ add `"agent_sessions"` to `plugins`, it needs `claude` or `codex` on your `PATH`
 pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
 
 `providers` lists the tools whose sessions show, in order. A message goes to the provider that runs
-its session, `start_session` starts a session with the first provider, and `list_sessions` reports
+its session, `start_session` starts one with the first provider that can start sessions, or the one it names, and `list_sessions` reports
 each session's provider. When one provider fails to list its sessions, the others still show. Leave
 `providers` out to use every supported provider whose program is on your `PATH`, or `claude` when
 none is. `provider = "claude"` still works as a list of one; setting both keys is an error. `external` is
@@ -450,8 +450,8 @@ on the model `relay_model`, which takes a few seconds. A session is addressed by
 fails when two live sessions share one; rename one with `/rename`.
 
 When the `[mcp] address` tool server is on, agents can also start a session with the `start_session`
-tool, for a pull request, an apl document, or a repository, when no live session works on it. It opens
-a new terminal tab in the checkout running an interactive `claude` session, with the agent's prompt and
+tool, for a pull request, a document, or a repository, when no live session works on it. It opens
+a new terminal tab in the checkout running an interactive session of the first provider that can start one, or of the one the optional `provider` input names (an unknown name, or one that cannot start sessions, is refused with the names that can), with the agent's prompt and
 a line saying how to answer `opr`. A pull request (`pull_request`, its address) uses its checkout
 (`<clone_root>/<repository name>`) and the session name `<repository>-<number>`. A document
 (`repository` and `file`, as the agent plans board names them) uses the checkout that holds it and
@@ -547,6 +547,7 @@ resumes; leave `resets_at` out when it is not known. Both are optional.
 `file` is its path within `.apl`, and it needs a `repository` only when that is not the session's. `url` is the
 session's page, and `s` on the pull request board and `o` on the plans board open it. A `last_reply` that is
 newer than the start of `opr` becomes a `session_reply` event, once, the next time a board refreshes.
+Claude Code and Codex sessions also report a last reply, read from their transcripts, but it is not published as an event while `[mcp] address` is on, because they answer through the `reply` tool.
 A session matches a pull request it lists, or one on its `branch` in its `repository`. When the program exits
 with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
 answer with the `reply` tool, because a session may run on another machine.
@@ -708,14 +709,14 @@ The tools:
 
 | Tool | What it does |
 | --- | --- |
-| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, auto-merge, requested reviewers, labels, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
+| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, merge state, auto-merge, requested reviewers, labels, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
 | `change_labels` | Adds and removes labels on a pull request by `add` and `remove` lists. The labels to add must already exist in the repository. It refuses a pull request outside `agent_tiers`, an empty change, and a label the repository does not define. |
-| `read_document` | An `.apl` document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
-| `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned, and whether each stopped at its usage limit. Needs `agent_sessions`. |
-| `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
-| `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), an apl document, or a repository, when no live session works on it. Needs `agent_sessions` and its `window_command`. |
+| `read_document` | A document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
+| `list_sessions` | The live agent sessions, with the pull requests and the documents each has mentioned, each one's last reply, and whether each stopped at its usage limit. Needs `agent_sessions`. |
+| `message_session` | Sends a message to a session by its id. Answers `sent_to`, or `queued_for` when the session's provider only queues the message until the session is next opened. Needs `agent_sessions`. |
+| `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), a document, or a repository, when no live session works on it, with the first provider or the one `provider` names. Needs `agent_sessions` and its `window_command`. |
 | `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[operator] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `operator`. |
 | `resolve_todo` | Removes an open to-do, with a one-sentence reason. Needs `operator`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
@@ -763,9 +764,13 @@ What it does on its own:
 - When CI fails, a merge conflict appears, or changes are requested on a pull request, it messages the
   live session working on it, with what happened and what to look at, and asks it to answer with the
   `reply` tool.
-- When a pull request of yours is not a draft, is approved, has CI passing and no conflict, and every
-  review comment has been answered, it turns on auto-merge. When a reviewer approved but left comments, it
-  messages the session to address them first.
+- When a pull request of yours is not a draft, is approved, has CI passing, its `merge_state` is `ready`, and every
+  review comment has been answered, it turns on auto-merge. When a reviewer approved but left
+  comments, it messages the session to address them first. A pull request that is behind needs nothing from it.
+- It does not message a session that stopped at its usage limit, nor start another for the same pull
+  request. It raises a to-do that names the session and when the limit resets, saying you can hand it off
+  with `H`, and resolves it once the session is no longer limited. A message to a session whose provider
+  only queues it is not resent, because the session sees it when it is next opened.
 - When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
 - It only acts on pull requests in its tiers, which `[operator] tiers` sets, and only reads the rest.
 

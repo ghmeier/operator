@@ -22,6 +22,7 @@ type rollout struct {
 	turnOpen               bool
 	directory              string
 	limited                bool
+	lastReply              agentsessions.Reply
 	rates                  []*rateWindow
 	pullRequests           []agentsessions.PullRequestReference
 	documents              []agentsessions.DocumentReference
@@ -49,9 +50,10 @@ type rateWindow struct {
 }
 
 type payload struct {
-	Type       string `json:"type"`
-	Role       string `json:"role"`
-	RateLimits *struct {
+	Type             string `json:"type"`
+	Role             string `json:"role"`
+	LastAgentMessage string `json:"last_agent_message"`
+	RateLimits       *struct {
 		Primary              *rateWindow     `json:"primary"`
 		Secondary            *rateWindow     `json:"secondary"`
 		RateLimitReachedType json.RawMessage `json:"rate_limit_reached_type"`
@@ -142,10 +144,21 @@ func (scanned *rollout) readItem(entry record) string {
 		scanned.turnOpen = true
 	case entry.Type == "event_msg" && item.Type == "task_complete":
 		scanned.turnOpen = false
+		scanned.rememberReply(entry, item.LastAgentMessage)
 	case entry.Type == "response_item":
-		return item.conversationText()
+		text := item.conversationText()
+		if item.Role == "assistant" {
+			scanned.rememberReply(entry, text)
+		}
+		return text
 	}
 	return ""
+}
+
+func (scanned *rollout) rememberReply(entry record, text string) {
+	if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && strings.TrimSpace(text) != "" {
+		scanned.lastReply = agentsessions.Reply{Text: text, At: stamp}
+	}
 }
 
 // These events can follow the one that reported the limit without being newer activity.

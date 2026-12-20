@@ -54,16 +54,15 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	}
 	for index, member := range members {
 		host.AddChecksOf(member.provider)
-		if host.ToolServerURL() != "" && reachesToolServer(member.provider) {
+		if answersThroughTool(host.ToolServerURL() != "", member.provider) {
 			members[index].provider = replyLineProvider{Provider: member.provider}
 		}
 	}
 	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
 		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, toolServer: host.ToolServerURL() != ""}
 	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
-	starter.toolServer = host.ToolServerURL() != ""
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}

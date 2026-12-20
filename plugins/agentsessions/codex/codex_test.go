@@ -134,3 +134,31 @@ func TestSessionsAreNotLimitedOnceANewTurnStartsAfterTheLimit(t *testing.T) {
 		t.Fatalf("sessions = %+v", found)
 	}
 }
+
+func TestSessionsTakeTheLastReplyFromTheCompletedTurnAndFromTheLastAgentMessageOtherwise(t *testing.T) {
+	fake := installFakeCodex(t)
+	started := now.Add(-2 * time.Hour)
+	completed := now.Add(-time.Hour)
+	partial := now.Add(-time.Minute)
+	fake.writeRollout(t, "finished", now,
+		metaRecord("finished", "cli", "/work/operator", "main", "", started),
+		eventRecord("task_started", started),
+		messageRecord("assistant", "Working on it.", started.Add(time.Minute)),
+		rolloutRecord("event_msg", completed, map[string]any{"type": "task_complete", "last_agent_message": "All done."}))
+	fake.writeRollout(t, "midway", now,
+		metaRecord("midway", "cli", "/work/operator", "main", "", started),
+		eventRecord("task_started", started),
+		messageRecord("assistant", "Halfway there.", partial))
+
+	replies := map[string]agentsessions.Reply{}
+	for _, session := range listSessions(t) {
+		replies[session.ID] = session.LastReply
+	}
+
+	if reply := replies["finished"]; reply.Text != "All done." || !reply.At.Equal(completed.Truncate(time.Millisecond)) {
+		t.Fatalf("finished reply = %+v", reply)
+	}
+	if reply := replies["midway"]; reply.Text != "Halfway there." || !reply.At.Equal(partial.Truncate(time.Millisecond)) {
+		t.Fatalf("midway reply = %+v", reply)
+	}
+}

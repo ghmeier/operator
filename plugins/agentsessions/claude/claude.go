@@ -134,6 +134,7 @@ func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 		session.PullRequests = scan.pullRequests
 		session.Documents = scan.documents
 		session.Limited, session.LimitedUntil = scan.limited, scan.limitedUntil
+		session.LastReply = scan.lastReply
 		if !scan.lastActive.IsZero() {
 			session.LastActive = scan.lastActive
 		}

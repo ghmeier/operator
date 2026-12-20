@@ -20,6 +20,10 @@ func newReplyWatcher(publish func(events ...plugin.Event), since time.Time) *rep
 	return &replyWatcher{publish: publish, since: since, seen: map[string]time.Time{}}
 }
 
+func answersThroughTool(toolServer bool, provider Provider) bool {
+	return toolServer && reachesToolServer(provider)
+}
+
 func (watcher *replyWatcher) publishNewReplies(sessions []Session) {
 	watcher.publish(watcher.newReplies(sessions)...)
 }
