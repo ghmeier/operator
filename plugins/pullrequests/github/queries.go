@@ -3,6 +3,7 @@ package github
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -86,23 +87,67 @@ query($owner: String!, $name: String!, $number: Int!) {
 }
 ` + pullRequestNodeFields
 
+const lineCountsSelection = `url additions deletions`
+
 const lineCountsQuery = `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    ` + recentOpenPullRequests + ` { nodes { url additions deletions } }
+    ` + recentOpenPullRequests + ` { nodes { ` + lineCountsSelection + ` } }
   }
 }
 `
+
+const ciStatesSelection = `url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`
 
 const ciStatesQuery = `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     ` + recentOpenPullRequests + ` {
-      nodes { url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { ` + ciStatesSelection + ` }
     }
   }
 }
 `
+
+// The result is named "repository" so that openPullRequests reads the answer to this and to the repository queries.
+func searchedPullRequestsQuery(selection string) string {
+	return `
+query($search: String!) {
+  repository: search(query: $search, type: ISSUE, first: 100) {
+    nodes { ... on PullRequest { ` + selection + ` } }
+  }
+}
+`
+}
+
+// A JSON string is also a GraphQL string, and encoding a string cannot fail.
+func graphQLString(text string) string {
+	encoded, _ := json.Marshal(text)
+	return string(encoded)
+}
+
+func (github *provider) pullRequestSearch(source pullrequests.Repository) string {
+	return fmt.Sprintf("repo:%s is:pr is:open sort:updated-desc %s", source.FullName(), github.search)
+}
+
+func (github *provider) openPullRequestsCommand(source pullrequests.Repository, repositoryQuery, selection string, variables ...string) []string {
+	if github.search != "" {
+		return []string{
+			"gh", "api", "graphql", "-f", "query=" + searchedPullRequestsQuery(selection), "-f", "search=" + github.pullRequestSearch(source),
+		}
+	}
+	command := []string{"gh", "api", "graphql", "-f", "query=" + repositoryQuery, "-f", "owner=" + source.Owner, "-f", "name=" + source.Name}
+	return append(command, variables...)
+}
+
+type openPullRequests[Node any] struct {
+	PullRequests struct{ Nodes []Node }
+	Nodes        []Node
+}
+
+func (list openPullRequests[Node]) nodes() []Node {
+	return slices.Concat(list.PullRequests.Nodes, list.Nodes)
+}
 
 type pullRequestNode struct {
 	Number            int
@@ -244,10 +289,19 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 
 func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest, viewer string, err error) {
 	var selections strings.Builder
-	for index, source := range github.repositories {
-		fmt.Fprintf(&selections, "repository%d: repository(owner: %q, name: %q) { ...pullRequestFields }\n", index, source.Owner, source.Name)
+	fragments := pullRequestNodeFields
+	if github.search == "" {
+		// GitHub rejects a query that defines a fragment it does not use.
+		fragments = pullRequestFields + fragments
 	}
-	query := "query { viewer { login }\n" + selections.String() + "}\n" + pullRequestFields + pullRequestNodeFields
+	for index, source := range github.repositories {
+		if github.search == "" {
+			fmt.Fprintf(&selections, "repository%d: repository(owner: %q, name: %q) { ...pullRequestFields }\n", index, source.Owner, source.Name)
+		} else {
+			fmt.Fprintf(&selections, "repository%d: search(query: %s, type: ISSUE, first: 100) { nodes { ...pullRequestNodeFields } }\n", index, graphQLString(github.pullRequestSearch(source)))
+		}
+	}
+	query := "query { viewer { login }\n" + selections.String() + "}\n" + fragments
 
 	output, err := shell.Run("gh", "api", "graphql", "-f", "query="+query)
 	if err != nil {
@@ -265,14 +319,13 @@ func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest,
 	}
 	mergeStates := map[string]pullrequests.MergeState{}
 	for index, source := range github.repositories {
-		var repositoryNode struct {
-			PullRequests struct{ Nodes []pullRequestNode }
-		}
+		var repositoryNode openPullRequests[pullRequestNode]
 		if err := json.Unmarshal(response.Data[fmt.Sprintf("repository%d", index)], &repositoryNode); err != nil {
 			return nil, "", err
 		}
-		github.rememberOpenPullRequestCount(source, len(repositoryNode.PullRequests.Nodes))
-		for _, node := range repositoryNode.PullRequests.Nodes {
+		nodes := repositoryNode.nodes()
+		github.rememberOpenPullRequestCount(source, len(nodes))
+		for _, node := range nodes {
 			pullRequest := node.pullRequest(source)
 			pullRequest.MergeState = github.knownMergeState(pullRequest.URL, pullRequest.MergeState)
 			mergeStates[pullRequest.URL] = pullRequest.MergeState
@@ -319,65 +372,53 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 
 // GitHub computes line counts and CI states slowly, so they are fetched apart from the board.
 func (github *provider) LineCounts(source pullrequests.Repository) (map[string]pullrequests.LineCount, error) {
-	output, err := shell.Run(
-		"gh", "api", "graphql", "-f", "query="+lineCountsQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
-	)
+	output, err := shell.Run(github.openPullRequestsCommand(source, lineCountsQuery, lineCountsSelection)...)
 	if err != nil {
 		return nil, err
 	}
 	var response struct {
 		Data struct {
-			Repository struct {
-				PullRequests struct {
-					Nodes []struct {
-						URL       string `json:"url"`
-						Additions int
-						Deletions int
-					}
-				}
-			}
+			Repository openPullRequests[struct {
+				URL       string `json:"url"`
+				Additions int
+				Deletions int
+			}]
 		}
 	}
 	if err := json.Unmarshal(output, &response); err != nil {
 		return nil, err
 	}
 	counts := map[string]pullrequests.LineCount{}
-	for _, node := range response.Data.Repository.PullRequests.Nodes {
+	for _, node := range response.Data.Repository.nodes() {
 		counts[node.URL] = pullrequests.LineCount{Additions: node.Additions, Deletions: node.Deletions}
 	}
 	return counts, nil
 }
 
 func (github *provider) CIStates(source pullrequests.Repository) (map[string]pullrequests.CIState, error) {
-	output, err := shell.Run(
-		"gh", "api", "graphql", "-f", "query="+ciStatesQuery, "-f", "owner="+source.Owner, "-f", "name="+source.Name,
-	)
+	output, err := shell.Run(github.openPullRequestsCommand(source, ciStatesQuery, ciStatesSelection)...)
 	if err != nil {
 		return nil, err
 	}
 	var response struct {
 		Data struct {
-			Repository struct {
-				PullRequests struct {
+			Repository openPullRequests[struct {
+				URL     string `json:"url"`
+				Commits struct {
 					Nodes []struct {
-						URL     string `json:"url"`
-						Commits struct {
-							Nodes []struct {
-								Commit struct {
-									StatusCheckRollup *struct{ State string }
-								}
-							}
+						Commit struct {
+							StatusCheckRollup *struct{ State string }
 						}
 					}
 				}
-			}
+			}]
 		}
 	}
 	if err := json.Unmarshal(output, &response); err != nil {
 		return nil, err
 	}
 	states := map[string]pullrequests.CIState{}
-	for _, node := range response.Data.Repository.PullRequests.Nodes {
+	for _, node := range response.Data.Repository.nodes() {
 		states[node.URL] = pullrequests.CIStateNone
 		if len(node.Commits.Nodes) > 0 && node.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
 			states[node.URL] = ciStateFrom(node.Commits.Nodes[0].Commit.StatusCheckRollup.State)

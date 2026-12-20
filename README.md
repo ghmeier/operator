@@ -89,6 +89,7 @@ agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the default
 [github]                           # the settings of the provider named above
 repositories = ["acme/storefront", "acme/billing"]   # required; owners may differ
 review_team = "engineering"        # optional
+search = "author:@me"              # optional; GitHub search qualifiers that narrow the open pull requests listed
 
 [agent_plans]                      # read only when "agent_plans" is in plugins
 repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts that contain a .apl directory

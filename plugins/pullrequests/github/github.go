@@ -20,6 +20,7 @@ var repositoryPartPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 type provider struct {
 	repositories []pullrequests.Repository
 	reviewTeam   string
+	search       string
 
 	mutex                 sync.Mutex
 	openPullRequestCounts map[pullrequests.Repository]int
@@ -38,6 +39,7 @@ func newProvider(decodeSection pullrequests.SectionDecoder) (pullrequests.Provid
 	var section struct {
 		Repositories []string `toml:"repositories"`
 		ReviewTeam   string   `toml:"review_team"`
+		Search       string   `toml:"search"`
 	}
 	if err := decodeSection("github", &section); err != nil {
 		return nil, err
@@ -45,7 +47,7 @@ func newProvider(decodeSection pullrequests.SectionDecoder) (pullrequests.Provid
 	if len(section.Repositories) == 0 {
 		return nil, errors.New(`[github] repositories is required; list each one as "owner/name"`)
 	}
-	result := &provider{reviewTeam: section.ReviewTeam}
+	result := &provider{reviewTeam: section.ReviewTeam, search: strings.TrimSpace(section.Search)}
 	for _, text := range section.Repositories {
 		parsed, valid := parseRepository(text)
 		if !valid {

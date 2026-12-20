@@ -22,12 +22,13 @@ func assertRejected(t *testing.T, text, expected string) {
 	}
 }
 
-func TestProviderReadsRepositoriesAndReviewTeamFromTheGithubSection(t *testing.T) {
+func TestProviderReadsItsSettingsFromTheGithubSection(t *testing.T) {
 	result, err := newProviderFromText(t, fmt.Sprintf(`
 [github]
 repositories = [%q, %q]
 review_team = %q
-`, storefront.FullName(), partners.FullName(), reviewTeamName))
+search = %q
+`, storefront.FullName(), partners.FullName(), reviewTeamName, mine))
 
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,9 @@ review_team = %q
 	}
 	if result.ReviewTeam() != reviewTeamName {
 		t.Fatalf("review team = %q, expected %q", result.ReviewTeam(), reviewTeamName)
+	}
+	if github := result.(*provider); github.search != mine {
+		t.Fatalf("search = %q", github.search)
 	}
 
 	withoutTeam, err := newProviderFromText(t, fmt.Sprintf("[github]\nrepositories = [%q]\n", storefront.FullName()))

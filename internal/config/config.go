@@ -354,6 +354,11 @@ repositories = ["your-organization/your-repository"]
 # the read:org scope.
 # review_team = "engineering"
 
+# Optional. GitHub search qualifiers that narrow the open pull requests listed in each repository,
+# such as "author:@me". Without it, the board lists the 100 most recently updated open pull
+# requests of each repository, which in a busy repository can leave out the ones you care about.
+# search = "author:@me"
+
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
 # Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
