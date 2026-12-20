@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -27,6 +28,8 @@ func init() {
 func newClaudeProvider(settings operator.ProviderSettings) *provider {
 	return &provider{settings: settings, sessionID: savedSessionID(settings.StatePath)}
 }
+
+const defaultModel = "sonnet"
 
 var cacheDirectory = os.UserCacheDir
 
@@ -106,7 +109,7 @@ func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (
 	if err != nil {
 		return operator.Reply{}, err
 	}
-	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", provider.settings.Model}
+	arguments := []string{"claude", "-p", sessionFlag, provider.sessionID, "--model", cmp.Or(provider.settings.Model, defaultModel)}
 	if provider.settings.Effort != "" {
 		arguments = append(arguments, "--effort", provider.settings.Effort)
 	}

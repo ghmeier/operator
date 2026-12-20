@@ -100,8 +100,8 @@ relay_model = "haiku"              # the model that relays a message to a sessio
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
 [operator]                         # read only when "operator" is in plugins; needs [mcp] address
-provider = "claude"                # only "claude" is supported; default "claude"
-model = "sonnet"                   # the model that runs each turn; default "sonnet"
+provider = "claude"                # "claude" or "codex"; default "claude"
+model = "sonnet"                   # the model that runs each turn; default is the provider's own ("sonnet" for claude)
 effort = ""                        # low, medium, high, xhigh or max; default "", which passes no flag
 max_turns_per_hour = 30            # default 30, at least 1
 tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the operator agent's scope; this is the default
@@ -562,8 +562,10 @@ The `operator` plugin runs an agent that wakes when boards report events and mov
 toward merging. It is off until you add `"operator"` to `plugins`, and it needs `[mcp] address`, because
 the agent reads and acts only through the tools that `opr` serves (see "Tools for agents"). It runs
 `claude -p` with your `claude` login, on the model `model`, with those tools as the only ones it may
-use. Every turn continues one conversation, also after `opr` restarts, so the agent remembers what it
-already told a session. Its id is saved in `opr`'s state directory, in a file named after
+use. With `provider = "codex"` it runs `codex exec` with your `codex` login instead, in a read-only
+sandbox and with only `opr`'s tools; the MCP servers in your own `~/.codex/config.toml` are not loaded for
+it, and `model` is passed only when you set it. Every turn continues one conversation, also after `opr`
+restarts, so the agent remembers what it already told a session. Its id is saved in `opr`'s state directory, in a file named after
 `operator-provider`; delete that file to start the next turn in a new conversation.
 
 What it does on its own:
@@ -599,7 +601,7 @@ hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks
 to-dos for but not changed. A pull request outside `tiers` is only read, an event about it does not wake
 the operator agent, and `add_todo` refuses it. The agent is told the tiers, and told that enabling
 auto-merge also needs `agents_may_change` to be true. `effort`, when set, is passed to `claude` as
-`--effort`. `instructions_file` names a file of more instructions, placed after the operator agent's own
+`--effort` and to `codex` as its reasoning effort. `instructions_file` names a file of more instructions, placed after the operator agent's own
 and before `instructions`. A leading `~` is your home directory and a relative path is from the
 directory of the configuration file. It must exist at startup and is read again at the start of every
 turn, so an edit applies to the next turn, and a turn fails if the file cannot be read then.

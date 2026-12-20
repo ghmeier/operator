@@ -14,7 +14,7 @@ import (
 func TestSettingsDefaultWhenTheTableIsMissing(t *testing.T) {
 	loaded, err := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
-	expected := settings{providerName: "claude", model: "sonnet", maxTurnsPerHour: 30, tiers: []string{"my_drafts", "my_awaiting_review", "my_reviewed"}, ignoredEvents: defaultIgnoredEvents}
+	expected := settings{providerName: "claude", maxTurnsPerHour: 30, tiers: []string{"my_drafts", "my_awaiting_review", "my_reviewed"}, ignoredEvents: defaultIgnoredEvents}
 	if err != nil || !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
