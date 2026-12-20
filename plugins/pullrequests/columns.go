@@ -44,10 +44,14 @@ func headerLabel(pr PullRequest, selection plugin.Selection) string {
 func (row Row) stateMarks(reviewTeam string, data any) string {
 	pr := row.PullRequest
 	var marks []string
+	ready := pr.MergeState == MergeStateReady
+	if ready {
+		marks = append(marks, "🚢")
+	}
 	switch {
 	case pr.IsDraft:
 		marks = append(marks, "📝")
-	case pr.ReviewDecision == ReviewDecisionApproved:
+	case pr.ReviewDecision == ReviewDecisionApproved && !ready:
 		marks = append(marks, "✅")
 	case pr.ReviewDecision == ReviewDecisionChangesRequested:
 		marks = append(marks, "❌")
@@ -61,13 +65,17 @@ func (row Row) stateMarks(reviewTeam string, data any) string {
 	if pr.AutoMerge {
 		marks = append(marks, "⏩")
 	}
-	if pr.HasConflicts {
+	if pr.HasConflicts() {
 		marks = append(marks, "💥")
+	}
+	if pr.MergeState == MergeStateBehind {
+		marks = append(marks, "⏫")
 	}
 	state, loaded := data.(CIState)
 	switch {
 	case !loaded:
 		marks = append(marks, "…")
+	case state == CIStatePassing && ready:
 	case state == CIStatePassing:
 		marks = append(marks, "🟢")
 	case state == CIStateFailing:

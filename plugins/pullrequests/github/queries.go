@@ -59,7 +59,7 @@ fragment pullRequestNodeFields on PullRequest {
   headRefName
   baseRefName
   isCrossRepository
-  mergeable
+  mergeStateStatus
   autoMergeRequest { enabledAt }
   isInMergeQueue
   updatedAt
@@ -113,7 +113,7 @@ type pullRequestNode struct {
 	HeadRefName       string
 	BaseRefName       string
 	IsCrossRepository bool
-	Mergeable         string
+	MergeStateStatus  string
 	AutoMergeRequest  *struct{ EnabledAt string }
 	IsInMergeQueue    bool
 	UpdatedAt         time.Time
@@ -158,6 +158,42 @@ func reviewDecisionFrom(text string) pullrequests.ReviewDecision {
 	return pullrequests.ReviewDecisionNone
 }
 
+func mergeStateFrom(text string) pullrequests.MergeState {
+	switch text {
+	case "CLEAN", "HAS_HOOKS", "UNSTABLE":
+		return pullrequests.MergeStateReady
+	case "DIRTY":
+		return pullrequests.MergeStateConflicting
+	case "BEHIND":
+		return pullrequests.MergeStateBehind
+	case "BLOCKED":
+		return pullrequests.MergeStateBlocked
+	case "DRAFT":
+		return pullrequests.MergeStateDraft
+	}
+	return pullrequests.MergeStateUnknown
+}
+
+// GitHub answers UNKNOWN until it has worked the state out, and asking is what starts that work, so the
+// next load gets the answer. Until then the last known state is the better answer.
+func (github *provider) knownMergeState(url string, reported pullrequests.MergeState) pullrequests.MergeState {
+	if reported != pullrequests.MergeStateUnknown {
+		return reported
+	}
+	github.mutex.Lock()
+	defer github.mutex.Unlock()
+	return github.mergeStates[url]
+}
+
+func (github *provider) rememberMergeState(url string, state pullrequests.MergeState) {
+	github.mutex.Lock()
+	defer github.mutex.Unlock()
+	if github.mergeStates == nil {
+		github.mergeStates = map[string]pullrequests.MergeState{}
+	}
+	github.mergeStates[url] = state
+}
+
 func ciStateFrom(text string) pullrequests.CIState {
 	switch text {
 	case "SUCCESS":
@@ -183,12 +219,11 @@ func (node pullRequestNode) pullRequest(source pullrequests.Repository) pullrequ
 		HeadBranch:              node.HeadRefName,
 		BaseBranch:              node.BaseRefName,
 		HeadInAnotherRepository: node.IsCrossRepository,
-		// GitHub reports UNKNOWN while it is still working the answer out, which is not a conflict.
-		HasConflicts:   node.Mergeable == "CONFLICTING",
-		AutoMerge:      node.AutoMergeRequest != nil,
-		InMergeQueue:   node.IsInMergeQueue,
-		ReviewDecision: reviewDecisionFrom(node.ReviewDecision),
-		UpdatedAt:      node.UpdatedAt,
+		MergeState:              mergeStateFrom(node.MergeStateStatus),
+		AutoMerge:               node.AutoMergeRequest != nil,
+		InMergeQueue:            node.IsInMergeQueue,
+		ReviewDecision:          reviewDecisionFrom(node.ReviewDecision),
+		UpdatedAt:               node.UpdatedAt,
 	}
 	for _, request := range node.ReviewRequests.Nodes {
 		reviewer := request.RequestedReviewer
@@ -228,6 +263,7 @@ func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest,
 	if err := json.Unmarshal(response.Data["viewer"], &viewerNode); err != nil {
 		return nil, "", err
 	}
+	mergeStates := map[string]pullrequests.MergeState{}
 	for index, source := range github.repositories {
 		var repositoryNode struct {
 			PullRequests struct{ Nodes []pullRequestNode }
@@ -237,9 +273,15 @@ func (github *provider) PullRequests() (pullRequests []pullrequests.PullRequest,
 		}
 		github.rememberOpenPullRequestCount(source, len(repositoryNode.PullRequests.Nodes))
 		for _, node := range repositoryNode.PullRequests.Nodes {
-			pullRequests = append(pullRequests, node.pullRequest(source))
+			pullRequest := node.pullRequest(source)
+			pullRequest.MergeState = github.knownMergeState(pullRequest.URL, pullRequest.MergeState)
+			mergeStates[pullRequest.URL] = pullRequest.MergeState
+			pullRequests = append(pullRequests, pullRequest)
 		}
 	}
+	github.mutex.Lock()
+	github.mergeStates = mergeStates
+	github.mutex.Unlock()
 	sort.SliceStable(pullRequests, func(i, j int) bool {
 		return pullRequests[i].UpdatedAt.After(pullRequests[j].UpdatedAt)
 	})
@@ -269,6 +311,8 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 	}
 	found := response.Data.Repository.PullRequest
 	current := found.pullRequest(pr.Repository)
+	current.MergeState = github.knownMergeState(current.URL, current.MergeState)
+	github.rememberMergeState(current.URL, current.MergeState)
 	current.Merged = found.State == "MERGED"
 	return current, found.State == "OPEN", nil
 }

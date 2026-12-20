@@ -43,7 +43,11 @@ func TestStateMarksCoverEachState(t *testing.T) {
 		"✋ ⏩ 🟢":  {PullRequest{Author: "person", RequestedUsers: []string{testViewer}, AutoMerge: true}, passing},
 		"🟢":      {PullRequest{Author: "person", RequestedUsers: []string{"someone-else"}}, passing},
 		"🔴":      {PullRequest{}, failing},
-		"⏩ 💥 🔴":  {PullRequest{AutoMerge: true, HasConflicts: true}, failing},
+		"⏩ 💥 🔴":  {PullRequest{AutoMerge: true, MergeState: MergeStateConflicting}, failing},
+		"🚢":      {PullRequest{ReviewDecision: ReviewDecisionApproved, MergeState: MergeStateReady}, passing},
+		"🚢 ❌ 🟡":  {PullRequest{ReviewDecision: ReviewDecisionChangesRequested, MergeState: MergeStateReady}, running},
+		"🚢 🔴":    {PullRequest{MergeState: MergeStateReady}, failing},
+		"✅ ⏫ 🟢":  {PullRequest{ReviewDecision: ReviewDecisionApproved, MergeState: MergeStateBehind}, passing},
 	}
 
 	for expected, given := range cases {

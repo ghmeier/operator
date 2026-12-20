@@ -52,10 +52,10 @@ func pullRequestChanges(previous, current plugin.Row) []plugin.Event {
 			report(EventChangesRequested, "changes requested")
 		}
 	}
-	if !before.HasConflicts && after.HasConflicts {
+	if !before.HasConflicts() && after.HasConflicts() {
 		report(EventConflict, "has merge conflicts")
 	}
-	if before.HasConflicts && !after.HasConflicts {
+	if before.HasConflicts() && !after.HasConflicts() {
 		report(EventConflictResolved, "merge conflicts resolved")
 	}
 	if before.HeadCommit != after.HeadCommit && before.HeadCommit != "" && after.HeadCommit != "" {

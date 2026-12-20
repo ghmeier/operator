@@ -32,6 +32,33 @@ const (
 	ReviewDecisionChangesRequested
 )
 
+type MergeState int
+
+const (
+	MergeStateUnknown MergeState = iota
+	MergeStateReady
+	MergeStateConflicting
+	MergeStateBehind
+	MergeStateBlocked
+	MergeStateDraft
+)
+
+func (state MergeState) String() string {
+	switch state {
+	case MergeStateReady:
+		return "ready"
+	case MergeStateConflicting:
+		return "conflicting"
+	case MergeStateBehind:
+		return "behind"
+	case MergeStateBlocked:
+		return "blocked"
+	case MergeStateDraft:
+		return "draft"
+	}
+	return "unknown"
+}
+
 type LineCount struct {
 	Additions int
 	Deletions int
@@ -59,7 +86,7 @@ type PullRequest struct {
 	HeadBranch              string
 	BaseBranch              string
 	HeadInAnotherRepository bool
-	HasConflicts            bool
+	MergeState              MergeState
 	AutoMerge               bool
 	InMergeQueue            bool
 	Merged                  bool
@@ -68,6 +95,10 @@ type PullRequest struct {
 	RequestedUsers          []string
 	RequestedTeams          []string
 	Labels                  []string
+}
+
+func (pullRequest PullRequest) HasConflicts() bool {
+	return pullRequest.MergeState == MergeStateConflicting
 }
 
 func (pullRequest PullRequest) MessagePrefill() string {
