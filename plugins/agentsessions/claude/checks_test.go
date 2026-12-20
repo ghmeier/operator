@@ -116,3 +116,14 @@ func TestAdviceSuggestsTheSessionsPluginWhenClaudeIsOnThePathAndNothingWhenItIsN
 		t.Fatalf("without claude: %+v", missing)
 	}
 }
+
+func TestProviderIsAvailableOnlyWhenClaudeIsOnThePath(t *testing.T) {
+	stubClaude(t, true, nil)
+	installed := provider{}.Available()
+	stubClaude(t, false, nil)
+	missing := provider{}.Available()
+
+	if !installed || missing {
+		t.Fatalf("available with claude installed = %v, without = %v", installed, missing)
+	}
+}

@@ -1,25 +1,51 @@
 package agentsessions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ghmeier/operator/internal/config/configtest"
 )
 
-func TestSettingsDefaultToTheClaudeProviderAndTheHaikuRelayWhenTheTableIsMissing(t *testing.T) {
+func TestSettingsLeaveTheProvidersUnsetAndDefaultTheHaikuRelayWhenTheTableIsMissing(t *testing.T) {
 	loaded, err := loadSettings(configtest.Load(t, "").Section)
 
-	if err != nil || loaded.providerName != "claude" || loaded.relayModel != "haiku" {
+	if err != nil || len(loaded.providers.names) != 0 || loaded.relayModel != "haiku" {
 		t.Fatalf("settings = %+v, error = %v", loaded, err)
 	}
 }
 
-func TestSettingsReadTheProviderAndTheRelayModel(t *testing.T) {
-	loaded, err := loadSettings(configtest.Load(t, "[agent_sessions]\nprovider = \"other\"\nrelay_model = \"sonnet\"\n").Section)
+func TestSettingsReadTheProviderNamesFromEitherKeyAndRejectBadLists(t *testing.T) {
+	tests := []struct {
+		name     string
+		text     string
+		expected []string
+		relay    string
+		failure  string
+	}{
+		{name: "a list and a relay model", text: "providers = [\"claude\", \"codex\"]\nrelay_model = \"sonnet\"", expected: []string{"claude", "codex"}, relay: "sonnet"},
+		{name: "the single provider key", text: `provider = "codex"`, expected: []string{"codex"}, relay: "haiku"},
+		{name: "both keys", text: "provider = \"claude\"\nproviders = [\"claude\"]", failure: "[agent_sessions] sets both provider and providers; use providers"},
+		{name: "an empty list", text: `providers = []`, failure: "[agent_sessions] providers is empty; list at least one provider"},
+		{name: "a repeated name", text: `providers = ["claude", "codex", "claude"]`, failure: `[agent_sessions] providers lists "claude" more than once`},
+		{name: "an empty name", text: `providers = ["claude", ""]`, failure: "[agent_sessions] providers has an empty provider name"},
+		{name: "an empty single provider", text: `provider = ""`, failure: "[agent_sessions] provider has an empty provider name"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			loaded, err := loadSettings(configtest.Load(t, "[agent_sessions]\n"+test.text+"\n").Section)
 
-	if err != nil || loaded.providerName != "other" || loaded.relayModel != "sonnet" {
-		t.Fatalf("settings = %+v, error = %v", loaded, err)
+			if test.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), test.failure) {
+					t.Fatalf("error = %v, expected one containing %q", err, test.failure)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(loaded.providers.names, test.expected) || loaded.relayModel != test.relay {
+				t.Fatalf("settings = %+v, error = %v, expected %v and relay model %q", loaded, err, test.expected, test.relay)
+			}
+		})
 	}
 }
 

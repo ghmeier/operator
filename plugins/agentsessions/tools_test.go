@@ -101,7 +101,7 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &listed); failed || err != nil || len(listed) != 2 {
 		t.Fatalf("text = %q, failed = %v, err = %v", text, failed, err)
 	}
-	if listed[0].ID != newer.ID || listed[0].Status != StatusBusy || listed[1].ID != older.ID {
+	if listed[0].ID != newer.ID || listed[0].Provider != "fake" || listed[0].Status != StatusBusy || listed[1].ID != older.ID {
 		t.Fatalf("listed = %+v", listed)
 	}
 	mention := fmt.Sprintf("%s/%s#%d", fixture.source.Owner, fixture.source.Name, fixture.tidy.Number)

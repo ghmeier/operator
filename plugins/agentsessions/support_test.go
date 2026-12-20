@@ -24,6 +24,7 @@ type fakeProvider struct {
 	sessions []Session
 	sent     []sentMessage
 	sendErr  error
+	listErr  error
 	settings ProviderSettings
 }
 
@@ -35,6 +36,9 @@ type sentMessage struct {
 func (provider *fakeProvider) Sessions() ([]Session, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
+	if provider.listErr != nil {
+		return nil, provider.listErr
+	}
 	return append([]Session(nil), provider.sessions...), nil
 }
 
@@ -72,6 +76,7 @@ type boardFixture struct {
 	signIn        pullrequests.PullRequest
 	tidy          pullrequests.PullRequest
 	planSettings  string
+	second        *fakeProvider
 }
 
 func newBoardFixture() boardFixture {
@@ -123,6 +128,11 @@ func (fixture boardFixture) serve(t *testing.T, provider *fakeProvider, others .
 func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ...plugin.Plugin) *plugin.Host {
 	t.Helper()
 	registerFake(t, provider)
+	providerSetting := "provider = \"fake\"\n"
+	if fixture.second != nil {
+		registerTestProvider(t, "second", func(ProviderSettings) (Provider, error) { return fixture.second, nil })
+		providerSetting = "providers = [\"fake\", \"second\"]\n"
+	}
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
 	enabled := []string{fmt.Sprintf("%q", pullrequests.BoardName), fmt.Sprintf("%q", pluginName)}
 	if fixture.planSettings != "" {
@@ -131,8 +141,8 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	for _, other := range others {
 		enabled = append(enabled, fmt.Sprintf("%q", other.Name()))
 	}
-	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[agent_sessions]\nprovider = \"fake\"\n",
-		strings.Join(enabled, ", "), pullrequeststest.Register(t, pullRequestProvider))
+	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[agent_sessions]\n%s",
+		strings.Join(enabled, ", "), pullrequeststest.Register(t, pullRequestProvider), providerSetting)
 	if fixture.cloneRoot != "" {
 		text = strings.Replace(text, "[agent_sessions]", fmt.Sprintf("clone_root = %q\n[agent_sessions]", fixture.cloneRoot), 1)
 	}
@@ -141,7 +151,7 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 		for index, argument := range fixture.windowCommand {
 			quoted[index] = fmt.Sprintf("%q", argument)
 		}
-		text = strings.Replace(text, "provider = \"fake\"\n", "provider = \"fake\"\nwindow_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
+		text = strings.Replace(text, providerSetting, providerSetting+"window_command = ["+strings.Join(quoted, ", ")+"]\n", 1)
 	}
 	if fixture.planSettings != "" {
 		text += fixture.planSettings
