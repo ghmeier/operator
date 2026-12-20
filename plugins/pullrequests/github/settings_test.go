@@ -28,6 +28,7 @@ func TestProviderReadsItsSettingsFromTheGithubSection(t *testing.T) {
 repositories = [%q, %q]
 review_team = %q
 search = %q
+ignored_statuses = ["release-freeze", "approvals", "approvals"]
 `, storefront.FullName(), partners.FullName(), reviewTeamName, mine))
 
 	if err != nil {
@@ -41,6 +42,10 @@ search = %q
 	}
 	if github := result.(*provider); github.search != mine {
 		t.Fatalf("search = %q", github.search)
+	}
+
+	if expected := []string{"approvals", "release-freeze"}; !reflect.DeepEqual(result.(*provider).ignoredStatuses, expected) {
+		t.Fatalf("ignored statuses = %v, expected %v", result.(*provider).ignoredStatuses, expected)
 	}
 
 	withoutTeam, err := newProviderFromText(t, fmt.Sprintf("[github]\nrepositories = [%q]\n", storefront.FullName()))

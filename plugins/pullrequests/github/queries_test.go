@@ -309,7 +309,7 @@ func TestCIStatesAsksForTheRepositoryUnderItsOwnOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub.assertCommands(t, []string{
-		"gh", "api", "graphql", "-f", "query=" + ciStatesQuery, "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name,
+		"gh", "api", "graphql", "-f", "query=" + ciStatesQuery(providerFor(partners).ciStatesSelection()), "-f", "owner=" + partners.Owner, "-f", "name=" + partners.Name,
 	})
 }
 

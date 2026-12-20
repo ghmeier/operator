@@ -90,6 +90,7 @@ agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the default
 repositories = ["acme/storefront", "acme/billing"]   # required; owners may differ
 review_team = "engineering"        # optional
 search = "author:@me"              # optional; GitHub search qualifiers that narrow the open pull requests listed
+ignored_statuses = ["approvals"]   # default []; commit statuses the CI marks leave out
 
 [agent_plans]                      # read only when "agent_plans" is in plugins
 repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts that contain a .apl directory
@@ -191,6 +192,8 @@ The State column uses these marks:
 | ☐ | The operator agent raised a to-do about it. Needs `operator`. |
 
 The board's Branch column shows each pull request's head branch, and the Base column the branch it merges into.
+
+The CI marks count every check and commit status. List a commit status in `ignored_statuses` to leave it out, such as one that stays pending until someone reviews. It covers commit statuses, not check runs.
 
 By default the board lists pull requests by last update. `order` arranges it by tiers instead, from first to last, and a pull request goes in the first listed tier that fits it. One that fits none of the listed tiers comes last, and within a tier the order is by last update. An unknown or repeated name is an error.
 

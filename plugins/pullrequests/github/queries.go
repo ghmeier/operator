@@ -97,17 +97,17 @@ query($owner: String!, $name: String!) {
 }
 `
 
-const ciStatesSelection = `url commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`
-
-const ciStatesQuery = `
+func ciStatesQuery(selection string) string {
+	return `
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     ` + recentOpenPullRequests + ` {
-      nodes { ` + ciStatesSelection + ` }
+      nodes { ` + selection + ` }
     }
   }
 }
 `
+}
 
 // The result is named "repository" so that openPullRequests reads the answer to this and to the repository queries.
 func searchedPullRequestsQuery(selection string) string {
@@ -393,36 +393,4 @@ func (github *provider) LineCounts(source pullrequests.Repository) (map[string]p
 		counts[node.URL] = pullrequests.LineCount{Additions: node.Additions, Deletions: node.Deletions}
 	}
 	return counts, nil
-}
-
-func (github *provider) CIStates(source pullrequests.Repository) (map[string]pullrequests.CIState, error) {
-	output, err := shell.Run(github.openPullRequestsCommand(source, ciStatesQuery, ciStatesSelection)...)
-	if err != nil {
-		return nil, err
-	}
-	var response struct {
-		Data struct {
-			Repository openPullRequests[struct {
-				URL     string `json:"url"`
-				Commits struct {
-					Nodes []struct {
-						Commit struct {
-							StatusCheckRollup *struct{ State string }
-						}
-					}
-				}
-			}]
-		}
-	}
-	if err := json.Unmarshal(output, &response); err != nil {
-		return nil, err
-	}
-	states := map[string]pullrequests.CIState{}
-	for _, node := range response.Data.Repository.nodes() {
-		states[node.URL] = pullrequests.CIStateNone
-		if len(node.Commits.Nodes) > 0 && node.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
-			states[node.URL] = ciStateFrom(node.Commits.Nodes[0].Commit.StatusCheckRollup.State)
-		}
-	}
-	return states, nil
 }

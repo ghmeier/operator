@@ -60,7 +60,7 @@ func TestDataOfOpenPullRequestsComesFromTheSearchWhenOneIsSet(t *testing.T) {
 			map[string]pullrequests.LineCount{"first": {Additions: 5, Deletions: 2}},
 		},
 		{
-			ciStatesSelection, `"url": "first", "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}`,
+			searching.ciStatesSelection(), `"url": "first", "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]}`,
 			func() (any, error) { return searching.CIStates(partners) },
 			map[string]pullrequests.CIState{"first": pullrequests.CIStateFailing},
 		},

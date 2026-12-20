@@ -359,6 +359,9 @@ repositories = ["your-organization/your-repository"]
 # requests of each repository, which in a busy repository can leave out the ones you care about.
 # search = "author:@me"
 
+# Optional. Commit statuses the CI marks leave out, such as one that stays pending until a review.
+# ignored_statuses = ["approvals"]
+
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
 # Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
