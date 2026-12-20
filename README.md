@@ -709,7 +709,7 @@ The tools:
 
 | Tool | What it does |
 | --- | --- |
-| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, merge state (`ready` when GitHub would merge it now), auto-merge, requested reviewers, labels, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
+| `list_pull_requests` | The open pull requests on the board: repository, number, title, address, author, whether you are the author, draft, branches, review decision, conflict, merge state, auto-merge, requested reviewers, labels, the tier the `order` setting places it in, every tier it is in (`tiers`), whether `agent_tiers` lets agents change it (`agents_may_change`), and the text of every column's cell. |
 | `pull_request_conversation` | A pull request's description, its conversation, and its review comments. |
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
 | `change_labels` | Adds and removes labels on a pull request by `add` and `remove` lists. The labels to add must already exist in the repository. It refuses a pull request outside `agent_tiers`, an empty change, and a label the repository does not define. |
@@ -764,8 +764,8 @@ What it does on its own:
 - When CI fails, a merge conflict appears, or changes are requested on a pull request, it messages the
   live session working on it, with what happened and what to look at, and asks it to answer with the
   `reply` tool.
-- When a pull request of yours is not a draft, GitHub would merge it now (its `merge_state` is `ready`),
-  and every review comment has been answered, it turns on auto-merge. When a reviewer approved but left
+- When a pull request of yours is not a draft, is approved, has CI passing, its `merge_state` is `ready`, and every
+  review comment has been answered, it turns on auto-merge. When a reviewer approved but left
   comments, it messages the session to address them first. A pull request that is behind needs nothing from it.
 - It does not message a session that stopped at its usage limit, nor start another for the same pull
   request. It raises a to-do that names the session and when the limit resets, saying you can hand it off
