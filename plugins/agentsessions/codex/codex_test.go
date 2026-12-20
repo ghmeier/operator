@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -64,8 +65,8 @@ func TestSessionsAreBusyOnlyWhileATurnIsOpenInARecentlyChangedFile(t *testing.T)
 		statuses[session.ID] = session.Status
 	}
 	expected := map[string]agentsessions.Status{"open": agentsessions.StatusBusy, "closed": agentsessions.StatusIdle, "abandoned": agentsessions.StatusIdle}
-	if len(statuses) != 3 || statuses["open"] != expected["open"] || statuses["closed"] != expected["closed"] || statuses["abandoned"] != expected["abandoned"] {
-		t.Fatalf("statuses = %v", statuses)
+	if !maps.Equal(statuses, expected) {
+		t.Fatalf("statuses = %v, expected %v", statuses, expected)
 	}
 }
 

@@ -77,6 +77,20 @@ func readRollout(path string) (rollout, error) {
 		return rollout{}, err
 	}
 	reader := bufio.NewReader(file)
+	scanned, err := readHeader(reader, path)
+	if err != nil || !scanned.personal {
+		return scanned, err
+	}
+	if info.Size() > rolloutTail {
+		if err := skipToTail(file, reader, info.Size()); err != nil {
+			return rollout{}, err
+		}
+	}
+	scanned.readEntries(reader)
+	return scanned, nil
+}
+
+func readHeader(reader *bufio.Reader, path string) (rollout, error) {
 	first, err := reader.ReadBytes('\n')
 	if err != nil && len(first) == 0 {
 		return rollout{}, fmt.Errorf("the rollout %s is empty", path)
@@ -86,47 +100,36 @@ func readRollout(path string) (rollout, error) {
 	if json.Unmarshal(first, &header) != nil || header.Type != "session_meta" || json.Unmarshal(header.Payload, &meta) != nil {
 		return rollout{}, fmt.Errorf("the rollout %s does not start with session_meta", path)
 	}
-	scanned := rollout{id: meta.ID, branch: meta.Git.Branch, repository: repositoryName(meta.Git.RepositoryURL, meta.Cwd)}
+	started := rollout{id: meta.ID, branch: meta.Git.Branch, repository: repositoryName(meta.Git.RepositoryURL, meta.Cwd)}
 	var source string
-	scanned.personal = json.Unmarshal(meta.Source, &source) == nil && (source == "cli" || source == "vscode")
-	if !scanned.personal {
-		return scanned, nil
-	}
+	started.personal = json.Unmarshal(meta.Source, &source) == nil && (source == "cli" || source == "vscode")
+	return started, nil
+}
 
-	if info.Size() > rolloutTail {
-		if _, err := file.Seek(info.Size()-rolloutTail, io.SeekStart); err != nil {
-			return rollout{}, err
-		}
-		reader.Reset(file)
-		if _, err := reader.ReadBytes('\n'); err != nil {
-			return rollout{}, fmt.Errorf("the last %d bytes of the rollout hold no whole line: %w", rolloutTail, err)
-		}
+func skipToTail(file *os.File, reader *bufio.Reader, size int64) error {
+	if _, err := file.Seek(size-rolloutTail, io.SeekStart); err != nil {
+		return err
 	}
+	reader.Reset(file)
+	if _, err := reader.ReadBytes('\n'); err != nil {
+		return fmt.Errorf("the last %d bytes of the rollout hold no whole line: %w", rolloutTail, err)
+	}
+	return nil
+}
 
+func (scanned *rollout) readEntries(reader *bufio.Reader) {
 	var pullRequests []agentsessions.PullRequestReference
 	var documents []string
 	for {
 		line, err := reader.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) > 0 {
-			var entry record
-			if json.Unmarshal(line, &entry) == nil {
-				if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && stamp.After(scanned.lastActive) {
-					scanned.lastActive = stamp
-				}
-				var item payload
-				if (entry.Type == "event_msg" || entry.Type == "response_item") && json.Unmarshal(entry.Payload, &item) == nil {
-					switch {
-					case entry.Type == "event_msg" && item.Type == "task_started":
-						scanned.turnOpen = true
-					case entry.Type == "event_msg" && item.Type == "task_complete":
-						scanned.turnOpen = false
-					case entry.Type == "response_item":
-						mentioned := item.conversationText()
-						pullRequests = append(pullRequests, pullRequestsIn(mentioned)...)
-						documents = append(documents, documentsIn(mentioned)...)
-					}
-				}
+		var entry record
+		if json.Unmarshal(line, &entry) == nil {
+			if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && stamp.After(scanned.lastActive) {
+				scanned.lastActive = stamp
 			}
+			mentioned := scanned.readItem(entry)
+			pullRequests = append(pullRequests, pullRequestsIn(mentioned)...)
+			documents = append(documents, documentsIn(mentioned)...)
 		}
 		if err != nil {
 			break
@@ -134,7 +137,22 @@ func readRollout(path string) (rollout, error) {
 	}
 	scanned.pullRequests = latestFirst(pullRequests)
 	scanned.documents = latestFirst(documents)
-	return scanned, nil
+}
+
+func (scanned *rollout) readItem(entry record) string {
+	var item payload
+	if (entry.Type != "event_msg" && entry.Type != "response_item") || json.Unmarshal(entry.Payload, &item) != nil {
+		return ""
+	}
+	switch {
+	case entry.Type == "event_msg" && item.Type == "task_started":
+		scanned.turnOpen = true
+	case entry.Type == "event_msg" && item.Type == "task_complete":
+		scanned.turnOpen = false
+	case entry.Type == "response_item":
+		return item.conversationText()
+	}
+	return ""
 }
 
 func pullRequestsIn(text string) []agentsessions.PullRequestReference {
