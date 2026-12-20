@@ -62,6 +62,7 @@ type pullRequestSummary struct {
 	BaseBranch         string            `json:"base_branch"`
 	ReviewDecision     string            `json:"review_decision"`
 	Conflict           bool              `json:"conflict"`
+	MergeState         string            `json:"merge_state"`
 	AutoMerge          bool              `json:"auto_merge"`
 	InMergeQueue       bool              `json:"in_merge_queue"`
 	RequestedReviewers []string          `json:"requested_reviewers"`
@@ -92,7 +93,7 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 		summaries[index] = pullRequestSummary{
 			Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author, ViewerIsAuthor: strings.EqualFold(pullRequest.Author, row.Viewer),
 			Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
-			Conflict: pullRequest.HasConflicts, AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
+			Conflict: pullRequest.HasConflicts(), MergeState: pullRequest.MergeState.String(), AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
 			RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams), Labels: nonNil(pullRequest.Labels),
 			Tier: board.settings.tierName(row), Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
 		}

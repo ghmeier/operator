@@ -57,7 +57,7 @@ func TestListPullRequestsReportsEachPullRequestsFieldsAndCells(t *testing.T) {
 
 	if summary.Repository != pr.Repository.FullName() || summary.Number != pr.Number || summary.Title != pr.Title ||
 		summary.Author != pr.Author || summary.Draft != pr.IsDraft || summary.HeadBranch != pr.HeadBranch ||
-		summary.BaseBranch != pr.BaseBranch || summary.AutoMerge != pr.AutoMerge || summary.Conflict != pr.HasConflicts {
+		summary.BaseBranch != pr.BaseBranch || summary.AutoMerge != pr.AutoMerge || summary.Conflict != pr.HasConflicts() {
 		t.Fatalf("summary = %+v, pull request = %+v", summary, pr)
 	}
 	if strings.Join(summary.RequestedReviewers, ",") != strings.Join(pr.RequestedUsers, ",") || strings.Join(summary.RequestedTeams, ",") != strings.Join(pr.RequestedTeams, ",") {

@@ -178,12 +178,14 @@ The State column uses these marks:
 | Mark | Meaning |
 | --- | --- |
 | 📝 | Draft |
+| 🚢 | GitHub says it can merge. Replaces ✅ and 🟢. |
 | ✅ | Approved |
 | ❌ | Changes requested |
 | ✋ | Someone else's pull request with a review requested from you or the team |
 | ♻️ | In the merge queue |
 | ⏩ | Auto-merge enabled |
 | 💥 | Merge conflicts with the base branch |
+| ⏫ | Behind the base branch |
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
 | ☐ | The operator agent raised a to-do about it. Needs `operator`. |
 

@@ -13,12 +13,12 @@ import (
 const cannedPullRequests = `{"data": {
   "viewer": {"login": "viewer"},
   "repository0": {"pullRequests": {"nodes": [
-    {"number": 1, "title": "Draft from a person", "url": "https://example.test/storefront/1", "isDraft": true, "headRefOid": "first-commit", "headRefName": "feature/first", "baseRefName": "main", "mergeable": "CONFLICTING",
+    {"number": 1, "title": "Draft from a person", "url": "https://example.test/storefront/1", "isDraft": true, "headRefOid": "first-commit", "headRefName": "feature/first", "baseRefName": "main", "mergeStateStatus": "DIRTY",
      "updatedAt": "2026-11-10T10:00:00Z", "reviewDecision": null,
      "author": {"login": "person", "__typename": "User"},
      "labels": {"nodes": [{"name": "bug"}, {"name": "needs design"}]},
      "reviewRequests": {"nodes": []}},
-    {"number": 2, "title": "Dependency update", "url": "https://example.test/storefront/2", "isDraft": false, "headRefName": "renovate/dependency", "baseRefName": "develop", "isCrossRepository": true, "mergeable": "MERGEABLE",
+    {"number": 2, "title": "Dependency update", "url": "https://example.test/storefront/2", "isDraft": false, "headRefName": "renovate/dependency", "baseRefName": "develop", "isCrossRepository": true, "mergeStateStatus": "CLEAN",
      "updatedAt": "2026-11-10T11:00:00Z", "reviewDecision": "APPROVED",
      "author": {"login": "renovate", "__typename": "Bot"},
      "reviewRequests": {"nodes": []}}
@@ -116,7 +116,7 @@ func TestPullRequestsReadDraftHeadCommitAuthorAndWhetherTheHeadIsInAnotherReposi
 
 	expected := pullrequests.PullRequest{
 		Repository: storefront, Number: 1, Title: "Draft from a person", URL: "https://example.test/storefront/1",
-		Author: "person", IsDraft: true, HeadCommit: "first-commit", HeadBranch: "feature/first", BaseBranch: "main", HasConflicts: true, UpdatedAt: time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC),
+		Author: "person", IsDraft: true, HeadCommit: "first-commit", HeadBranch: "feature/first", BaseBranch: "main", MergeState: pullrequests.MergeStateConflicting, UpdatedAt: time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC),
 		Labels: []string{"bug", "needs design"},
 	}
 	if !reflect.DeepEqual(draft, expected) {
@@ -127,13 +127,74 @@ func TestPullRequestsReadDraftHeadCommitAuthorAndWhetherTheHeadIsInAnotherReposi
 	}
 }
 
-func TestPullRequestsHaveConflictsOnlyWhenGitHubReportsThemConflicting(t *testing.T) {
-	pullRequests, _, _ := loadCannedPullRequests(t)
+func mergeStateResponse(statuses ...string) string {
+	var nodes []string
+	for index, status := range statuses {
+		nodes = append(nodes, fmt.Sprintf(`{"number": %d, "url": "https://example.test/storefront/%d", "mergeStateStatus": %q, "updatedAt": "2026-11-10T10:00:00Z", "reviewRequests": {"nodes": []}}`, index+1, index+1, status))
+	}
+	return `{"data": {"viewer": {"login": "viewer"}, "repository0": {"pullRequests": {"nodes": [` + strings.Join(nodes, ",") + `]}}}}`
+}
 
-	conflicting, mergeable, unknown := pullRequestNumbered(t, pullRequests, 1), pullRequestNumbered(t, pullRequests, 2), pullRequestNumbered(t, pullRequests, 3)
+func TestPullRequestsTranslateMergeStates(t *testing.T) {
+	cases := map[string]pullrequests.MergeState{
+		"CLEAN":     pullrequests.MergeStateReady,
+		"HAS_HOOKS": pullrequests.MergeStateReady,
+		"UNSTABLE":  pullrequests.MergeStateReady,
+		"DIRTY":     pullrequests.MergeStateConflicting,
+		"BEHIND":    pullrequests.MergeStateBehind,
+		"BLOCKED":   pullrequests.MergeStateBlocked,
+		"DRAFT":     pullrequests.MergeStateDraft,
+		"UNKNOWN":   pullrequests.MergeStateUnknown,
+	}
+	for status, expected := range cases {
+		stubShell(t, mergeStateResponse(status))
 
-	if !conflicting.HasConflicts || mergeable.HasConflicts || unknown.HasConflicts {
-		t.Fatalf("conflicts = %v, %v, %v", conflicting.HasConflicts, mergeable.HasConflicts, unknown.HasConflicts)
+		pullRequests, _, err := providerFor(storefront).PullRequests()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pullRequests[0].MergeState; got != expected {
+			t.Errorf("merge state for %s = %v, expected %v", status, got, expected)
+		}
+	}
+}
+
+func TestPullRequestsKeepTheLastKnownMergeStateWhileGitHubAnswersUnknown(t *testing.T) {
+	github := providerFor(storefront)
+	stubShell(t, mergeStateResponse("DIRTY", "CLEAN"))
+	if _, _, err := github.PullRequests(); err != nil {
+		t.Fatal(err)
+	}
+	stubShell(t, mergeStateResponse("UNKNOWN", "BEHIND", "UNKNOWN"))
+
+	pullRequests, _, err := github.PullRequests()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	for number, expected := range map[int]pullrequests.MergeState{
+		1: pullrequests.MergeStateConflicting, 2: pullrequests.MergeStateBehind, 3: pullrequests.MergeStateUnknown,
+	} {
+		if got := pullRequestNumbered(t, pullRequests, number).MergeState; got != expected {
+			t.Errorf("merge state of %d = %v, expected %v", number, got, expected)
+		}
+	}
+}
+
+func TestPullRequestKeepsTheLastKnownMergeStateWhileGitHubAnswersUnknown(t *testing.T) {
+	github := providerFor(storefront)
+	pr := fixturePullRequest(storefront)
+	stubShell(t, strings.Replace(cannedOpenPullRequest, `"isDraft"`, `"mergeStateStatus": "DIRTY", "isDraft"`, 1))
+	if _, _, err := github.PullRequest(pr); err != nil {
+		t.Fatal(err)
+	}
+	stubShell(t, cannedOpenPullRequest)
+
+	current, _, err := github.PullRequest(pr)
+
+	if err != nil || current.MergeState != pullrequests.MergeStateConflicting {
+		t.Fatalf("merge state = %v, err = %v", current.MergeState, err)
 	}
 }
 

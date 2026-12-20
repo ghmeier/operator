@@ -26,6 +26,16 @@ func TestRowSurvivesBeingSavedAndRestored(t *testing.T) {
 	}
 }
 
+func TestRowsSavedBeforeTheMergeStateRestoreWithAnUnknownMergeState(t *testing.T) {
+	saved := []byte(`[{"PullRequest": {"Number": 4, "HasConflicts": true}}]`)
+
+	restored, err := plugin.RestoreRows[Row](saved)
+
+	if err != nil || restored[0].(Row).PullRequest.Number != 4 || restored[0].(Row).PullRequest.MergeState != MergeStateUnknown {
+		t.Fatalf("restored = %+v, err = %v", restored, err)
+	}
+}
+
 func TestSavedColumnValuesAreRestoredToTheTypesTheColumnsDraw(t *testing.T) {
 	provider := newFakeProvider()
 	url := provider.pullRequest(1).URL

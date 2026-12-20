@@ -40,11 +40,11 @@ func TestPullRequestChangesReportsWhatDiffersBetweenTwoVersionsOfAPullRequest(t 
 		{"requested changes", func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionApproved },
 			func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionChangesRequested }, []string{EventChangesRequested}},
 		{"review decision cleared", func(pullRequest *PullRequest) { pullRequest.ReviewDecision = ReviewDecisionApproved }, nil, nil},
-		{"new conflict", nil, func(pullRequest *PullRequest) { pullRequest.HasConflicts = true }, []string{EventConflict}},
-		{"conflict resolved", func(pullRequest *PullRequest) { pullRequest.HasConflicts = true }, nil, []string{EventConflictResolved}},
+		{"new conflict", nil, func(pullRequest *PullRequest) { pullRequest.MergeState = MergeStateConflicting }, []string{EventConflict}},
+		{"conflict resolved", func(pullRequest *PullRequest) { pullRequest.MergeState = MergeStateConflicting }, nil, []string{EventConflictResolved}},
 		{"several at once", nil, func(pullRequest *PullRequest) {
 			pullRequest.ReviewDecision = ReviewDecisionApproved
-			pullRequest.HasConflicts = true
+			pullRequest.MergeState = MergeStateConflicting
 		},
 			[]string{EventApproved, EventConflict}},
 		{"nothing", nil, nil, nil},
