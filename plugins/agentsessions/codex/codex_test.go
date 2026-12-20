@@ -32,7 +32,7 @@ func TestSessionsDescribeACliSessionAndLeaveOutExecAndSubagentThreads(t *testing
 	if session.ID != "cli-1" || session.Name != "Fix the sign-in form" || session.Repository != "operator" || session.Branch != "feature/sign-in" {
 		t.Fatalf("session = %+v", session)
 	}
-	if !slices.Equal(session.PullRequests, expectedPullRequests) || !slices.Equal(session.Documents, []string{"plan/2026-12-20-sign-in.md"}) || !session.LastActive.Equal(latest) {
+	if !slices.Equal(session.PullRequests, expectedPullRequests) || !slices.Equal(session.Documents, []agentsessions.DocumentReference{{File: "plan/2026-12-20-sign-in.md"}}) || !session.LastActive.Equal(latest) {
 		t.Fatalf("session = %+v, expected pull requests %v", session, expectedPullRequests)
 	}
 }

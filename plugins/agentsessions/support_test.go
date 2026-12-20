@@ -26,6 +26,7 @@ type fakeProvider struct {
 	sendErr  error
 	listErr  error
 	queued   bool
+	remote   bool
 	settings ProviderSettings
 }
 
@@ -51,6 +52,8 @@ func (provider *fakeProvider) Send(session Session, message string) error {
 }
 
 func (provider *fakeProvider) QueuesMessages() bool { return provider.queued }
+
+func (provider *fakeProvider) ReachesToolServer() bool { return !provider.remote }
 
 func (provider *fakeProvider) StartCommand(name, prompt string) []string {
 	return []string{"fake-agent", "--name", name, prompt}

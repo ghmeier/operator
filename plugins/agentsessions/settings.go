@@ -3,11 +3,14 @@ package agentsessions
 import (
 	"fmt"
 	"slices"
+
+	"github.com/ghmeier/operator/internal/config"
 )
 
 const (
 	defaultProviderName = "claude"
 	defaultRelayModel   = "haiku"
+	defaultMark         = "🤖"
 )
 
 type configuredProviders struct {
@@ -16,13 +19,17 @@ type configuredProviders struct {
 }
 
 type settings struct {
+	command       []string
+	mark          string
 	providers     configuredProviders
 	relayModel    string
 	windowCommand []string
 }
 
-func loadSettings(decodeSection func(name string, target any) error) (settings, error) {
+func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		Command       []string  `toml:"command"`
+		Mark          *string   `toml:"mark"`
 		Provider      *string   `toml:"provider"`
 		Providers     *[]string `toml:"providers"`
 		RelayModel    *string   `toml:"relay_model"`
@@ -31,7 +38,10 @@ func loadSettings(decodeSection func(name string, target any) error) (settings, 
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
-	loaded := settings{relayModel: defaultRelayModel}
+	loaded := settings{relayModel: defaultRelayModel, mark: defaultMark}
+	if section.Mark != nil {
+		loaded.mark = *section.Mark
+	}
 	switch {
 	case section.Provider != nil && section.Providers != nil:
 		return settings{}, fmt.Errorf("[%s] sets both provider and providers; use providers, which takes a list", pluginName)
@@ -56,6 +66,14 @@ func loadSettings(decodeSection func(name string, target any) error) (settings, 
 		}
 		loaded.windowCommand = windowCommand
 	}
+	if section.Command != nil && (len(section.Command) == 0 || section.Command[0] == "") {
+		return settings{}, fmt.Errorf("[%s] command must start with the program that lists sessions; leave it out to use no external provider", pluginName)
+	}
+	command, err := config.ResolveCommand(section.Command, resolvePath)
+	if err != nil {
+		return settings{}, fmt.Errorf("[%s] command: %w", pluginName, err)
+	}
+	loaded.command = command
 	return loaded, nil
 }
 

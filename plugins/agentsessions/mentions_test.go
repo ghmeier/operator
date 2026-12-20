@@ -16,7 +16,7 @@ func TestMentionsListTheLatestMentionFirstWithoutRepeats(t *testing.T) {
 	if got := mentions.PullRequests(); !slices.Equal(got, expectedPullRequests) {
 		t.Fatalf("pull requests = %v, expected %v", got, expectedPullRequests)
 	}
-	if got := mentions.Documents(); !slices.Equal(got, []string{"plan/a.md", "plan/b.md"}) {
+	if got := mentions.Documents(); !slices.Equal(got, []DocumentReference{{File: "plan/a.md"}, {File: "plan/b.md"}}) {
 		t.Fatalf("documents = %v", got)
 	}
 }

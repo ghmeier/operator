@@ -20,7 +20,7 @@ type rollout struct {
 	lastActive             time.Time
 	turnOpen               bool
 	pullRequests           []agentsessions.PullRequestReference
-	documents              []string
+	documents              []agentsessions.DocumentReference
 }
 
 type record struct {

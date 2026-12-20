@@ -29,7 +29,7 @@ func TestSessionsFromSeveralProvidersMarkTheirPullRequestsAndMessagesGoToTheirOw
 	editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
 
 	for _, title := range []string{fixture.signIn.Title, fixture.tidy.Title} {
-		if line := lineWith(model, title); !strings.Contains(line, sessionMark) {
+		if line := lineWith(model, title); !strings.Contains(line, defaultMark) {
 			t.Fatalf("line = %q, expected the mark", line)
 		}
 	}
@@ -44,13 +44,28 @@ func TestSessionsFromSeveralProvidersMarkTheirPullRequestsAndMessagesGoToTheirOw
 	}
 }
 
+func TestSessionsReportingARepositoryByOwnerAndByNameBothMarkTheirPullRequests(t *testing.T) {
+	fixture := newBoardFixture()
+	named := onBranch("claude-session", fixture.source.Name, fixture.signIn.HeadBranch)
+	owned := onBranch("external-session", fixture.source.Owner+"/"+fixture.source.Name, fixture.tidy.HeadBranch)
+	fixture.second = &fakeProvider{sessions: []Session{owned}}
+
+	model := fixture.start(t, &fakeProvider{sessions: []Session{named}})
+
+	for _, title := range []string{fixture.signIn.Title, fixture.tidy.Title} {
+		if line := lineWith(model, title); !strings.Contains(line, defaultMark) {
+			t.Fatalf("line = %q, expected the mark", line)
+		}
+	}
+}
+
 func TestSessionsOfTheWorkingProvidersStillShowWhenAnotherProviderFails(t *testing.T) {
 	fixture := newBoardFixture()
 	fixture.second = &fakeProvider{listErr: errors.New("the second tool is broken")}
 
 	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
 
-	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, sessionMark) {
+	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected the mark", line)
 	}
 }

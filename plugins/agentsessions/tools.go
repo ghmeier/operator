@@ -35,7 +35,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
-			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, and the apl documents, as paths within .apl.",
+			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the apl documents, as paths within .apl, and, when the provider knows them, its page and its last reply.",
 			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
@@ -71,6 +71,8 @@ type sessionSummary struct {
 	LastActive   time.Time `json:"last_active"`
 	PullRequests []string  `json:"pull_requests"`
 	Documents    []string  `json:"documents"`
+	URL          string    `json:"url,omitempty"`
+	LastReply    string    `json:"last_reply,omitempty"`
 }
 
 func listSessions(provider Provider) (any, error) {
@@ -85,9 +87,14 @@ func listSessions(provider Provider) (any, error) {
 		for position, reference := range session.PullRequests {
 			mentioned[position] = fmt.Sprintf("%s#%d", reference.Repository, reference.Number)
 		}
+		documents := make([]string, len(session.Documents))
+		for position, reference := range session.Documents {
+			documents[position] = reference.String()
+		}
 		summaries[index] = sessionSummary{
 			ID: session.ID, Provider: session.Provider, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
-			Status: session.Status, LastActive: session.LastActive, PullRequests: mentioned, Documents: append([]string{}, session.Documents...),
+			Status: session.Status, LastActive: session.LastActive, PullRequests: mentioned, Documents: documents,
+			URL: session.URL, LastReply: session.LastReply.Text,
 		}
 	}
 	return summaries, nil

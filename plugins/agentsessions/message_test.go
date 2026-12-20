@@ -62,6 +62,9 @@ func TestMessageActionSendsTheEditedTextToTheSession(t *testing.T) {
 	if len(provider.sent) != 1 || provider.sent[0].session.ID != session.ID || provider.sent[0].text != edited {
 		t.Fatalf("sent = %+v, expected %q to %s", provider.sent, edited, session.Name)
 	}
+	if !strings.Contains(statusLine(model), "Sent to "+session.Name) {
+		t.Fatalf("status = %q", statusLine(model))
+	}
 }
 
 func TestMessageActionSendsNothingWhenTheTextIsSavedUnchangedOrEmptied(t *testing.T) {

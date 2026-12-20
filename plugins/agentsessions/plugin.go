@@ -42,21 +42,24 @@ func windowCommandCheck(windowCommand []string) plugin.Check {
 func (*agentSessionsPlugin) Flags(*flag.FlagSet) {}
 
 func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section)
+	settings, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}
-	members, err := newNamedProviders(settings.providers, ProviderSettings{RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
+	members, err := newNamedProviders(settings.providers, ProviderSettings{Command: settings.command, RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
 	if err != nil {
 		return err
 	}
+	answersByTool := reachesToolServer(members[0].provider)
 	for index, member := range members {
 		host.AddChecksOf(member.provider)
-		if host.ToolServerURL() != "" {
+		if host.ToolServerURL() != "" && reachesToolServer(member.provider) {
 			members[index].provider = replyLineProvider{Provider: member.provider}
 		}
 	}
-	provider := combinedProvider{members: members}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now())}
+	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
+	starter.answersByTool = answersByTool
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}
@@ -64,17 +67,19 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		if len(settings.windowCommand) > 0 {
 			host.AddCheck(windowCommandCheck(settings.windowCommand))
 		}
-		host.AddTool(newSessionStarter(provider, settings.windowCommand, sessions.now).tool())
+		host.AddTool(starter.tool())
 	}
 	if host.Enabled(pullrequests.BoardName) {
-		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider))
+		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider, settings.mark))
 		host.AddAction(pullrequests.BoardName, pullRequestMessageAction(provider))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))
+		host.AddAction(pullrequests.BoardName, openAction("s"))
 	}
 	if host.Enabled(agentplans.BoardName) {
-		host.AddColumn(agentplans.BoardName, planColumn(provider))
+		host.AddColumn(agentplans.BoardName, planColumn(provider, settings.mark))
 		host.AddAction(agentplans.BoardName, planMessageAction(provider))
 		host.AddAction(agentplans.BoardName, commentAction(provider))
+		host.AddAction(agentplans.BoardName, openAction("o"))
 	}
 	return nil
 }

@@ -1,6 +1,10 @@
 package agentsessions
 
-import "time"
+import (
+	"path"
+	"strings"
+	"time"
+)
 
 type Status string
 
@@ -12,8 +16,25 @@ const (
 )
 
 type PullRequestReference struct {
-	Repository string
-	Number     int
+	Repository string `json:"repository"`
+	Number     int    `json:"number"`
+}
+
+type DocumentReference struct {
+	Repository string `json:"repository"`
+	File       string `json:"file"`
+}
+
+func (reference DocumentReference) String() string {
+	if reference.Repository == "" {
+		return reference.File
+	}
+	return reference.Repository + ":" + reference.File
+}
+
+type Reply struct {
+	Text string
+	At   time.Time
 }
 
 type Session struct {
@@ -25,5 +46,14 @@ type Session struct {
 	Status       Status
 	LastActive   time.Time
 	PullRequests []PullRequestReference
-	Documents    []string
+	Documents    []DocumentReference
+	URL          string
+	LastReply    Reply
+}
+
+func sameRepository(first, second string) bool {
+	if !strings.Contains(first, "/") || !strings.Contains(second, "/") {
+		return path.Base(first) == path.Base(second)
+	}
+	return first == second
 }

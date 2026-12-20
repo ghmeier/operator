@@ -125,6 +125,19 @@ func ResolveInDirectory(path, directory string) (string, error) {
 	return expanded, nil
 }
 
+func ResolveCommand(command []string, resolvePath func(path string) (string, error)) ([]string, error) {
+	resolved := slices.Clone(command)
+	if len(resolved) == 0 || !strings.Contains(resolved[0], "/") {
+		return resolved, nil
+	}
+	program, err := resolvePath(resolved[0])
+	if err != nil {
+		return nil, fmt.Errorf("cannot resolve %q: %w", resolved[0], err)
+	}
+	resolved[0] = program
+	return resolved, nil
+}
+
 func Load(path string) (*File, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -386,11 +399,14 @@ repositories = ["your-organization/your-repository"]
 # [agent_sessions]
 # Where sessions come from, in order: every listed provider's sessions show on the boards, a message
 # goes to the provider of its session, and start_session starts a session with the first one.
-# "claude" and "codex" are supported; each uses the login of its own program. A message to a Codex
+# "claude", "codex", and "external" are supported; each uses the login of its own program. A message to a Codex
 # session is queued until that session is next open in a terminal. Leave it out to use every supported
 # provider whose program is installed. The older single-name key, provider = "claude", still works
 # but cannot be set together with providers.
 # providers = ["claude", "codex"]
+# A third provider, "external", is a program of your own that lists sessions, sends them messages, and
+# starts them; the README describes what it must do. Setting command adds it to the default providers.
+# command = ["~/bin/agents"]
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
 # The command that opens a new terminal window or tab for a session that the start_session tool starts.
@@ -399,6 +415,9 @@ repositories = ["your-organization/your-repository"]
 # session ends; operator stops it after two minutes. Leave it out to turn start_session off. For a kitty
 # tab (needs remote control on in kitty.conf; see the README):
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
+# What marks a pull request or document that has a session. Empty leaves only the ⚡ of a busy session and
+# the ❗ of one that waits for you. Default "🤖".
+# mark = "🤖"
 
 # Only read when "operator" is in the plugins list above. Needs [mcp] address above, because the
 # operator agent reads the board through opr's tools. It wakes an agent when a pull request's CI fails, a

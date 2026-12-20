@@ -16,7 +16,19 @@ type Provider interface {
 	StartCommand(name, prompt string) []string
 }
 
+type toolServerReacher interface{ ReachesToolServer() bool }
+
+func reachesToolServer(provider Provider) bool {
+	reacher, says := provider.(toolServerReacher)
+	return !says || reacher.ReachesToolServer()
+}
+
+type configurationValidator interface {
+	Validate() error
+}
+
 type ProviderSettings struct {
+	Command       []string
 	RelayModel    string
 	ToolServerURL string
 }
@@ -65,6 +77,11 @@ func newNamedProviders(configured configuredProviders, settings ProviderSettings
 		if err != nil {
 			return nil, err
 		}
+		if validator, validates := provider.(configurationValidator); validates {
+			if err := validator.Validate(); err != nil {
+				return nil, err
+			}
+		}
 		built[index] = namedProvider{name: name, provider: provider}
 	}
 	return built, nil
@@ -93,6 +110,7 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 
 type combinedProvider struct {
 	members []namedProvider
+	replies *replyWatcher
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -121,6 +139,9 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 	}
 	if len(errs) == len(combined.members) {
 		return nil, errors.Join(errs...)
+	}
+	if combined.replies != nil {
+		combined.replies.publishNewReplies(sessions)
 	}
 	return sessions, nil
 }
