@@ -25,6 +25,7 @@ type fakeProvider struct {
 	sent     []sentMessage
 	sendErr  error
 	listErr  error
+	queued   bool
 	settings ProviderSettings
 }
 
@@ -48,6 +49,8 @@ func (provider *fakeProvider) Send(session Session, message string) error {
 	provider.sent = append(provider.sent, sentMessage{session: session, text: message})
 	return provider.sendErr
 }
+
+func (provider *fakeProvider) QueuesMessages() bool { return provider.queued }
 
 func (provider *fakeProvider) StartCommand(name, prompt string) []string {
 	return []string{"fake-agent", "--name", name, prompt}

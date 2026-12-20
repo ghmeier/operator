@@ -291,6 +291,7 @@ neither restores nor saves that facet.
 An action is a key and a `Run` function. `Run` does not do the work. It returns a
 `plugin.Effect` that describes it, and the host carries it out: `Notice` goes in the status
 line, `Command` runs on a background goroutine and a returned error shows as `Failed: ...`,
+`SuccessNotice` replaces the status line once `Command` has succeeded,
 `Confirm` asks a question first, `Choice` asks for one of a few keyed options and applies the
 effect that its `Pick` returns for the one chosen, `Refresh` reloads the board after the command
 succeeds, `After` starts a command once `Command` has succeeded, and `Screen` opens a view that

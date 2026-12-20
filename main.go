@@ -18,6 +18,7 @@ import (
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
 	_ "github.com/ghmeier/operator/plugins/agentsessions"
 	_ "github.com/ghmeier/operator/plugins/agentsessions/claude"
+	_ "github.com/ghmeier/operator/plugins/agentsessions/codex"
 	_ "github.com/ghmeier/operator/plugins/events"
 	_ "github.com/ghmeier/operator/plugins/operator"
 	_ "github.com/ghmeier/operator/plugins/operator/claude"

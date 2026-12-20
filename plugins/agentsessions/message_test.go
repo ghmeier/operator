@@ -121,3 +121,16 @@ func TestMessageActionShowsTheFailureWhenTheSendFails(t *testing.T) {
 		t.Fatalf("status = %q", status)
 	}
 }
+
+func TestMessageActionSaysQueuedWhenTheProviderOnlyQueuesMessages(t *testing.T) {
+	fixture := newBoardFixture()
+	session := fixture.mentioning("storefront-1", fixture.signIn)
+	model := fixture.start(t, &fakeProvider{sessions: []Session{session}, queued: true})
+	editorWrites(t, prefillFor(fixture)+"\n\nHello.")
+
+	plugintest.Press(t, model, "c")
+
+	if status := statusLine(model); !strings.Contains(status, "Queued for "+session.Name) {
+		t.Fatalf("status = %q", status)
+	}
+}

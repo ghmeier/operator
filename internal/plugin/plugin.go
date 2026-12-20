@@ -211,17 +211,18 @@ type Choice struct {
 }
 
 type Effect struct {
-	Notice     string
-	Then       tea.Cmd
-	Choice     *Choice
-	Confirm    string
-	Command    func() error
-	Refresh    bool
-	RefreshRow Row
-	After      tea.Cmd
-	Copy       string
-	Screen     Screen
-	Edit       *Edit
+	Notice        string
+	Then          tea.Cmd
+	Choice        *Choice
+	Confirm       string
+	Command       func() error
+	SuccessNotice string
+	Refresh       bool
+	RefreshRow    Row
+	After         tea.Cmd
+	Copy          string
+	Screen        Screen
+	Edit          *Edit
 
 	openedOn *Selection
 }
