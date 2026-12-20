@@ -46,6 +46,8 @@ type listing struct {
 		PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
 		Documents    []agentsessions.DocumentReference    `json:"documents"`
 		URL          string                               `json:"url"`
+		Limited      bool                                 `json:"limited"`
+		ResetsAt     time.Time                            `json:"resets_at"`
 		LastReply    struct {
 			Text string    `json:"text"`
 			At   time.Time `json:"at"`
@@ -98,6 +100,10 @@ func (provider *provider) list() ([]agentsessions.Session, error) {
 			Status: statusOf(entry.Status), LastActive: entry.LastActive,
 			PullRequests: entry.PullRequests, Documents: entry.Documents,
 			URL: entry.URL, LastReply: agentsessions.Reply{Text: entry.LastReply.Text, At: entry.LastReply.At},
+			Limited: entry.Limited,
+		}
+		if entry.Limited {
+			sessions[index].LimitedUntil = entry.ResetsAt
 		}
 	}
 	return sessions, nil

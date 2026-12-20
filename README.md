@@ -433,6 +433,8 @@ and not that it was sent. Codex cannot name a session when it starts, so a sessi
 A pull request with one or more matching sessions gets a 🤖 at the end of its State column, followed by
 ⚡ when the latest session is busy and ❗ when it is blocked, waiting for you. Set `mark` to show something
 else in place of the 🤖; with `mark = ""`, only the ⚡ and ❗ are shown. A
+session that stopped because it reached its usage limit shows ⛔ in place of the ⚡ or ❗ until the limit resets (see
+[Usage limits](#usage-limits-and-handing-off-a-session)). A
 session matches a pull request when it has mentioned the pull request's address (operator reads the last
 2 MiB of the session's transcript under `~/.claude/projects`, or of its Codex rollout file), or when it is on the pull request's
 head branch in a checkout of the same repository. A session in a worktree counts as a session of the
@@ -479,6 +481,22 @@ The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull re
 session already works on, and a second start for the same pull request within 10 minutes, because a
 new session takes a while to show in the list.
 
+### Usage limits and handing off a session
+
+A Claude Code session is limited when the last thing in its transcript is a message saying it hit its usage limit,
+and a Codex session when its latest turn ended on a usage limit error or a rate limit that was reached. A session
+you write the program for reports it with `limited` and `resets_at`. A new message or turn clears the mark, and so
+does the reset time passing, the next time the board loads. `list_sessions` reports `limited` and, when it is known,
+`limited_until`.
+
+`H` on a row whose latest session is limited asks, for example, `Hand off "fix CI" from codex to claude?`, and on
+`y` opens a terminal tab with a session of the first provider in `providers` that is not the limited
+session's and can start sessions. It is offered on the pull request board and the plans board, needs
+`window_command`, and is never automatic. The new session starts in the limited session's directory, or the row's
+checkout when that no longer exists. Its prompt says another agent reached its usage limit, and names the
+branch, the pull request, the plan when one is known, and the limited session's last reply when its
+provider reports one (only `external` does).
+
 ### Sessions from another agent
 
 If your agents are not Claude Code or Codex, write a program that knows them and name it in `command`.
@@ -499,7 +517,7 @@ directory of the configuration file. `opr` adds one of these to the end of the c
 | --- | --- |
 | `list` | Prints the sessions as JSON. |
 | `send <id>` | Sends the message on its standard input to the session. |
-| `start <name> <prompt>` | Runs a new session in the window that `window_command` opened. Needed only when you set `window_command`, and only when `external` is the first provider. |
+| `start <name> <prompt>` | Runs a new session in the window that `window_command` opened. Needed only when you set `window_command`, and only when `external` is the first provider or the one an `H` hands a session to. |
 | `watch <id>` | Prints the session's conversation as it happens, until `opr` stops it. Needed only when you set `chat`. |
 
 `list` prints an object like this one. Only `id` is required:
@@ -515,9 +533,14 @@ directory of the configuration file. `opr` adds one of these to the end of the c
   "pull_requests": [{"repository": "acme/storefront", "number": 1}],
   "documents": [{"file": "plan/sign-in.md"}, {"repository": "acme/billing", "file": "plan/invoices.md"}],
   "url": "https://agents.example.com/41",
-  "last_reply": {"text": "Rebased it. CI is green.", "at": "2026-11-25T08:59:00Z"}
+  "last_reply": {"text": "Rebased it. CI is green.", "at": "2026-11-25T08:59:00Z"},
+  "limited": true,
+  "resets_at": "2026-11-25T14:00:00Z"
 }]}
 ```
+
+`limited` is true while the agent has stopped at its usage limit, and `resets_at` is an RFC 3339 time when it
+resumes; leave `resets_at` out when it is not known. Both are optional.
 
 `status` is `idle`, `busy`, or `blocked`, and anything else counts as unknown. Every `repository` is
 `owner/name`, but a session's can be the name alone when the program only knows a local checkout. A document's
@@ -690,7 +713,7 @@ The tools:
 | `enable_auto_merge` | Turns on auto-merge with a squash commit. It refuses a draft, and a pull request outside `agent_tiers`. |
 | `change_labels` | Adds and removes labels on a pull request by `add` and `remove` lists. The labels to add must already exist in the repository. It refuses a pull request outside `agent_tiers`, an empty change, and a label the repository does not define. |
 | `read_document` | An `.apl` document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
-| `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned. Needs `agent_sessions`. |
+| `list_sessions` | The live agent sessions, with the pull requests and the `.apl` documents each has mentioned, and whether each stopped at its usage limit. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Needs `agent_sessions`. |
 | `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), an apl document, or a repository, when no live session works on it. Needs `agent_sessions` and its `window_command`. |
 | `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[operator] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `operator`. |

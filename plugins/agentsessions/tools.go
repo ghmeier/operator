@@ -25,6 +25,11 @@ func (provider replyLineProvider) QueuesMessages() bool {
 	return queues && queuer.QueuesMessages()
 }
 
+func (provider replyLineProvider) Available() bool {
+	reporter, reports := provider.Provider.(availabilityReporter)
+	return !reports || reporter.Available()
+}
+
 func answerLine(sessionName string) string {
 	return fmt.Sprintf("To answer, call the opr tool reply with session %q. "+
 		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like opr-… are unrelated. "+
@@ -35,7 +40,7 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
-			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the apl documents, as paths within .apl, and, when the provider knows them, its page and its last reply.",
+			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the apl documents, as paths within .apl, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
 			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
@@ -62,17 +67,19 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 }
 
 type sessionSummary struct {
-	ID           string    `json:"id"`
-	Provider     string    `json:"provider"`
-	Name         string    `json:"name"`
-	Repository   string    `json:"repository"`
-	Branch       string    `json:"branch"`
-	Status       Status    `json:"status"`
-	LastActive   time.Time `json:"last_active"`
-	PullRequests []string  `json:"pull_requests"`
-	Documents    []string  `json:"documents"`
-	URL          string    `json:"url,omitempty"`
-	LastReply    string    `json:"last_reply,omitempty"`
+	ID           string     `json:"id"`
+	Provider     string     `json:"provider"`
+	Name         string     `json:"name"`
+	Repository   string     `json:"repository"`
+	Branch       string     `json:"branch"`
+	Status       Status     `json:"status"`
+	LastActive   time.Time  `json:"last_active"`
+	PullRequests []string   `json:"pull_requests"`
+	Documents    []string   `json:"documents"`
+	URL          string     `json:"url,omitempty"`
+	LastReply    string     `json:"last_reply,omitempty"`
+	Limited      bool       `json:"limited"`
+	LimitedUntil *time.Time `json:"limited_until,omitempty"`
 }
 
 func listSessions(provider Provider) (any, error) {
@@ -91,10 +98,14 @@ func listSessions(provider Provider) (any, error) {
 		for position, reference := range session.Documents {
 			documents[position] = reference.String()
 		}
+		var limitedUntil *time.Time
+		if session.Limited && !session.LimitedUntil.IsZero() {
+			limitedUntil = &session.LimitedUntil
+		}
 		summaries[index] = sessionSummary{
 			ID: session.ID, Provider: session.Provider, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
 			Status: session.Status, LastActive: session.LastActive, PullRequests: mentioned, Documents: documents,
-			URL: session.URL, LastReply: session.LastReply.Text,
+			URL: session.URL, LastReply: session.LastReply.Text, Limited: session.Limited, LimitedUntil: limitedUntil,
 		}
 	}
 	return summaries, nil

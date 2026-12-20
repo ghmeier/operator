@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,9 @@ type rollout struct {
 	id, repository, branch string
 	lastActive             time.Time
 	turnOpen               bool
+	directory              string
+	limited                bool
+	rates                  []*rateWindow
 	pullRequests           []agentsessions.PullRequestReference
 	documents              []agentsessions.DocumentReference
 }
@@ -39,9 +43,19 @@ type sessionMeta struct {
 	} `json:"git"`
 }
 
+type rateWindow struct {
+	UsedPercent float64 `json:"used_percent"`
+	ResetsAt    int64   `json:"resets_at"`
+}
+
 type payload struct {
-	Type    string `json:"type"`
-	Role    string `json:"role"`
+	Type       string `json:"type"`
+	Role       string `json:"role"`
+	RateLimits *struct {
+		Primary              *rateWindow     `json:"primary"`
+		Secondary            *rateWindow     `json:"secondary"`
+		RateLimitReachedType json.RawMessage `json:"rate_limit_reached_type"`
+	} `json:"rate_limits"`
 	Content []struct {
 		Text string `json:"text"`
 	} `json:"content"`
@@ -92,7 +106,7 @@ func readHeader(reader *bufio.Reader, path string) (rollout, error) {
 	if json.Unmarshal(first, &header) != nil || header.Type != "session_meta" || json.Unmarshal(header.Payload, &meta) != nil {
 		return rollout{}, fmt.Errorf("the rollout %s does not start with session_meta", path)
 	}
-	started := rollout{id: meta.ID, branch: meta.Git.Branch, repository: repositoryName(meta.Git.RepositoryURL, meta.Cwd)}
+	started := rollout{id: meta.ID, directory: meta.Cwd, branch: meta.Git.Branch, repository: repositoryName(meta.Git.RepositoryURL, meta.Cwd)}
 	var source string
 	started.personal = json.Unmarshal(meta.Source, &source) == nil && (source == "cli" || source == "vscode")
 	return started, nil
@@ -122,6 +136,7 @@ func (scanned *rollout) readItem(entry record) string {
 	if (entry.Type != "event_msg" && entry.Type != "response_item") || json.Unmarshal(entry.Payload, &item) != nil {
 		return ""
 	}
+	scanned.readLimit(entry, item)
 	switch {
 	case entry.Type == "event_msg" && item.Type == "task_started":
 		scanned.turnOpen = true
@@ -131,6 +146,53 @@ func (scanned *rollout) readItem(entry record) string {
 		return item.conversationText()
 	}
 	return ""
+}
+
+// These events can follow the one that reported the limit without being newer activity.
+var eventsThatKeepALimit = []string{"token_count", "error", "turn_failed", "turn.failed", "task_complete", "turn_aborted"}
+
+func (scanned *rollout) readLimit(entry record, item payload) {
+	switch {
+	case entry.Type == "event_msg" && item.Type == "token_count":
+		if item.RateLimits == nil {
+			return
+		}
+		scanned.rates = []*rateWindow{item.RateLimits.Primary, item.RateLimits.Secondary}
+		reached := strings.TrimSpace(string(item.RateLimits.RateLimitReachedType))
+		if reached != "" && reached != "null" && reached != `""` {
+			scanned.limited = true
+		}
+	case entry.Type == "event_msg" && (item.Type == "error" || item.Type == "turn_failed" || item.Type == "turn.failed"):
+		text := strings.ToLower(string(entry.Payload))
+		if strings.Contains(text, "usage_limit_reached") || strings.Contains(text, "usage limit") {
+			scanned.limited = true
+		}
+	case entry.Type == "event_msg" && slices.Contains(eventsThatKeepALimit, item.Type):
+	default:
+		scanned.limited = false
+	}
+}
+
+const nearlyFullPercent = 99
+
+func (scanned rollout) limitedUntil() time.Time {
+	var full, latest int64
+	for _, window := range scanned.rates {
+		if window == nil || window.ResetsAt <= 0 {
+			continue
+		}
+		latest = max(latest, window.ResetsAt)
+		if window.UsedPercent >= nearlyFullPercent {
+			full = max(full, window.ResetsAt)
+		}
+	}
+	if full == 0 {
+		full = latest
+	}
+	if full == 0 {
+		return time.Time{}
+	}
+	return time.Unix(full, 0)
 }
 
 func sessionNamesIn(path string) map[string]string {

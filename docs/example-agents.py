@@ -43,7 +43,7 @@ def send(session, text):
 def list_sessions():
     """Your agent: its sessions, and what each one works on."""
     reply = [message for message in messages() if message["from"] == "agent"][-1]
-    return {"sessions": [{
+    session = {
         "id": SESSION,
         "name": "Sign-in form",
         "repository": REPOSITORY,
@@ -53,7 +53,12 @@ def list_sessions():
         "pull_requests": [{"repository": REPOSITORY, "number": 1}],
         "url": "https://agents.example.com/41",
         "last_reply": {"text": reply["text"], "at": reply["at"]},
-    }]}
+    }
+    resets_at = os.environ.get("EXAMPLE_AGENTS_LIMIT_RESETS_AT")
+    if resets_at:
+        # A real agent sets these when the session stopped at its usage limit.
+        session.update({"limited": True, "resets_at": resets_at})
+    return {"sessions": [session]}
 
 
 def start(name, prompt):

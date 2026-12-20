@@ -80,3 +80,57 @@ func TestSendQueuesTheMessageOnTheSessionsThread(t *testing.T) {
 		t.Fatalf("commands = %q, error = %v, expected %q", fake.commands, err, expected)
 	}
 }
+
+func TestSessionsAreLimitedUntilTheResetOfTheWindowThatIsFullWhileTheTurnEndedOnTheLimit(t *testing.T) {
+	fake := installFakeCodex(t)
+	started := now.Add(-2 * time.Hour)
+	latest := now.Add(-time.Minute)
+	weeklyReset := now.Add(72 * time.Hour)
+	hourlyReset := now.Add(time.Hour)
+	fake.writeRollout(t, "limited", latest,
+		metaRecord("limited", "cli", "/work/operator", "main", "", started),
+		eventRecord("task_started", started),
+		errorRecord("usage_limit_reached", latest),
+		tokenCountRecord("primary", latest,
+			map[string]any{"used_percent": 100.0, "window_minutes": 10080, "resets_at": weeklyReset.Unix()},
+			map[string]any{"used_percent": 20.0, "window_minutes": 300, "resets_at": hourlyReset.Unix()}))
+
+	found := listSessions(t)
+
+	if len(found) != 1 || !found[0].Limited || !found[0].LimitedUntil.Equal(weeklyReset) || found[0].Directory != "/work/operator" {
+		t.Fatalf("sessions = %+v, expected limited until %v", found, weeklyReset)
+	}
+}
+
+func TestSessionsAreLimitedByATokenCountThatNamesTheLimitReachedWithoutAnErrorEvent(t *testing.T) {
+	fake := installFakeCodex(t)
+	started := now.Add(-2 * time.Hour)
+	reset := now.Add(time.Hour)
+	fake.writeRollout(t, "limited", now,
+		metaRecord("limited", "cli", "/work/operator", "main", "", started),
+		eventRecord("task_started", started),
+		tokenCountRecord("primary", now, map[string]any{"used_percent": 100.0, "window_minutes": 300, "resets_at": reset.Unix()}))
+
+	found := listSessions(t)
+
+	if len(found) != 1 || !found[0].Limited || !found[0].LimitedUntil.Equal(reset) {
+		t.Fatalf("sessions = %+v, expected limited until %v", found, reset)
+	}
+}
+
+func TestSessionsAreNotLimitedOnceANewTurnStartsAfterTheLimit(t *testing.T) {
+	fake := installFakeCodex(t)
+	started := now.Add(-2 * time.Hour)
+	fake.writeRollout(t, "resumed", now,
+		metaRecord("resumed", "cli", "/work/operator", "main", "", started),
+		eventRecord("task_started", started),
+		errorRecord("usage_limit_reached", started.Add(time.Minute)),
+		tokenCountRecord("primary", started.Add(time.Minute), map[string]any{"used_percent": 100.0, "resets_at": now.Add(time.Hour).Unix()}),
+		eventRecord("task_started", now))
+
+	found := listSessions(t)
+
+	if len(found) != 1 || found[0].Limited || !found[0].LimitedUntil.IsZero() {
+		t.Fatalf("sessions = %+v", found)
+	}
+}

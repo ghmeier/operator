@@ -133,6 +133,7 @@ func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 		session.Branch = scan.branch
 		session.PullRequests = scan.pullRequests
 		session.Documents = scan.documents
+		session.Limited, session.LimitedUntil = scan.limited, scan.limitedUntil
 		if !scan.lastActive.IsZero() {
 			session.LastActive = scan.lastActive
 		}
@@ -141,6 +142,7 @@ func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 		}
 	}
 	session.Repository = repositoryName(provider.cache, directory)
+	session.Directory = directory
 	return session, directory
 }
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/operator/internal/registry"
 )
@@ -116,6 +117,7 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 type combinedProvider struct {
 	members []namedProvider
 	replies *replyWatcher
+	now     func() time.Time
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -145,10 +147,24 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 	if len(errs) == len(combined.members) {
 		return nil, errors.Join(errs...)
 	}
+	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
 		combined.replies.publishNewReplies(sessions)
 	}
 	return sessions, nil
+}
+
+func (combined combinedProvider) clearPassedLimits(sessions []Session) {
+	now := time.Now()
+	if combined.now != nil {
+		now = combined.now()
+	}
+	for index, session := range sessions {
+		if session.Limited && !session.LimitedUntil.IsZero() && !now.Before(session.LimitedUntil) {
+			sessions[index].Limited = false
+			sessions[index].LimitedUntil = time.Time{}
+		}
+	}
 }
 
 func (combined combinedProvider) memberOf(session Session) (Provider, bool) {
@@ -185,6 +201,21 @@ func (combined combinedProvider) Watch(ctx context.Context, session Session, upd
 
 func (combined combinedProvider) StartCommand(name, prompt string) []string {
 	return combined.members[0].provider.StartCommand(name, prompt)
+}
+
+func (combined combinedProvider) handoffProvider(limited Session) (string, bool) {
+	for _, member := range combined.members {
+		if member.name == limited.Provider {
+			continue
+		}
+		if reporter, reports := member.provider.(availabilityReporter); reports && !reporter.Available() {
+			continue
+		}
+		if len(member.provider.StartCommand("probe", "probe")) > 0 {
+			return member.name, true
+		}
+	}
+	return "", false
 }
 
 func queuesMessages(provider Provider, session Session) bool {

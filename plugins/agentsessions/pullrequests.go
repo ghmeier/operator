@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -19,6 +20,18 @@ func pullRequestColumn(provider Provider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
 		return worksOnPullRequest(session, row.PullRequest)
 	}))
+}
+
+func pullRequestHandoff(row plugin.Row, limited Session) handoffSubject {
+	pullRequestRow := row.(pullrequests.Row)
+	pullRequest := pullRequestRow.PullRequest
+	return handoffSubject{
+		sessionName: fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
+		checkout:    pullRequestRow.Checkout,
+		branch:      pullRequest.HeadBranch,
+		pullRequest: pullRequest.URL,
+		plan:        firstPlanOf(limited),
+	}
 }
 
 func commentAction(provider Provider) plugin.Action {
