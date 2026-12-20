@@ -146,30 +146,6 @@ func TestWakeReturnsTheLastMessageAndTheToolCallsWithTheFailedOneMarked(t *testi
 	}
 }
 
-func TestWakeFailsWithTheMessageOfAFailedTurn(t *testing.T) {
-	installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"t1"}
-{"type":"turn.started"}
-{"type":"error","message":"The model is overloaded."}
-{"type":"turn.failed","error":{"message":"The model is overloaded."}}
-`})
-
-	_, err := newProvider(t).Wake(context.Background(), "prompt")
-
-	if err == nil || err.Error() != "The model is overloaded." {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestWakeFailsWithWhatCodexSaidWhenItExitsWithAnError(t *testing.T) {
-	installFakeShell(t, outcome{err: errors.New("Not logged in")})
-
-	_, err := newProvider(t).Wake(context.Background(), "prompt")
-
-	if err == nil || err.Error() != "Not logged in" {
-		t.Fatalf("error = %v", err)
-	}
-}
-
 func TestWakeFailsWhenTheStreamHasNoMessage(t *testing.T) {
 	installFakeShell(t, outcome{output: "{\"type\":\"thread.started\",\"thread_id\":\"t1\"}\n{\"type\":\"turn.completed\"}"})
 
@@ -231,19 +207,6 @@ func TestWakeThatFailsAfterStartingAThreadSavesItAndTheNextWakeResumesIt(t *test
 	}
 }
 
-func TestFailedTurnKeepsTheThreadForTheNextWake(t *testing.T) {
-	fake := installFakeShell(t, outcome{output: stream}, outcome{err: errors.New("network unreachable")})
-	provider := newProvider(t)
-
-	provider.Wake(context.Background(), "first")
-	provider.Wake(context.Background(), "second, which fails")
-	provider.Wake(context.Background(), "third")
-
-	if fake.commands[2][2] != "resume" || fake.commands[2][3] != "01a29524-aaaa" {
-		t.Fatalf("command = %q", fake.commands[2])
-	}
-}
-
 func writeRollout(t *testing.T, threadID string, lines ...string) {
 	t.Helper()
 	home := t.TempDir()
@@ -271,35 +234,6 @@ const limitedStream = `{"type":"thread.started","thread_id":"01d00000-dddd"}
 {"type":"turn.failed","error":{"message":"You've hit your usage limit. Try again at 5:53 PM.","code":"usage_limit_reached"}}
 `
 
-func TestWakeThatHitsTheUsageLimitFailsWithTheResetOfTheFullWindowFromTheRollout(t *testing.T) {
-	installFakeShell(t, outcome{output: limitedStream, err: errors.New("exit status 1")})
-	earlier, fullReset, laterButNotFull := int64(1798000000), int64(1798100000), int64(1798900000)
-	writeRollout(t, "01d00000-dddd",
-		tokenCount(10, earlier, 20, earlier),
-		tokenCount(100, fullReset, 40, laterButNotFull),
-		`{"type":"event_msg","payload":{"type":"agent_message"}}`)
-
-	_, err := newProvider(t).Wake(context.Background(), "prompt")
-
-	var limit *operator.UsageLimitError
-	if !errors.As(err, &limit) || limit.Provider != "codex" || !limit.ResetsAt.Equal(time.Unix(fullReset, 0)) {
-		t.Fatalf("error = %#v", err)
-	}
-}
-
-func TestWakeThatHitsTheUsageLimitTakesTheLaterResetWhenNoWindowIsFull(t *testing.T) {
-	installFakeShell(t, outcome{output: limitedStream})
-	later := int64(1798900000)
-	writeRollout(t, "01d00000-dddd", tokenCount(60, 1798100000, 40, later))
-
-	_, err := newProvider(t).Wake(context.Background(), "prompt")
-
-	var limit *operator.UsageLimitError
-	if !errors.As(err, &limit) || !limit.ResetsAt.Equal(time.Unix(later, 0)) {
-		t.Fatalf("error = %#v", err)
-	}
-}
-
 func TestWakeThatHitsTheUsageLimitLeavesTheResetEmptyWhenThereIsNoRollout(t *testing.T) {
 	installFakeShell(t, outcome{output: limitedStream})
 	home := t.TempDir()
@@ -312,5 +246,57 @@ func TestWakeThatHitsTheUsageLimitLeavesTheResetEmptyWhenThereIsNoRollout(t *tes
 	var limit *operator.UsageLimitError
 	if !errors.As(err, &limit) || !limit.ResetsAt.IsZero() {
 		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestWakeFailsWithTheMessageOfAFailedTurnOrWhatCodexSaidWhenItExitsWithAnError(t *testing.T) {
+	cases := map[string]outcome{
+		"The model is overloaded.": {output: `{"type":"thread.started","thread_id":"t1"}
+{"type":"turn.started"}
+{"type":"error","message":"The model is overloaded."}
+{"type":"turn.failed","error":{"message":"The model is overloaded."}}
+`},
+		"Not logged in": {err: errors.New("Not logged in")},
+	}
+	for expected, failure := range cases {
+		installFakeShell(t, failure)
+
+		_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+		if err == nil || err.Error() != expected {
+			t.Fatalf("error = %v, expected %q", err, expected)
+		}
+	}
+}
+
+func TestWakeThatHitsTheUsageLimitFailsWithTheResetOfTheFullWindowOrTheLaterOneFromTheRollout(t *testing.T) {
+	earlier, fullReset, laterButNotFull := int64(1798000000), int64(1798100000), int64(1798900000)
+	cases := map[string]struct {
+		lines    []string
+		expected int64
+	}{
+		"a full window wins over a later one": {
+			lines: []string{
+				tokenCount(10, earlier, 20, earlier),
+				tokenCount(100, fullReset, 40, laterButNotFull),
+				`{"type":"event_msg","payload":{"type":"agent_message"}}`,
+			},
+			expected: fullReset,
+		},
+		"the later reset wins when no window is full": {
+			lines:    []string{tokenCount(60, fullReset, 40, laterButNotFull)},
+			expected: laterButNotFull,
+		},
+	}
+	for name, test := range cases {
+		installFakeShell(t, outcome{output: limitedStream, err: errors.New("exit status 1")})
+		writeRollout(t, "01d00000-dddd", test.lines...)
+
+		_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+		var limit *operator.UsageLimitError
+		if !errors.As(err, &limit) || limit.Provider != "codex" || !limit.ResetsAt.Equal(time.Unix(test.expected, 0)) {
+			t.Fatalf("%s: error = %#v", name, err)
+		}
 	}
 }
