@@ -50,10 +50,14 @@ func withSession(sessions matchedSessions, question string, next func(session Se
 }
 
 func sendMessage(provider Provider, session Session, text string) plugin.Effect {
-	return plugin.Effect{
+	effect := plugin.Effect{
 		Notice:  "Sending to " + session.Name + "…",
 		Command: func() error { return provider.Send(session, text) },
 	}
+	if queuesMessages(provider, session) {
+		effect.SuccessNotice = "Queued for " + session.Name
+	}
+	return effect
 }
 
 func sessionOption(session Session) string {

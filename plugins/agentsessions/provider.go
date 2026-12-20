@@ -29,6 +29,10 @@ func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
 }
 
+type MessageQueuer interface {
+	QueuesMessages() bool
+}
+
 type availabilityReporter interface {
 	Available() bool
 }
@@ -121,15 +125,34 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 	return sessions, nil
 }
 
-func (combined combinedProvider) Send(session Session, message string) error {
+func (combined combinedProvider) memberOf(session Session) (Provider, bool) {
 	for _, member := range combined.members {
 		if member.name == session.Provider || (session.Provider == "" && len(combined.members) == 1) {
-			return member.provider.Send(session, message)
+			return member.provider, true
 		}
+	}
+	return nil, false
+}
+
+func (combined combinedProvider) Send(session Session, message string) error {
+	if member, found := combined.memberOf(session); found {
+		return member.Send(session, message)
 	}
 	return fmt.Errorf("session %s belongs to the provider %q, which is not in [%s] providers", session.Name, session.Provider, pluginName)
 }
 
 func (combined combinedProvider) StartCommand(name, prompt string) []string {
 	return combined.members[0].provider.StartCommand(name, prompt)
+}
+
+func queuesMessages(provider Provider, session Session) bool {
+	if combined, isCombined := provider.(combinedProvider); isCombined {
+		member, found := combined.memberOf(session)
+		if !found {
+			return false
+		}
+		provider = member
+	}
+	queuer, queues := provider.(MessageQueuer)
+	return queues && queuer.QueuesMessages()
 }

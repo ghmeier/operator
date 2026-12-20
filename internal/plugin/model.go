@@ -877,7 +877,7 @@ func (m *Model) execute(asked question) tea.Cmd {
 	}
 	if effect.Command != nil {
 		commands = append(commands, m.startCommand(index, effect.Command,
-			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow, after: effect.After, offered: offered}))
+			commandFinishedMessage{refresh: effect.Refresh, refreshRow: effect.RefreshRow, after: effect.After, offered: offered, successNotice: effect.SuccessNotice}))
 	}
 	if effect.Screen != nil {
 		commands = append(commands, m.openScreen(index, effect))

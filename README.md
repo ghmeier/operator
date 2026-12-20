@@ -95,7 +95,7 @@ repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts tha
 provider = "github"                # only "github" is supported; default "github"
 
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
-providers = ["claude"]             # sessions come from each listed provider; only "claude" is supported; default every supported provider that is installed
+providers = ["claude", "codex"]    # sessions come from each listed provider; "claude" and "codex" are supported; default every supported provider that is installed
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
@@ -340,9 +340,9 @@ on the document.
 
 ## Agent sessions
 
-The `agent_sessions` plugin finds the live Claude Code sessions (the ones `claude agents` lists)
-that are working on each pull request, and sends them a message. It is off until you add
-`"agent_sessions"` to `plugins`, it needs `claude` on your `PATH` and logged in, and it adds to the
+The `agent_sessions` plugin finds the live Claude Code sessions (the ones `claude agents` lists) and
+the Codex sessions that are working on each pull request, and sends them a message. It is off until you
+add `"agent_sessions"` to `plugins`, it needs `claude` or `codex` on your `PATH` and logged in, and it adds to the
 pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
 
 `providers` lists the tools whose sessions show, in order. A message goes to the provider that runs
@@ -351,9 +351,19 @@ each session's provider. When one provider fails to list its sessions, the other
 `providers` out to use every supported provider whose program is on your `PATH`, or `claude` when
 none is. `provider = "claude"` still works as a list of one; setting both keys is an error.
 
+Codex sessions come from the rollout files that Codex writes under `$CODEX_HOME/sessions` (`~/.codex`
+when it is not set): a session shows when its file changed in the last 24 hours and it was started from
+the terminal or the editor extension. Threads that `codex exec` runs, which include the operator
+agent's own, and the threads of subagents and reviews are left out. A session is named by its Codex
+thread name, or its id when it has none, and it is busy while a turn is open in a file that changed in the
+last 10 minutes. Codex has no blocked state. A message to a Codex session runs `codex queue`, which only
+queues it: it arrives when that session is next open in a terminal, so the board says `Queued for <name>`
+and not that it was sent. Codex cannot name a session when it starts, so a session started by
+`start_session` shows under its thread name or id, not the name `opr` chose.
+
 A pull request with one or more matching sessions gets a 🤖 at the end of its State column. A
 session matches a pull request when it has mentioned the pull request's address (operator reads the last
-2 MiB of the session's transcript under `~/.claude/projects`), or when it is on the pull request's
+2 MiB of the session's transcript under `~/.claude/projects`, or of its Codex rollout file), or when it is on the pull request's
 head branch in a checkout of the same repository. A session in a worktree counts as a session of the
 main checkout. On the plans board, a document is marked when a session in a checkout of the same
 repository has mentioned its `.apl` path; `c` there names the document, its file, its repository,
