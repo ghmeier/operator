@@ -185,6 +185,15 @@ func (github *provider) knownMergeState(url string, reported pullrequests.MergeS
 	return github.mergeStates[url]
 }
 
+func (github *provider) rememberMergeState(url string, state pullrequests.MergeState) {
+	github.mutex.Lock()
+	defer github.mutex.Unlock()
+	if github.mergeStates == nil {
+		github.mergeStates = map[string]pullrequests.MergeState{}
+	}
+	github.mergeStates[url] = state
+}
+
 func ciStateFrom(text string) pullrequests.CIState {
 	switch text {
 	case "SUCCESS":
@@ -303,12 +312,7 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 	found := response.Data.Repository.PullRequest
 	current := found.pullRequest(pr.Repository)
 	current.MergeState = github.knownMergeState(current.URL, current.MergeState)
-	github.mutex.Lock()
-	if github.mergeStates == nil {
-		github.mergeStates = map[string]pullrequests.MergeState{}
-	}
-	github.mergeStates[current.URL] = current.MergeState
-	github.mutex.Unlock()
+	github.rememberMergeState(current.URL, current.MergeState)
 	current.Merged = found.State == "MERGED"
 	return current, found.State == "OPEN", nil
 }
