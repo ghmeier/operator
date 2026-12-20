@@ -96,7 +96,7 @@ func run(ctx context.Context, directory, input string, arguments []string) ([]by
 		if message == "" {
 			message = err.Error()
 		}
-		return nil, commandError{message: message, cause: err}
+		return output, commandError{message: message, cause: err}
 	}
 	return output, nil
 }

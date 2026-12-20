@@ -94,15 +94,15 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 		return operator.Reply{}, err
 	}
 	output, err := shell.RunInWithInputContext(ctx, directory, "", provider.arguments(prompt, instructions, resume)...)
-	if err != nil {
-		return operator.Reply{}, err
-	}
-	reply, threadID, err := parseStream(output)
+	reply, threadID, parseErr := parseStream(output)
 	if threadID != "" && threadID != provider.threadID {
 		provider.threadID = threadID
 		_ = plugin.WriteStateFile(provider.settings.StatePath, threadDocument{ThreadID: threadID})
 	}
-	return reply, err
+	if err != nil {
+		return operator.Reply{}, err
+	}
+	return reply, parseErr
 }
 
 // codex exec reads standard input when it has any, so the prompt is an argument, and exec resume has

@@ -212,6 +212,23 @@ func TestWakeStartsANewThreadAndSavesItWhenResumingFindsNone(t *testing.T) {
 	}
 }
 
+func TestWakeThatFailsAfterStartingAThreadSavesItAndTheNextWakeResumesIt(t *testing.T) {
+	fake := installFakeShell(t, outcome{output: `{"type":"thread.started","thread_id":"01c00000-cccc"}
+{"type":"turn.failed","error":{"message":"usage limit"}}
+`, err: errors.New("usage limit")})
+	statePath := filepath.Join(t.TempDir(), "operator-provider.json")
+
+	_, firstErr := newProviderSavingTo(statePath).Wake(context.Background(), "first")
+	newProviderSavingTo(statePath).Wake(context.Background(), "second")
+
+	if firstErr == nil || firstErr.Error() != "usage limit" {
+		t.Fatalf("error = %v", firstErr)
+	}
+	if fake.commands[1][2] != "resume" || fake.commands[1][3] != "01c00000-cccc" {
+		t.Fatalf("command = %q", fake.commands[1])
+	}
+}
+
 func TestFailedTurnKeepsTheThreadForTheNextWake(t *testing.T) {
 	fake := installFakeShell(t, outcome{output: stream}, outcome{err: errors.New("network unreachable")})
 	provider := newProvider(t)
