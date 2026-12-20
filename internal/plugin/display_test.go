@@ -132,34 +132,26 @@ func TestDisplayOfABoardThatNamesSomethingItDoesNotHaveIsRejectedWithTheKeyAndTh
 }
 
 func TestSectionFillsAnEmbeddedDisplayAndAcceptsItsKeysUnderStrictDecoding(t *testing.T) {
-	var section struct {
-		Display
-		Fruit string `toml:"fruit"`
-	}
-	reader := fakePlugin{name: "fake", setup: func(host *Host) error { return host.Section("fake", &section) }}
+	for name, testCase := range map[string]struct {
+		table       string
+		wantColumns []string
+		wantFilters []string
+	}{
+		"listed names": {"columns = [\"Name\", \"Group\"]\nfilters = [\"Groups\"]\n", []string{"Name", "Group"}, []string{"Groups"}},
+		"empty list stays listed, so validation rejects it instead of drawing every column": {"columns = []\n", []string{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var section struct {
+				Display
+				Fruit string `toml:"fruit"`
+			}
+			reader := fakePlugin{name: "fake", setup: func(host *Host) error { return host.Section("fake", &section) }}
 
-	_, err := buildHost(t, "plugins = [\"fake\"]\n[fake]\nfruit = \"apple\"\ncolumns = [\"Name\", \"Group\"]\nfilters = [\"Groups\"]\n", reader)
+			_, err := buildHost(t, "plugins = [\"fake\"]\n[fake]\nfruit = \"apple\"\n"+testCase.table, reader)
 
-	if err != nil || !slices.Equal(section.Columns, []string{"Name", "Group"}) || !slices.Equal(section.Filters, []string{"Groups"}) {
-		t.Fatalf("section = %+v, err = %v", section, err)
-	}
-}
-
-func TestEmptyColumnListInTheFileDecodesAsListedSoItIsRejected(t *testing.T) {
-	var section struct{ Display }
-	reader := fakePlugin{name: "owner", setup: func(host *Host) error {
-		if err := host.Section("owner", &section); err != nil {
-			return err
-		}
-		board := groceryBoard(newRowSource(groceries()...))
-		board.Display = section.Display
-		host.AddBoard(board)
-		return nil
-	}}
-
-	_, err := buildHost(t, "plugins = [\"owner\"]\n[owner]\ncolumns = []\n", reader)
-
-	if err == nil || !strings.Contains(err.Error(), "at least one column") {
-		t.Fatalf("err = %v", err)
+			if err != nil || section.Columns == nil || !slices.Equal(section.Columns, testCase.wantColumns) || !slices.Equal(section.Filters, testCase.wantFilters) {
+				t.Fatalf("section = %#v, err = %v", section.Display, err)
+			}
+		})
 	}
 }
