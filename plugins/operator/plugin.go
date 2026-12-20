@@ -3,6 +3,7 @@ package operator
 import (
 	"flag"
 	"fmt"
+	"os"
 	"slices"
 	"time"
 
@@ -139,12 +140,8 @@ func buildProviders(host *plugin.Host, loaded settings) ([]namedProvider, error)
 			return nil, fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
 		}
 		if index == 0 {
-			earlierPath, err := host.StatePath(providerStateKind)
-			if err != nil {
-				return nil, fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
-			}
-			if err := adoptSavedConversation(earlierPath, statePath); err != nil {
-				return nil, fmt.Errorf("[%s] the agent's earlier conversation could not be moved to %s: %w", pluginName, statePath, err)
+			if err := takeOverEarlierConversation(host, statePath); err != nil {
+				return nil, err
 			}
 		}
 		provider, err := newProvider(name, ProviderSettings{
@@ -158,4 +155,18 @@ func buildProviders(host *plugin.Host, loaded settings) ([]namedProvider, error)
 		candidates = append(candidates, namedProvider{name: name, provider: provider})
 	}
 	return candidates, nil
+}
+
+func takeOverEarlierConversation(host *plugin.Host, statePath string) error {
+	earlierPath, err := host.StatePath(providerStateKind)
+	if err != nil {
+		return fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
+	}
+	if _, err := os.Stat(statePath); err == nil || !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Rename(earlierPath, statePath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("[%s] the agent's earlier conversation could not be moved to %s: %w", pluginName, statePath, err)
+	}
+	return nil
 }

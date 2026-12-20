@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +32,7 @@ type fallbackProvider struct {
 	recentReplies func(count int) []string
 
 	mutex     sync.Mutex
-	limits    map[string]providerLimit
+	limits    limitMarks
 	answering string
 }
 
@@ -42,39 +41,55 @@ type providerLimit struct {
 	until  time.Time
 }
 
+type limitMarks map[string]providerLimit
+
+func (marks limitMarks) active(name string, now time.Time) (providerLimit, bool) {
+	limit, marked := marks[name]
+	if marked && !now.Before(limit.until) {
+		delete(marks, name)
+		return providerLimit{}, false
+	}
+	return limit, marked
+}
+
+func (marks limitMarks) mark(name string, reason *UsageLimitError, now time.Time) providerLimit {
+	until := reason.ResetsAt
+	if !until.After(now) {
+		until = now.Add(limitWithoutResetPause)
+	}
+	limit := providerLimit{reason: reason, until: until}
+	marks[name] = limit
+	return limit
+}
+
+func earliestReset(limits []providerLimit) time.Time {
+	var earliest time.Time
+	for _, limit := range limits {
+		if earliest.IsZero() || limit.until.Before(earliest) {
+			earliest = limit.until
+		}
+	}
+	return earliest
+}
+
 func newFallbackProvider(candidates []namedProvider, publish func(events ...plugin.Event)) *fallbackProvider {
-	return &fallbackProvider{candidates: candidates, publish: publish, now: time.Now, limits: map[string]providerLimit{}}
+	return &fallbackProvider{candidates: candidates, publish: publish, now: time.Now, limits: limitMarks{}}
 }
 
 func (fallback *fallbackProvider) Wake(ctx context.Context, prompt string) (Reply, error) {
 	fallback.mutex.Lock()
 	defer fallback.mutex.Unlock()
 	now := fallback.now()
-	var skipped []*UsageLimitError
-	var earliest time.Time
+	var skipped []providerLimit
 	for _, candidate := range fallback.candidates {
-		if limit, limited := fallback.limits[candidate.name]; limited {
-			if now.Before(limit.until) {
-				skipped = append(skipped, limit.reason)
-				if earliest.IsZero() || limit.until.Before(earliest) {
-					earliest = limit.until
-				}
-				continue
-			}
-			delete(fallback.limits, candidate.name)
-		}
-		reply, err := candidate.provider.Wake(ctx, fallback.withHandoff(candidate.name, prompt, skipped, now))
-		var limit *UsageLimitError
-		if errors.As(err, &limit) {
-			until := limit.ResetsAt
-			if !until.After(now) {
-				until = now.Add(limitWithoutResetPause)
-			}
-			fallback.limits[candidate.name] = providerLimit{reason: limit, until: until}
+		if limit, limited := fallback.limits.active(candidate.name, now); limited {
 			skipped = append(skipped, limit)
-			if earliest.IsZero() || until.Before(earliest) {
-				earliest = until
-			}
+			continue
+		}
+		reply, err := candidate.provider.Wake(ctx, fallback.withHandoff(candidate.name, prompt, skipped))
+		var reason *UsageLimitError
+		if errors.As(err, &reason) {
+			skipped = append(skipped, fallback.limits.mark(candidate.name, reason, now))
 			continue
 		}
 		if err != nil {
@@ -83,51 +98,63 @@ func (fallback *fallbackProvider) Wake(ctx context.Context, prompt string) (Repl
 		fallback.announce(candidate.name, skipped)
 		return reply, nil
 	}
-	return Reply{}, fmt.Errorf("every operator agent has reached its usage limit; the earliest is back at %s", describeMoment(earliest, now))
+	return Reply{}, fmt.Errorf("every operator agent has reached its usage limit; the earliest is back at %s", describeMoment(earliestReset(skipped), now))
 }
 
-func (fallback *fallbackProvider) announce(name string, skipped []*UsageLimitError) {
-	previous := fallback.answering
+func (fallback *fallbackProvider) changesAnswering(name string, skipped []providerLimit) bool {
+	return name != fallback.answering && (fallback.answering != "" || len(skipped) > 0)
+}
+
+func (fallback *fallbackProvider) announce(name string, skipped []providerLimit) {
+	changed := fallback.changesAnswering(name, skipped)
 	fallback.answering = name
-	if name == previous || (previous == "" && len(skipped) == 0) {
+	if !changed {
 		return
 	}
 	summary := name + " is answering again"
 	if len(skipped) > 0 {
-		summary = skipped[0].Error() + "; " + name + " is answering"
+		summary = skipped[0].reason.Error() + "; " + name + " is answering"
 	}
 	fallback.publish(plugin.Event{Board: pluginName, Kind: eventProviderChanged, Summary: summary})
 }
 
-func (fallback *fallbackProvider) withHandoff(name, prompt string, skipped []*UsageLimitError, now time.Time) string {
-	previous := fallback.answering
-	if name == previous || (previous == "" && len(skipped) == 0) {
+func (fallback *fallbackProvider) withHandoff(name, prompt string, skipped []providerLimit) string {
+	if !fallback.changesAnswering(name, skipped) {
 		return prompt
 	}
-	var handoff strings.Builder
-	if previous == "" {
-		previous = skipped[0].Provider
-	}
-	fmt.Fprintf(&handoff, "Another agent, %s, was answering until now.", previous)
-	if len(skipped) > 0 {
-		fmt.Fprintf(&handoff, " %s.", skipped[0].Error())
-	} else {
-		fmt.Fprintf(&handoff, " You are answering again.")
-	}
-	handoff.WriteString(" You do not remember its conversation.")
 	var replies []string
 	if fallback.recentReplies != nil {
 		replies = fallback.recentReplies(handoffReplies)
 	}
-	if len(replies) > 0 {
-		handoff.WriteString(" Its latest summaries of what it did:\n")
-		for _, reply := range replies {
-			fmt.Fprintf(&handoff, "- %s\n", shortened(reply, handoffReplyLength))
+	previous := fallback.answering
+	var reason *UsageLimitError
+	if len(skipped) > 0 {
+		reason = skipped[0].reason
+		if previous == "" {
+			previous = reason.Provider
 		}
-	} else {
-		handoff.WriteString("\n")
 	}
-	return handoff.String() + "\n" + prompt
+	return handoffPrefix(previous, reason, replies) + "\n" + prompt
+}
+
+func handoffPrefix(previous string, reason *UsageLimitError, replies []string) string {
+	var handoff strings.Builder
+	fmt.Fprintf(&handoff, "Another agent, %s, was answering until now.", previous)
+	if reason != nil {
+		fmt.Fprintf(&handoff, " %s.", reason.Error())
+	} else {
+		handoff.WriteString(" You are answering again.")
+	}
+	handoff.WriteString(" You do not remember its conversation.")
+	if len(replies) == 0 {
+		handoff.WriteString("\n")
+		return handoff.String()
+	}
+	handoff.WriteString(" Its latest summaries of what it did:\n")
+	for _, reply := range replies {
+		fmt.Fprintf(&handoff, "- %s\n", shortened(reply, handoffReplyLength))
+	}
+	return handoff.String()
 }
 
 func shortened(text string, limit int) string {
@@ -152,14 +179,4 @@ func (loop *turnLoop) recentReplies(count int) []string {
 		}
 	}
 	return replies
-}
-
-func adoptSavedConversation(from, to string) error {
-	if _, err := os.Stat(to); err == nil || !os.IsNotExist(err) {
-		return err
-	}
-	if err := os.Rename(from, to); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
 }
