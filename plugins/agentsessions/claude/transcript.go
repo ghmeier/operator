@@ -7,6 +7,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +21,9 @@ const transcriptTail = 2 << 20
 type transcript struct {
 	directory, branch string
 	lastActive        time.Time
+	limited           bool
+	limitedUntil      time.Time
+	lastReply         agentsessions.Reply
 	pullRequests      []agentsessions.PullRequestReference
 	documents         []agentsessions.DocumentReference
 }
@@ -148,7 +154,42 @@ func readTranscript(path string) (transcript, error) {
 	return scanned, nil
 }
 
+const limitMessageLength = 300
+
+var limitPhrases = []string{"usage limit", "limit reached", "hit your limit"}
+
+var limitResetPattern = regexp.MustCompile(`(?i)limit reached\|(\d{9,})`)
+
+func limitIn(text string) (limited bool, resetsAt time.Time) {
+	lowered := strings.ToLower(text)
+	if len(text) > limitMessageLength || !slices.ContainsFunc(limitPhrases, func(phrase string) bool { return strings.Contains(lowered, phrase) }) {
+		return false, time.Time{}
+	}
+	if found := limitResetPattern.FindStringSubmatch(text); found != nil {
+		if seconds, err := strconv.ParseInt(found[1], 10, 64); err == nil {
+			return true, time.Unix(seconds, 0)
+		}
+	}
+	return true, time.Time{}
+}
+
+func (scanned *transcript) rememberReply(timestamp, text string) {
+	if stamp, err := time.Parse(time.RFC3339Nano, timestamp); err == nil && strings.TrimSpace(text) != "" {
+		scanned.lastReply = agentsessions.Reply{Text: text, At: stamp}
+	}
+}
+
 func (scanned *transcript) read(entry transcriptEntry) {
+	if (entry.Type == "user" || entry.Type == "assistant") && !entry.IsVirtual && !entry.IsMeta {
+		scanned.limited, scanned.limitedUntil = false, time.Time{}
+		if entry.Type == "assistant" {
+			text := entry.conversationText()
+			scanned.limited, scanned.limitedUntil = limitIn(text)
+			if !scanned.limited {
+				scanned.rememberReply(entry.Timestamp, text)
+			}
+		}
+	}
 	if entry.Directory != "" {
 		scanned.directory, scanned.branch = entry.Directory, entry.Branch
 	}

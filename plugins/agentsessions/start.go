@@ -21,8 +21,7 @@ import (
 const startCooldown = 10 * time.Minute
 
 type sessionStarter struct {
-	provider      Provider
-	answersByTool bool
+	provider      combinedProvider
 	windowCommand []string
 	now           func() time.Time
 
@@ -30,18 +29,20 @@ type sessionStarter struct {
 	startedAt map[string]time.Time
 }
 
-func newSessionStarter(provider Provider, windowCommand []string, now func() time.Time) *sessionStarter {
+func newSessionStarter(provider combinedProvider, windowCommand []string, now func() time.Time) *sessionStarter {
 	return &sessionStarter{provider: provider, windowCommand: windowCommand, now: now, startedAt: map[string]time.Time{}}
 }
 
 type startSessionInput struct {
 	PullRequest string `json:"pull_request,omitempty" jsonschema:"the pull request's URL, as list_pull_requests reports it"`
 	Repository  string `json:"repository,omitempty" jsonschema:"a repository name as the boards show it, such as gazebo; alone, or with file for a document"`
-	File        string `json:"file,omitempty" jsonschema:"with repository: an apl document relative to .apl, as the agent plans board and read_document name it"`
+	File        string `json:"file,omitempty" jsonschema:"with repository: a document as the agent plans board and read_document name it"`
+	Provider    string `json:"provider,omitempty" jsonschema:"which agent starts the session: one of [agent_sessions] providers that can start sessions; empty means the first"`
 	Prompt      string `json:"prompt" jsonschema:"what happened and what the session should do"`
 }
 
 type startTarget struct {
+	provider     string
 	checkout     string
 	sessionName  string
 	subject      string
@@ -54,7 +55,7 @@ type startTarget struct {
 func (starter *sessionStarter) tool() plugin.Tool {
 	return plugin.Tool{
 		Name:        "start_session",
-		Description: "Opens a new terminal tab with an agent session for a pull request, an apl document, or a repository, in its checkout, when no live session works on it. Once it exists, use message_session instead.",
+		Description: "Opens a new terminal tab with an agent session for a pull request, a document the agent plans board lists, or a repository, in its checkout, when no live session works on it, with the first provider or the one named by provider. Once it exists, use message_session instead.",
 		Input:       startSessionInput{},
 		Run:         starter.run,
 	}
@@ -73,10 +74,15 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 	if prompt == "" {
 		return refuseStart("the prompt is empty")
 	}
+	member, err := starter.startingMember(input.Provider)
+	if err != nil {
+		return refuseStart("%v", err)
+	}
 	target, err := starter.resolve(call, input, prompt)
 	if err != nil {
 		return refuseStart("%v", err)
 	}
+	target.provider = member.name
 	if startedAt, recent := starter.claim(target.cooldownKey); recent {
 		return refuseStart("opr started a session for %s at %s, and it may still be starting", target.subject, startedAt.Format("15:04"))
 	}
@@ -180,6 +186,45 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 	}, nil
 }
 
+func (starter *sessionStarter) member(providerName string) (namedProvider, bool) {
+	for _, member := range starter.provider.members {
+		if member.name == providerName || providerName == "" {
+			return member, true
+		}
+	}
+	return namedProvider{}, false
+}
+
+func (starter *sessionStarter) startingMember(providerName string) (namedProvider, error) {
+	var starting []string
+	for _, member := range starter.provider.members {
+		if !canStartSessions(member.provider) {
+			continue
+		}
+		if providerName == "" || member.name == providerName {
+			return member, nil
+		}
+		starting = append(starting, member.name)
+	}
+	if providerName == "" {
+		return namedProvider{}, errors.New("no provider in [agent_sessions] providers can start sessions")
+	}
+	return namedProvider{}, fmt.Errorf("provider %q is not one that can start sessions; the ones that can are %s", providerName, strings.Join(starting, ", "))
+}
+
+func (starter *sessionStarter) startCommand(providerName, sessionName, prompt string) []string {
+	member, found := starter.member(providerName)
+	if !found {
+		return nil
+	}
+	return member.provider.StartCommand(sessionName, prompt)
+}
+
+func (starter *sessionStarter) answersByTool(providerName string) bool {
+	member, found := starter.member(providerName)
+	return found && answersThroughTool(starter.provider.toolServer, member.provider)
+}
+
 func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent bool) {
 	starter.mutex.Lock()
 	defer starter.mutex.Unlock()
@@ -213,14 +258,14 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 		return nil, fmt.Errorf("the checkout %s does not exist; no session was started", target.checkout)
 	}
 	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by opr %s.", prompt, target.introduction)
-	if starter.answersByTool {
+	if starter.answersByTool(target.provider) {
 		fullPrompt += " " + answerLine(target.sessionName)
 	}
 	commandLine := make([]string, 0, len(starter.windowCommand)+4)
 	for _, argument := range starter.windowCommand {
 		commandLine = append(commandLine, strings.ReplaceAll(argument, "{directory}", target.checkout))
 	}
-	commandLine = append(commandLine, starter.provider.StartCommand(target.sessionName, fullPrompt)...)
+	commandLine = append(commandLine, starter.startCommand(target.provider, target.sessionName, fullPrompt)...)
 	if _, err := shell.Run(commandLine...); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, fmt.Errorf("window_command did not return within %s; it must return once the window is open", shell.CommandTimeout)

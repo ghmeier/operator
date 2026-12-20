@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ghmeier/operator/internal/registry"
 )
@@ -116,6 +117,9 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 type combinedProvider struct {
 	members []namedProvider
 	replies *replyWatcher
+	now     func() time.Time
+
+	toolServer bool
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -130,7 +134,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		}()
 	}
 	waiting.Wait()
-	var sessions []Session
+	var sessions, unrelayed []Session
 	var errs []error
 	for index, member := range combined.members {
 		if failures[index] != nil {
@@ -140,15 +144,32 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		for _, session := range results[index] {
 			session.Provider = member.name
 			sessions = append(sessions, session)
+			if !answersThroughTool(combined.toolServer, member.provider) {
+				unrelayed = append(unrelayed, session)
+			}
 		}
 	}
 	if len(errs) == len(combined.members) {
 		return nil, errors.Join(errs...)
 	}
+	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
-		combined.replies.publishNewReplies(sessions)
+		combined.replies.publishNewReplies(unrelayed)
 	}
 	return sessions, nil
+}
+
+func (combined combinedProvider) clearPassedLimits(sessions []Session) {
+	now := time.Now()
+	if combined.now != nil {
+		now = combined.now()
+	}
+	for index, session := range sessions {
+		if session.Limited && !session.LimitedUntil.IsZero() && !now.Before(session.LimitedUntil) {
+			sessions[index].Limited = false
+			sessions[index].LimitedUntil = time.Time{}
+		}
+	}
 }
 
 func (combined combinedProvider) memberOf(session Session) (Provider, bool) {
@@ -185,6 +206,25 @@ func (combined combinedProvider) Watch(ctx context.Context, session Session, upd
 
 func (combined combinedProvider) StartCommand(name, prompt string) []string {
 	return combined.members[0].provider.StartCommand(name, prompt)
+}
+
+func (combined combinedProvider) handoffProvider(limited Session) (string, bool) {
+	for _, member := range combined.members {
+		if member.name == limited.Provider {
+			continue
+		}
+		if reporter, reports := member.provider.(availabilityReporter); reports && !reporter.Available() {
+			continue
+		}
+		if canStartSessions(member.provider) {
+			return member.name, true
+		}
+	}
+	return "", false
+}
+
+func canStartSessions(provider Provider) bool {
+	return len(provider.StartCommand("probe", "probe")) > 0
 }
 
 func queuesMessages(provider Provider, session Session) bool {

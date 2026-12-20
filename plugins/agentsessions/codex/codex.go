@@ -109,6 +109,10 @@ func (provider provider) describe(file rolloutFile, names map[string]string, now
 	if rollout.turnOpen && now.Sub(file.info.ModTime()) < busyWindow {
 		status = agentsessions.StatusBusy
 	}
+	var limitedUntil time.Time
+	if rollout.limited {
+		limitedUntil = rollout.limitedUntil()
+	}
 	return agentsessions.Session{
 		ID:           rollout.id,
 		Name:         name,
@@ -118,6 +122,10 @@ func (provider provider) describe(file rolloutFile, names map[string]string, now
 		LastActive:   rollout.lastActive,
 		PullRequests: rollout.pullRequests,
 		Documents:    rollout.documents,
+		LastReply:    rollout.lastReply,
+		Directory:    rollout.directory,
+		Limited:      rollout.limited,
+		LimitedUntil: limitedUntil,
 	}, true
 }
 

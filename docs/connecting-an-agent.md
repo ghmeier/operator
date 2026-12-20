@@ -63,6 +63,15 @@ when your parent process is gone.
 
 If your agent only knows pull request numbers, look the branch up, for example with `gh`.
 
+## Report a usage limit
+
+When your agent stops because it reached a usage limit, print `"limited": true` on that session, with
+`"resets_at"` set to an RFC 3339 time when you know when it resumes. `opr` shows ⛔ on the pull request or
+document, and `H` offers to start the same work in a session of another provider, with the branch, the pull
+request, and the session's `last_reply` in its prompt. Stop printing `limited` once the session works again.
+`opr` stops showing the mark by itself when `resets_at` has passed. To see it with the example, set
+`EXAMPLE_AGENTS_LIMIT_RESETS_AT` to a time in the future, such as `2099-01-01T00:00:00Z`.
+
 ## Decide what counts as a session
 
 If your agents start other agents, choose whether to list those too. Listing only the one you talk to, with the

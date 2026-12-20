@@ -30,3 +30,24 @@ func TestAReplyIsPublishedOnceWhenItCameAfterOprStarted(t *testing.T) {
 		t.Fatalf("detail = %q", detail)
 	}
 }
+
+func TestAReplyIsPublishedOnlyForSessionsWhoseProviderDoesNotAnswerThroughTheToolServer(t *testing.T) {
+	fixture := newBoardFixture()
+	fixture.now = func() time.Time { return time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC) }
+	repliedAt := fixture.now().Add(time.Minute)
+	listener := &eventListener{}
+	reaching := fixture.mentioning("reaching", fixture.signIn)
+	reaching.LastReply = Reply{Text: "From the transcript.", At: repliedAt}
+	external := fixture.mentioning("external", fixture.tidy)
+	external.LastReply = Reply{Text: "From the external program.", At: repliedAt}
+	fixture.second = &fakeProvider{sessions: []Session{external}, remote: true}
+	client := fixture.serve(t, &fakeProvider{sessions: []Session{reaching}}, listener.plugin())
+
+	client.Call(t, "list_sessions", nil)
+
+	eventually(t, "the external reply", func() bool { return len(listener.received()) == 1 })
+	client.Call(t, "list_sessions", nil)
+	if events := listener.received(); len(events) != 1 || events[0].Summary != "external: From the external program." {
+		t.Fatalf("events = %+v", events)
+	}
+}

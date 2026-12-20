@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -463,5 +464,64 @@ func TestSendListsTheSessionsAfreshEvenWhenAListingIsReusable(t *testing.T) {
 
 	if err != nil || *listings != 2 {
 		t.Fatalf("listings = %d, error = %v, expected 2", *listings, err)
+	}
+}
+
+func TestSessionsAreLimitedWhenTheLastAssistantRecordSaysTheUsageLimitWasReached(t *testing.T) {
+	resetsAt := startedAt.Add(3 * time.Hour)
+	for name, message := range map[string]struct {
+		text     string
+		expected time.Time
+	}{
+		"with a machine readable reset": {text: fmt.Sprintf("Claude AI usage limit reached|%d", resetsAt.Unix()), expected: resetsAt},
+		"with a reset for people":       {text: "You've hit your limit · resets 3pm (America/New_York)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := installFakeClaude(t)
+			fake.agents = []map[string]any{listed("id-1", "storefront-1", "/work", "idle")}
+			fake.writeTranscript(t, "id-1",
+				entry("/work", "main", startedAt, "Fix the lint step"),
+				rawEntry("/work", "main", startedAt.Add(time.Minute), conversationFields("assistant", map[string]any{"type": "text", "text": message.text})))
+
+			sessions := sessionsOf(t)
+
+			if !sessions[0].Limited || !sessions[0].LimitedUntil.Equal(message.expected) || sessions[0].Directory != "/work" {
+				t.Fatalf("session = %+v, expected limited until %v", sessions[0], message.expected)
+			}
+		})
+	}
+}
+
+func TestSessionsAreNotLimitedWhenAnythingFollowsTheLimitMessage(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/work", "idle")}
+	fake.writeTranscript(t, "id-1",
+		rawEntry("/work", "main", startedAt, conversationFields("assistant", map[string]any{"type": "text", "text": "You've hit your limit · resets 3pm"})),
+		entry("/work", "main", startedAt.Add(time.Hour), "Continue"))
+
+	sessions := sessionsOf(t)
+
+	if sessions[0].Limited {
+		t.Fatalf("session = %+v", sessions[0])
+	}
+}
+
+func TestSessionsTakeTheLastReplyFromTheLastAssistantMessageThatIsNotAUsageLimit(t *testing.T) {
+	fake := installFakeClaude(t)
+	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
+	answered := startedAt.Add(time.Minute)
+	assistant := func(at time.Time, text string) string {
+		return rawEntry("/launch", "main", at, conversationFields("assistant", map[string]any{"type": "text", "text": text}))
+	}
+	fake.writeTranscript(t, "id-1",
+		entry("/launch", "main", startedAt, "Fix the lint step."),
+		assistant(answered.Add(-time.Second), "First answer."),
+		assistant(answered, "Fixed it.\nCI is green."),
+		assistant(answered.Add(time.Minute), "Claude usage limit reached."))
+
+	sessions := sessionsOf(t)
+
+	if reply := sessions[0].LastReply; reply.Text != "Fixed it.\nCI is green." || !reply.At.Equal(answered) {
+		t.Fatalf("reply = %+v", reply)
 	}
 }

@@ -160,3 +160,21 @@ func TestWatchRefusesAMessageThatDoesNotSayWhoItIsFrom(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestSessionsReadLimitedAndWhenTheLimitEnds(t *testing.T) {
+	programPrints(t, `{"sessions": [
+		{"id": "a", "limited": true, "resets_at": "2026-12-20T15:00:00Z"},
+		{"id": "b", "limited": true},
+		{"id": "c"}
+	]}`, nil)
+
+	sessions, err := newTestProvider(t).Sessions()
+
+	resetsAt := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
+	if err != nil || len(sessions) != 3 {
+		t.Fatalf("sessions = %+v, err = %v", sessions, err)
+	}
+	if !sessions[0].Limited || !sessions[0].LimitedUntil.Equal(resetsAt) || !sessions[1].Limited || !sessions[1].LimitedUntil.IsZero() || sessions[2].Limited {
+		t.Fatalf("sessions = %+v, expected the first limited until %v, the second limited without a time, the third not limited", sessions, resetsAt)
+	}
+}

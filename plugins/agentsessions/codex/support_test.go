@@ -92,3 +92,15 @@ func indexLine(id, name string) string {
 	line, _ := json.Marshal(map[string]any{"id": id, "thread_name": name, "updated_at": now.Format(time.RFC3339Nano)})
 	return string(line)
 }
+
+func errorRecord(code string, at time.Time) string {
+	return rolloutRecord("event_msg", at, map[string]any{"type": "error", "message": "You've hit your usage limit.", "codex_error_info": code})
+}
+
+func tokenCountRecord(reachedType any, at time.Time, windows ...map[string]any) string {
+	limits := map[string]any{"limit_id": "codex", "rate_limit_reached_type": reachedType, "primary": nil, "secondary": nil}
+	for index, window := range windows {
+		limits[[]string{"primary", "secondary"}[index]] = window
+	}
+	return rolloutRecord("event_msg", at, map[string]any{"type": "token_count", "rate_limits": limits})
+}

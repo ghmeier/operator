@@ -52,19 +52,17 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	answersByTool := reachesToolServer(members[0].provider)
 	for index, member := range members {
 		host.AddChecksOf(member.provider)
-		if host.ToolServerURL() != "" && reachesToolServer(member.provider) {
+		if answersThroughTool(host.ToolServerURL() != "", member.provider) {
 			members[index].provider = replyLineProvider{Provider: member.provider}
 		}
 	}
 	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
 		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now())}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, toolServer: host.ToolServerURL() != ""}
 	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
-	starter.answersByTool = answersByTool
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}
@@ -77,12 +75,14 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, pullRequestColumn(provider, settings.mark))
 		host.AddAction(pullrequests.BoardName, messageAction(provider, pullRequestTopic, settings.chat))
+		host.AddAction(pullrequests.BoardName, handoffAction(provider, starter, pullRequestHandoff))
 		host.AddAction(pullrequests.BoardName, commentAction(provider))
 		host.AddAction(pullrequests.BoardName, openAction("s"))
 	}
 	if host.Enabled(agentplans.BoardName) {
 		host.AddColumn(agentplans.BoardName, planColumn(provider, settings.mark))
 		host.AddAction(agentplans.BoardName, messageAction(provider, documentTopic, settings.chat))
+		host.AddAction(agentplans.BoardName, handoffAction(provider, starter, documentHandoff))
 		host.AddAction(agentplans.BoardName, commentAction(provider))
 		host.AddAction(agentplans.BoardName, openAction("o"))
 	}

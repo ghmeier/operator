@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -21,14 +22,16 @@ import (
 )
 
 type fakeProvider struct {
-	mutex    sync.Mutex
-	sessions []Session
-	sent     []sentMessage
-	sendErr  error
-	listErr  error
-	queued   bool
-	remote   bool
-	settings ProviderSettings
+	mutex       sync.Mutex
+	sessions    []Session
+	sent        []sentMessage
+	sendErr     error
+	listErr     error
+	queued      bool
+	program     string
+	cannotStart bool
+	remote      bool
+	settings    ProviderSettings
 
 	conversation []ChatUpdate
 	watchErr     error
@@ -61,7 +64,10 @@ func (provider *fakeProvider) QueuesMessages() bool { return provider.queued }
 func (provider *fakeProvider) ReachesToolServer() bool { return !provider.remote }
 
 func (provider *fakeProvider) StartCommand(name, prompt string) []string {
-	return []string{"fake-agent", "--name", name, prompt}
+	if provider.cannotStart {
+		return nil
+	}
+	return []string{cmp.Or(provider.program, "fake-agent"), "--name", name, prompt}
 }
 
 func registerTestProvider(t *testing.T, name string, factory ProviderFactory) {

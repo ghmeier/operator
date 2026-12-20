@@ -62,6 +62,9 @@ type Session struct {
 	Documents    []DocumentReference
 	URL          string
 	LastReply    Reply
+	Directory    string
+	Limited      bool
+	LimitedUntil time.Time
 }
 
 func sameRepository(first, second string) bool {

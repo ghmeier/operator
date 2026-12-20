@@ -14,6 +14,9 @@ type matcher func(session Session) bool
 type matchedSessions []Session
 
 func markOf(session Session, mark string) string {
+	if session.Limited {
+		return mark + "⛔"
+	}
 	switch session.Status {
 	case StatusBusy:
 		return mark + "⚡"
@@ -83,6 +86,9 @@ func matchingSessions(provider Provider, matchers map[string]matcher) (map[strin
 }
 
 func statusLabel(session Session) string {
+	if session.Limited {
+		return "limited"
+	}
 	if session.Status == StatusIdle || session.Status == StatusUnknown {
 		return ""
 	}

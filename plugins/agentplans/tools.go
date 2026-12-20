@@ -15,7 +15,7 @@ type readDocumentInput struct {
 func readDocumentTool() plugin.Tool {
 	return plugin.Tool{
 		Name:        "read_document",
-		Description: "Reads an apl document (a plan, research note, or handoff) that the agent plans board lists, by repository and file: its fields and its text without front matter.",
+		Description: "Reads a document (a plan, research note, or handoff) that the agent plans board lists, by repository and file: its fields and its text without front matter.",
 		Input:       readDocumentInput{},
 		ReadOnly:    true,
 		Run: func(call plugin.ToolCall) plugin.ToolResult {
