@@ -406,10 +406,13 @@ repositories = ["your-organization/your-repository"]
 # auto-merge for your approved pull requests. It never marks a pull request ready or merges it; when
 # you have to decide or do something, it raises a to-do on its own tab, which is saved across restarts.
 # [operator]
-# Where the agent comes from: "claude" or "codex"; each uses the login of its own command.
+# Where the agent comes from: "claude" or "codex"; each uses the login of its own command. A list, such
+# as ["claude", "codex"], is tried in order: when the provider answering reaches its usage limit, the
+# next one answers the same wake, and the first answers again once its limit resets. Each provider keeps
+# its own conversation. Names must be supported and listed once.
 # provider = "claude"
-# The model that runs each turn. Leaving it out uses the provider's default: "sonnet" for claude, and
-# whatever codex is set to use for codex.
+# The model that runs each turn, passed to every provider in the list. Leaving it out uses each
+# provider's default: "sonnet" for claude, and whatever codex is set to use for codex.
 # model = "sonnet"
 # How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
 # leaves it to the provider.

@@ -3,6 +3,7 @@ package operator
 import (
 	"flag"
 	"fmt"
+	"os"
 	"slices"
 	"time"
 
@@ -45,20 +46,23 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	if host.ToolServerURL() == "" {
 		return fmt.Errorf("[%s] needs [mcp] address, because the operator agent reads the board through opr's tools", pluginName)
 	}
-	providerStatePath, err := host.StatePath(providerStateKind)
-	if err != nil {
-		return fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
-	}
-	provider, err := newProvider(loaded.providerName, ProviderSettings{
-		Model: loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
-		Instructions: func() (string, error) { return instructionsFor(loaded) },
-		StatePath:    providerStatePath,
-	})
+	candidates, err := buildProviders(host, loaded)
 	if err != nil {
 		return err
 	}
-	host.AddChecksOf(provider)
+	for _, candidate := range candidates {
+		host.AddChecksOf(candidate.provider)
+	}
+	var provider Provider = candidates[0].provider
+	var fallback *fallbackProvider
+	if len(candidates) > 1 {
+		fallback = newFallbackProvider(candidates, host.Publish)
+		provider = fallback
+	}
 	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, loaded.ignoredEvents, host.Publish)
+	if fallback != nil {
+		fallback.recentReplies = loop.recentReplies
+	}
 	host.OnShutdown(loop.shutdown)
 	loop.inScope = func(event plugin.Event) bool { return inScope(host, loaded.tiers, event) }
 	todoPath, err := host.StatePath(todoStateKind)
@@ -126,4 +130,43 @@ func inScope(host *plugin.Host, tiers []string, event plugin.Event) bool {
 
 func inTiers(row pullrequests.Row, tiers []string) bool {
 	return slices.ContainsFunc(tiers, row.InTier)
+}
+
+func buildProviders(host *plugin.Host, loaded settings) ([]namedProvider, error) {
+	var candidates []namedProvider
+	for index, name := range loaded.providerNames {
+		statePath, err := host.StatePath(providerStateKind + "-" + name)
+		if err != nil {
+			return nil, fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
+		}
+		if index == 0 {
+			if err := takeOverEarlierConversation(host, statePath); err != nil {
+				return nil, err
+			}
+		}
+		provider, err := newProvider(name, ProviderSettings{
+			Model: loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
+			Instructions: func() (string, error) { return instructionsFor(loaded) },
+			StatePath:    statePath,
+		})
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, namedProvider{name: name, provider: provider})
+	}
+	return candidates, nil
+}
+
+func takeOverEarlierConversation(host *plugin.Host, statePath string) error {
+	earlierPath, err := host.StatePath(providerStateKind)
+	if err != nil {
+		return fmt.Errorf("[%s] the agent's conversation has nowhere to be saved: %w", pluginName, err)
+	}
+	if _, err := os.Stat(statePath); err == nil || !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Rename(earlierPath, statePath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("[%s] the agent's earlier conversation could not be moved to %s: %w", pluginName, statePath, err)
+	}
+	return nil
 }

@@ -3,11 +3,13 @@ package claude
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/operator"
@@ -266,5 +268,32 @@ func TestWakeRunsTheDefaultModelWhenNoneIsSet(t *testing.T) {
 
 	if !strings.Contains(strings.Join(fake.commands[0], " "), "--model "+defaultModel+" ") {
 		t.Fatalf("command = %q", fake.commands[0])
+	}
+}
+
+func TestWakeFailsWithAUsageLimitErrorCarryingTheResetOfTheRejectedWindow(t *testing.T) {
+	resetsAt := int64(1798403302)
+	installFakeShell(t, outcome{output: fmt.Sprintf(`{"type":"system","subtype":"init"}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1798000000,"rateLimitType":"seven_day"}}
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour"}}
+{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit"}
+`, resetsAt)})
+
+	_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	var limit *operator.UsageLimitError
+	if !errors.As(err, &limit) || limit.Provider != "claude" || !limit.ResetsAt.Equal(time.Unix(resetsAt, 0)) {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestWakeFailsWithAUsageLimitErrorWithoutAResetWhenOnlyTheTextSaysSo(t *testing.T) {
+	installFakeShell(t, outcome{output: `{"type":"result","is_error":true,"result":"Claude AI usage limit reached"}`, err: errors.New("exit status 1")})
+
+	_, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	var limit *operator.UsageLimitError
+	if !errors.As(err, &limit) || !limit.ResetsAt.IsZero() {
+		t.Fatalf("error = %#v", err)
 	}
 }

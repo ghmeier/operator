@@ -104,8 +104,8 @@ relay_model = "haiku"              # the model that relays a message to a sessio
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
 
 [operator]                         # read only when "operator" is in plugins; needs [mcp] address
-provider = "claude"                # "claude" or "codex"; default "claude"
-model = "sonnet"                   # the model that runs each turn; default is the provider's own ("sonnet" for claude)
+provider = "claude"                # "claude" or "codex", or a list such as ["claude", "codex"] that is tried in order; default "claude"
+model = "sonnet"                   # the model that runs each turn, for every provider; default is each provider's own ("sonnet" for claude)
 effort = ""                        # low, medium, high, xhigh or max; default "", which passes no flag
 max_turns_per_hour = 30            # default 30, at least 1
 tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]   # the operator agent's scope; this is the default
@@ -607,7 +607,18 @@ use. With `provider = "codex"` it runs `codex exec` with your `codex` login inst
 sandbox and with only `opr`'s tools; the MCP servers in your own `~/.codex/config.toml` are not loaded for
 it, and `model` is passed only when you set it. Every turn continues one conversation, also after `opr`
 restarts, so the agent remembers what it already told a session. Its id is saved in `opr`'s state directory, in a file named after
-`operator-provider`; delete that file to start the next turn in a new conversation.
+`operator-provider-` and the provider's name; delete that file to start the next turn of that provider in a new conversation.
+
+With a list, such as `provider = ["claude", "codex"]`, a provider that reaches its usage limit hands the
+wake to the next one, and the first answers again once its limit resets. This suits people with more than
+one agent subscription. Each provider keeps its own conversation, so the one that takes over is told, at
+the top of its prompt, which agent answered before, why it stopped, and what that agent last reported;
+the events of the wake follow as usual. A provider that does not say when its limit resets is skipped
+for an hour. `opr` reports each change of provider as an `operator_provider_changed` event, such as
+`claude reached its usage limit until 17:53; codex is answering`. When every provider is at its limit,
+the turn fails with a message that says when the earliest one is back. The same list names, repeated
+names, and an empty list are errors. An existing conversation with the single provider you had before is
+kept: the first provider in the list takes over the old `operator-provider` file.
 
 What it does on its own:
 
