@@ -4,7 +4,7 @@ status: active
 tags: [pullrequests, agents]
 created: 2026-12-20
 updated: 2026-12-20
-next_step: Verify step 3 (pull-request-board-fixes) when its implementer reports; rebase it on main after #81 merges.
+next_step: Steps 7 to 9 wait for the Codex plan (agent sessions providers). Then the external provider joins as one of several.
 ---
 # Rework of pull request 79: board customization and external agents
 
