@@ -1,6 +1,6 @@
 ---
 title: "Codex providers and fallback at usage limits"
-status: draft
+status: active
 tags: [agents]
 created: 2026-12-20
 updated: 2026-12-20
@@ -66,7 +66,7 @@ The operator board says which provider is answering and why.
 
 ### Session handoff
 
-A session that hit its limit shows ⛔ in place of its mark. On it, a key (to be chosen; `h` belongs to the host) starts a session with
+A session that hit its limit shows ⛔ in place of its mark. On it, the `H` key starts a session with
 another provider in the same checkout and branch, with a prompt that carries the branch, pull request, the
 session's last messages, and the linked plan if there is one. Never automatic.
 
