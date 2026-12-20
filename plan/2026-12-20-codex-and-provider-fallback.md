@@ -1,6 +1,6 @@
 ---
 title: "Codex providers and fallback at usage limits"
-status: active
+status: completed
 tags: [agents]
 created: 2026-12-20
 updated: 2026-12-20

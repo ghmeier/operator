@@ -1,6 +1,6 @@
 ---
 title: "Rework of pull request 79: board customization and external agents"
-status: active
+status: completed
 tags: [pullrequests, agents]
 created: 2026-12-20
 updated: 2026-12-20
