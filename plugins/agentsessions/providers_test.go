@@ -13,7 +13,7 @@ type unavailableProvider struct{ *fakeProvider }
 
 func (unavailableProvider) Available() bool { return false }
 
-func registeredNames(members []namedProvider) []string {
+func providerNames(members []namedProvider) []string {
 	names := make([]string, len(members))
 	for index, member := range members {
 		names[index] = member.name
@@ -75,7 +75,7 @@ func TestDefaultProvidersAreTheRegisteredOnesThatReportAvailable(t *testing.T) {
 
 	members, err := newNamedProviders(configuredProviders{}, ProviderSettings{})
 
-	if names := registeredNames(members); err != nil || !slices.Equal(names, []string{"alpha", "omega"}) {
+	if names := providerNames(members); err != nil || !slices.Equal(names, []string{"alpha", "omega"}) {
 		t.Fatalf("names = %v, error = %v", names, err)
 	}
 }
@@ -85,7 +85,7 @@ func TestNamingAnUnavailableProviderStillUsesIt(t *testing.T) {
 
 	members, err := newNamedProviders(configuredProviders{key: "providers", names: []string{"missing"}}, ProviderSettings{})
 
-	if names := registeredNames(members); err != nil || !slices.Equal(names, []string{"missing"}) {
+	if names := providerNames(members); err != nil || !slices.Equal(names, []string{"missing"}) {
 		t.Fatalf("names = %v, error = %v", names, err)
 	}
 }
