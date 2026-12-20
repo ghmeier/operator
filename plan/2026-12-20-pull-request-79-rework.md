@@ -99,13 +99,18 @@ with default `"apl"`.
 
 ### CLAUDE.md
 
-- Replace the per-package architecture tree, which is already stale, with the pattern: `internal/` holds the
-  host and shared helpers, `plugins/<name>` is a plugin, and `plugins/<name>/<provider>` is a provider.
-  Keep only the lines a reader could not guess, such as `pullrequeststest` and `tickets`.
-- Shorten the contribution table to a pointer to `docs/writing-a-plugin.md`, and keep the paragraphs on
-  where plugin code runs and on contributing to another plugin's board, which are rules.
+Cut what restates the code, the README, the plugin guide, or a rubric that a judge or test already enforces.
+Keep only rules and facts a reader could not get elsewhere.
+
+- Remove the architecture tree.
+- Replace the contribution table with a pointer to `docs/writing-a-plugin.md`. Keep the paragraphs on where
+  plugin code runs and on adding to another plugin's board, which are rules.
+- Remove the note on keeping the guide in step with `plugins/tickets`; `guide_test.go` fails when they differ.
+- Remove the paragraph on where the configuration file lives, which the README has. Keep the configuration rules.
 - State the boundary generally: only a provider package runs the command-line tool of the service it wraps
   (`gh`, `claude`). Fix the same list in `.claude/agents/refactorer.md`, which names only one package.
+- Cut the general test rules that the test judge's rubric enforces. Keep what is particular to this
+  repository: which layer tests what, `plugintest` and `configtest`, replacing `shell.Run`, and no network.
 - Leave out #79's table of agent sources; it belongs in the README.
 
 ## Steps
