@@ -60,6 +60,7 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 		Title:   "Events",
 		Tail:    true,
 		RowNoun: "events",
+		Display: loaded.display,
 		Load: func() ([]plugin.Row, error) {
 			if err := recording.take(); err != nil {
 				return nil, err

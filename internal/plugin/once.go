@@ -45,7 +45,7 @@ func (host *Host) PrintOnce(out io.Writer, width int) error {
 			}
 			fmt.Fprintln(out, ui.BoldStyle.Render(board.spec.displayTitle()))
 		}
-		fmt.Fprintln(out, facetSummary(board.facets))
+		fmt.Fprintln(out, board.facetSummary())
 		fmt.Fprintln(out, board.table(width, -1, 0, len(board.visible)))
 		printed = true
 	}

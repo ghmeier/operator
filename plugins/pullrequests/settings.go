@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const (
@@ -17,6 +19,7 @@ type boardSettings struct {
 	CloneRoot    string
 	Order        []tier
 	AgentTiers   []tier
+	Display      plugin.Display
 }
 
 var defaultAgentTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
@@ -31,6 +34,7 @@ func DefaultAgentTierNames() []string {
 
 func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (boardSettings, error) {
 	var section struct {
+		plugin.Display
 		Provider     string    `toml:"provider"`
 		CloneRoot    string    `toml:"clone_root"`
 		Order        []string  `toml:"order"`
@@ -62,7 +66,7 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return boardSettings{}, err
 		}
 	}
-	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers}, nil
+	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
 }
 
 func CheckTierNames(table, key string, names []string) error {

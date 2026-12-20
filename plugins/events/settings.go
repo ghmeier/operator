@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const defaultKeepDays = 30
@@ -12,17 +13,19 @@ const defaultKeepDays = 30
 type settings struct {
 	databasePath string
 	keepDays     int
+	display      plugin.Display
 }
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		plugin.Display
 		Database string `toml:"database"`
 		KeepDays *int   `toml:"keep_days"`
 	}
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
-	loaded := settings{keepDays: defaultKeepDays}
+	loaded := settings{keepDays: defaultKeepDays, display: section.Display}
 	if section.KeepDays != nil {
 		loaded.keepDays = *section.KeepDays
 	}

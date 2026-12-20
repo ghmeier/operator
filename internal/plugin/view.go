@@ -105,7 +105,14 @@ func (m *Model) help() string {
 	if len(m.tabs[m.currentTab()].boards) > 1 {
 		keysAndLabels = append(keysAndLabels, "←/→", "section")
 	}
-	return ui.HelpLine(slices.Concat(keysAndLabels, []string{"r", "refresh"}, m.tabHelp(), []string{"q", "quit"})...)
+	return m.fittedHelp(keysAndLabels, slices.Concat([]string{"r", "refresh"}, m.tabHelp(), []string{"q", "quit"}))
+}
+
+func (m *Model) fittedHelp(own, kept []string) string {
+	for len(own) > 0 && ansi.StringWidth(ui.HelpLine(slices.Concat(own, kept)...)) > m.width {
+		own = own[:len(own)-2]
+	}
+	return ui.HelpLine(slices.Concat(own, kept)...)
 }
 
 const maxNumberedTabs = 9
@@ -174,23 +181,23 @@ func (m *Model) screenHelp(screen Screen) string {
 	if m.asking() {
 		return ""
 	}
-	return ui.HelpLine(slices.Concat(screen.Help(), m.tabHelp(), []string{"esc", "back"})...)
+	return m.fittedHelp(screen.Help(), slices.Concat(m.tabHelp(), []string{"esc", "back"}))
 }
 
 func (m *Model) paneScreenHelp(screen Screen) string {
 	if m.asking() {
 		return ""
 	}
-	keys := screen.Help()
+	var kept []string
 	typing := screenTyping(screen)
 	if !typing && len(m.tabs[m.currentTab()].boards) > 1 {
-		keys = slices.Concat(keys, []string{"←/→", "section"})
+		kept = []string{"←/→", "section"}
 	}
-	keys = slices.Concat(keys, m.tabHelp())
+	kept = slices.Concat(kept, m.tabHelp())
 	if !typing {
-		keys = slices.Concat(keys, []string{"q", "quit"})
+		kept = slices.Concat(kept, []string{"q", "quit"})
 	}
-	return ui.HelpLine(keys...)
+	return m.fittedHelp(screen.Help(), kept)
 }
 
 func fitLines(text string, width, height int) []string {

@@ -98,6 +98,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		Columns: board.columns(),
 		Actions: board.actions(),
 		Facets:  board.facets(selected, pullRequests.showBots),
+		Display: settings.Display,
 	})
 	host.AddOpener(ChangeSetKind, board.openChangeSet)
 	host.AddFeed(plugin.Feed{Name: BoardName, Poll: board.pollTimeline})

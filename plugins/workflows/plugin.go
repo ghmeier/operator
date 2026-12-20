@@ -58,6 +58,7 @@ func (*workflowsPlugin) Setup(host *plugin.Host) error {
 		case sectionKindMergeQueue:
 			board = mergeQueueBoard(provider, configured)
 		}
+		board.Display = configured.display
 		if board.Busy != nil {
 			board.RefreshInterval = settings.refreshInterval
 		}

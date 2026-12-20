@@ -128,6 +128,9 @@ func (host *Host) resolveContributions() error {
 		host.boards[index].Actions = append(host.boards[index].Actions, added.action)
 	}
 	for index, board := range host.boards {
+		if err := validateDisplay(board, host.boardOwners[index]); err != nil {
+			return err
+		}
 		if err := validateBoard(board, host.boardOwners[index]); err != nil {
 			return err
 		}
@@ -162,6 +165,51 @@ func (host *Host) validateFeeds() error {
 func (host *Host) boardIndex(name string) (int, bool) {
 	index := slices.IndexFunc(host.boards, func(board Board) bool { return board.Name == name })
 	return index, index >= 0
+}
+
+func validateDisplay(board Board, owner string) error {
+	var drawable, filters []string
+	for _, column := range board.Columns {
+		if column.Within == "" {
+			drawable = append(drawable, column.Header)
+		}
+	}
+	for _, facet := range board.Facets {
+		filters = append(filters, facet.Title)
+	}
+	within := func(header string) string {
+		index := slices.IndexFunc(board.Columns, func(column Column) bool { return column.Header == header })
+		if index < 0 {
+			return ""
+		}
+		return board.Columns[index].Within
+	}
+	if err := validateListedNames(board, owner, "columns", "column", board.Display.Columns, drawable, within); err != nil {
+		return err
+	}
+	return validateListedNames(board, owner, "filters", "filter", board.Display.Filters, filters, func(string) string { return "" })
+}
+
+func validateListedNames(board Board, owner, key, noun string, listed, allowed []string, within func(name string) string) error {
+	if listed == nil {
+		return nil
+	}
+	if len(listed) == 0 {
+		return fmt.Errorf("[%s] %s: list at least one %s, or leave %s out", owner, key, noun, key)
+	}
+	for position, name := range listed {
+		options := fmt.Sprintf("the %s of the %s board are %s", key, board.Name, strings.Join(allowed, ", "))
+		switch {
+		case slices.Contains(listed[:position], name):
+			return fmt.Errorf("[%s] %s: %q is listed more than once", owner, key, name)
+		case slices.Contains(allowed, name):
+		case within(name) != "":
+			return fmt.Errorf("[%s] %s: %q is drawn inside the %q %s and cannot be listed; %s", owner, key, name, within(name), noun, options)
+		default:
+			return fmt.Errorf("[%s] %s: %q is not a %s of the %s board; %s", owner, key, name, noun, board.Name, options)
+		}
+	}
+	return nil
 }
 
 func validateBoard(board Board, owner string) error {

@@ -277,7 +277,9 @@ full: in a narrow window the columns before it that have a `MaxWidth` shrink fur
 `Flexible` one. A column with `Within` set to
 another column's header has no place of its own: its cell is drawn at the end of that column's
 cell, so a plugin can add a mark to a column it does not own, and its data is still read by its own
-header. A column with `Parents` draws nested rows: the function returns the key of each nested row's
+header. A board's `Display` holds the `columns` and `filters` a person lists in the board's own
+table to choose what is drawn; a plugin embeds `plugin.Display` in its settings struct and passes it
+on, and the host checks the names and applies them. A column with `Parents` draws nested rows: the function returns the key of each nested row's
 parent by the row's own key, and a row listed below its parent is indented under it. The facet adds a
 choice to the filter menu (`f`): its `Value` function says which option a row has, and with no
 `Selected` set, every option starts selected. A facet with `OptionsFromRows` also gets an option

@@ -465,9 +465,36 @@ func (m *Model) keepCursorVisible() {
 }
 
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	if keys := m.keysTypedTogether(message); keys != nil {
+		var commands []tea.Cmd
+		for _, key := range keys {
+			if !m.takesSeparateKeys() {
+				break
+			}
+			_, command := m.Update(key)
+			commands = append(commands, command)
+		}
+		return m, tea.Batch(commands...)
+	}
 	command := m.update(message)
 	m.keepCursorVisible()
 	return m, command
+}
+
+func (m *Model) takesSeparateKeys() bool {
+	return m.mode == boardMode && !screenTyping(m.visibleScreen())
+}
+
+func (m *Model) keysTypedTogether(message tea.Msg) []tea.KeyMsg {
+	burst, isKey := message.(tea.KeyMsg)
+	if !isKey || burst.Type != tea.KeyRunes || burst.Paste || burst.Alt || len(burst.Runes) < 2 || !m.takesSeparateKeys() {
+		return nil
+	}
+	keys := make([]tea.KeyMsg, len(burst.Runes))
+	for index, character := range burst.Runes {
+		keys[index] = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{character}}
+	}
+	return keys
 }
 
 func (m *Model) update(message tea.Msg) tea.Cmd {

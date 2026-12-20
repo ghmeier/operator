@@ -345,6 +345,14 @@ clone_root = "~/git"
 # of them. An empty list lets agents change nothing. Widen it by adding tiers, such as "others".
 # agent_tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
 
+# The columns to draw, by header and in this order. Left out, every column is drawn. Every board
+# has these two keys in its own table. Columns that are not listed still load their data.
+# columns = ["#", "Title", "State", "Review requested", "Updated"]
+
+# The filters to show in the line above the board, by title. Left out, all are shown. The
+# filter menu (f) always lists every filter.
+# filters = ["Repositories", "Labels"]
+
 [github]
 # Required. Each entry is "owner/name"; the owners may differ.
 repositories = ["your-organization/your-repository"]
@@ -467,6 +475,7 @@ repositories = ["your-organization/your-repository"]
 # repositories = ["your-organization/your-repository"]   # replaces the list above for this section
 # limit = 20                         # runs only: recent runs per named workflow, or per repository
 #                                    # when no workflows are named; 1 to 100
+# columns = ["Workflow", "Status", "Started"]   # the columns to draw, in this order; default: all
 #
 # [[workflows.sections]]
 # title = "CI"

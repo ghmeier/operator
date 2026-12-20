@@ -8,6 +8,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/images"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const defaultProviderName = "github"
@@ -26,10 +27,12 @@ type settings struct {
 	logins       *loginResolver
 	pullRequests *pullRequestLookup
 	images       *images.Gallery
+	display      plugin.Display
 }
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		plugin.Display
 		Repositories []string `toml:"repositories"`
 		Provider     string   `toml:"provider"`
 	}
@@ -39,7 +42,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	if len(section.Repositories) == 0 {
 		return settings{}, fmt.Errorf("[%s] repositories must list at least one local checkout", pluginName)
 	}
-	loaded := settings{providerName: cmp.Or(section.Provider, defaultProviderName)}
+	loaded := settings{providerName: cmp.Or(section.Provider, defaultProviderName), display: section.Display}
 	for _, configured := range section.Repositories {
 		path, err := resolvePath(configured)
 		if err != nil {
