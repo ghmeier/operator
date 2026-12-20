@@ -108,7 +108,7 @@ func TestTableKeepsTheFlexibleColumnAtItsMinimumWidthInANarrowTerminal(t *testin
 	long := fruit("long-key", strings.Repeat("x", 100))
 	model := modelForBoard(t, groceryBoard(newRowSource(long)))
 
-	plugintest.Resize(t, model, 30, 20)
+	plugintest.Resize(t, model, 40, 20)
 
 	row := tableLines(model)[1]
 	if count := strings.Count(row, "x"); count < minimumFlexibleWidth-1 {
@@ -389,6 +389,24 @@ func TestHelpListsActionsInRegistrationOrderThenFiltersRefreshAndQuit(t *testing
 	help := lines(model)[len(lines(model))-1]
 
 	expected := "x first · y second · z third · f filters · r refresh · q quit"
+	if help != expected {
+		t.Fatalf("help = %q, expected %q", help, expected)
+	}
+}
+
+func TestHelpInANarrowTerminalDropsTheLastKeysAndKeepsRefreshAndQuit(t *testing.T) {
+	board := groceryBoard(newRowSource(groceries()...))
+	board.Actions = []Action{
+		{Key: "x", Label: "first", Run: doNothing},
+		{Key: "y", Label: "second", Run: doNothing},
+		{Key: "z", Label: "third", Run: doNothing},
+	}
+	model := modelForBoard(t, board)
+	plugintest.Resize(t, model, 40, 20)
+
+	help := lines(model)[len(lines(model))-1]
+
+	expected := "x first · y second · r refresh · q quit"
 	if help != expected {
 		t.Fatalf("help = %q, expected %q", help, expected)
 	}

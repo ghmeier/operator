@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
@@ -296,26 +295,6 @@ func TestHelpLineOffersSectionKeysOnlyInATabWithSeveralBoards(t *testing.T) {
 
 	if !strings.Contains(helpLine(several), "←/→ section") || strings.Contains(helpLine(single), "section") {
 		t.Fatalf("help lines = %q and %q", helpLine(several), helpLine(single))
-	}
-}
-
-func TestHelpLineInANarrowTerminalDropsTheLastActionsAndKeepsRefreshAndQuit(t *testing.T) {
-	board := groceryBoard(newRowSource(groceries()...))
-	board.Actions = []Action{
-		{Key: "x", Label: "first action", Run: doNothing},
-		{Key: "y", Label: "second action", Run: doNothing},
-		{Key: "z", Label: "third action", Run: doNothing},
-	}
-	model := modelForBoard(t, board)
-	plugintest.Resize(t, model, 50, 20)
-
-	help := helpLine(model)
-
-	if ansi.StringWidth(help) > model.width || !strings.Contains(help, "first action") || strings.Contains(help, "third action") {
-		t.Fatalf("help = %q", help)
-	}
-	if !strings.Contains(help, "r refresh") || !strings.HasSuffix(help, "q quit") {
-		t.Fatalf("help = %q", help)
 	}
 }
 
