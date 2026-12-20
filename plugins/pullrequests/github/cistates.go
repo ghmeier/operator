@@ -76,23 +76,23 @@ func (commit commitNode) ciState() pullrequests.CIState {
 	if commit.StatusCheckRollup == nil {
 		return pullrequests.CIStateNone
 	}
-	var ignored []string
+	var ignoredStates []string
 	for _, status := range commit.Status {
 		if status != nil {
-			ignored = append(ignored, status.State)
+			ignoredStates = append(ignoredStates, status.State)
 		}
 	}
-	if len(ignored) == 0 {
+	if len(ignoredStates) == 0 {
 		return ciStateFrom(commit.StatusCheckRollup.State)
 	}
-	return commit.ciStateWithout(ignored)
+	return commit.ciStateWithout(ignoredStates)
 }
 
-func (commit commitNode) ciStateWithout(ignored []string) pullrequests.CIState {
+func (commit commitNode) ciStateWithout(ignoredStates []string) pullrequests.CIState {
 	contexts := commit.StatusCheckRollup.Contexts
 	statuses := slices.Clone(contexts.StatusContextCountsByState)
 	for index := range statuses {
-		for _, state := range ignored {
+		for _, state := range ignoredStates {
 			if statuses[index].State == state {
 				statuses[index].Count--
 			}

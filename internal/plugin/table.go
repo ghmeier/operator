@@ -49,26 +49,26 @@ type narrowing struct {
 }
 
 func narrowings(columns []Column, flexibleColumn int) []narrowing {
-	all, uncut := len(columns), len(columns)
-	for uncut > 0 && !columns[uncut-1].NeverCut {
-		uncut--
+	columnCount, uncutCount := len(columns), len(columns)
+	for uncutCount > 0 && !columns[uncutCount-1].NeverCut {
+		uncutCount--
 	}
 	var order []narrowing
 	for index, column := range columns {
 		if column.MinWidth > 0 {
-			order = append(order, narrowing{index, column.MinWidth, all})
+			order = append(order, narrowing{column: index, minimum: column.MinWidth, through: columnCount})
 		}
 	}
 	if flexibleColumn >= 0 {
-		order = append(order, narrowing{flexibleColumn, minimumFlexibleWidth, all})
+		order = append(order, narrowing{column: flexibleColumn, minimum: minimumFlexibleWidth, through: columnCount})
 	}
-	for index, column := range columns[:uncut] {
+	for index, column := range columns[:uncutCount] {
 		if column.MaxWidth > 0 && !column.NeverCut {
-			order = append(order, narrowing{index, minimumCutWidth, uncut})
+			order = append(order, narrowing{column: index, minimum: minimumCutWidth, through: uncutCount})
 		}
 	}
-	if flexibleColumn >= 0 && flexibleColumn < uncut {
-		order = append(order, narrowing{flexibleColumn, 1, uncut})
+	if flexibleColumn >= 0 && flexibleColumn < uncutCount {
+		order = append(order, narrowing{column: flexibleColumn, minimum: 1, through: uncutCount})
 	}
 	return order
 }

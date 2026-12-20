@@ -207,11 +207,11 @@ func (board *pullRequestBoard) mergeNow(selection plugin.Selection) plugin.Effec
 }
 
 func (board *pullRequestBoard) closePullRequest(selection plugin.Selection) plugin.Effect {
-	pr := pullRequestOf(selection)
+	pullRequest := pullRequestOf(selection)
 	return plugin.Effect{
-		Confirm:    "Close " + pr.Label() + " without merging?",
-		Notice:     "Closing " + pr.Label() + "…",
-		Command:    func() error { return board.provider.Close(pr) },
+		Confirm:    "Close " + pullRequest.Label() + " without merging?",
+		Notice:     "Closing " + pullRequest.Label() + "…",
+		Command:    func() error { return board.provider.Close(pullRequest) },
 		RefreshRow: selection.Row,
 	}
 }
