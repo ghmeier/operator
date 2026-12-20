@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -294,7 +295,7 @@ const (
 	narrowScreen = notesShownFrom - 1
 )
 
-func openedDocumentWithNotes(t *testing.T, width int, notes string, notesError error) *plugin.Model {
+func openedDocumentWithNotes(t *testing.T, width int, notes []Note, notesError error) *plugin.Model {
 	t.Helper()
 	apl := installFakeApl(t, false)
 	apl.notes, apl.notesError = notes, notesError
@@ -336,7 +337,7 @@ func TestDocumentScreenShowsNoNotesPanelOnANarrowScreen(t *testing.T) {
 }
 
 func TestDocumentScreenSaysSoWhenThereAreNoNotes(t *testing.T) {
-	model := openedDocumentWithNotes(t, wideScreen, "", nil)
+	model := openedDocumentWithNotes(t, wideScreen, nil, nil)
 
 	if lineWith(model, "No notes yet.") == "" {
 		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
@@ -359,7 +360,7 @@ func TestDocumentScreenShowsLoadingInTheNotesPanelUntilTheNotesArrive(t *testing
 }
 
 func TestDocumentScreenReportsAFailureToLoadNotesWithoutReplacingTheDocument(t *testing.T) {
-	model := openedDocumentWithNotes(t, wideScreen, "", errors.New("apl log exploded\nsecond line"))
+	model := openedDocumentWithNotes(t, wideScreen, nil, errors.New("apl log exploded\nsecond line"))
 
 	shown := strings.Join(screenLines(model), "\n")
 
@@ -374,7 +375,7 @@ func TestDocumentScreenReportsAFailureToLoadNotesWithoutReplacingTheDocument(t *
 func TestNotesLoadedMessageForAnotherDocumentLeavesTheNotesAlone(t *testing.T) {
 	model := openedDocumentWithNotes(t, wideScreen, cannedNotes, nil)
 
-	plugintest.Send(t, model, notesLoadedMessage{key: "storefront/plan/other.md", notes: []note{{Author: "Intruder", Text: "Intruding note"}}})
+	plugintest.Send(t, model, notesLoadedMessage{key: "storefront/plan/other.md", notes: []Note{{Author: "Intruder", Text: "Intruding note"}}})
 
 	if lineWith(model, "Intruding note") != "" || lineWith(model, "Step one landed in #12") == "" {
 		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
@@ -397,12 +398,12 @@ func notesColumn(lines []string) []string {
 	return column
 }
 
-func manyNotes() string {
-	var entries []string
+func manyNotes() []Note {
+	var notes []Note
 	for number := 1; number <= 60; number++ {
-		entries = append(entries, fmt.Sprintf(`{"hash":"%040d","date":"2026-12-11T10:00:00-08:00","author":"Author","doc":"plan/long.md","text":"Note number %03d"}`, number, number))
+		notes = append(notes, Note{Hash: fmt.Sprintf("%040d", number), Written: time.Date(2026, 12, 11, 18, 0, 0, 0, time.UTC), Author: "Author", Doc: "plan/long.md", Text: fmt.Sprintf("Note number %03d", number)})
 	}
-	return `{"entries":[` + strings.Join(entries, ",") + `],"total":60}`
+	return notes
 }
 
 func TestDocumentScreenWheelOverTheNotesScrollsThemAndNotTheDocument(t *testing.T) {
@@ -455,7 +456,7 @@ func TestDocumentScreenWrapsTheMarkdownToTheDocumentColumnWhenTheScreenGrowsWide
 func TestDocumentScreenWrapsTheNotesAgainWhenTheWidthChanges(t *testing.T) {
 	selection := plugin.Selection{Row: Row{Repository: "storefront", Doc: Doc{File: "plan/a.md"}}}
 	screen := newDocumentScreen(settings{images: images.New()}, selection)
-	screen.Update(notesLoadedMessage{key: screen.row.Key(), notes: []note{{Author: "Avery Quinn", Text: strings.Repeat("wrapword ", 40)}}})
+	screen.Update(notesLoadedMessage{key: screen.row.Key(), notes: []Note{{Author: "Avery Quinn", Text: strings.Repeat("wrapword ", 40)}}})
 
 	wide := len(screen.noteLines(80))
 	narrow := len(screen.noteLines(30))

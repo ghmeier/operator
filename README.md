@@ -96,6 +96,8 @@ ignored_statuses = ["approvals"]   # default []; commit statuses the CI marks le
 
 [agent_plans]                      # read only when "agent_plans" is in plugins
 repositories = ["~/git/storefront", "~/git/billing"]   # required; checkouts that contain a .apl directory
+# documents = "external"           # "apl" or "external"; default "apl"
+# command = ["~/bin/agents", "docs"]   # with "external": the program that lists the documents; required
 provider = "github"                # only "github" is supported; default "github"
 
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
@@ -312,7 +314,7 @@ tags, and its author (whoever first added it to the docs branch, read with git f
 `.apl` directory; blank when git cannot say). The author is shown as the account the pull request
 board shows, which the `github` provider looks up with `gh` from the checkout's `origin` remote,
 once per author until `opr` restarts; an author GitHub cannot match, or any author when the lookup
-fails, shows the name git records. It needs `apl` on your `PATH` and is off until you add
+fails, shows the name git records. It needs `apl` on your `PATH` (or [a program of your own](#documents-from-another-program)) and is off until you add
 `"agent_plans"` to `plugins`. Each entry of `repositories` must be a directory with a `.apl`
 directory inside, and two entries cannot have the same directory name, because the name is how the
 board tells repositories apart. The filter menu (`f`) narrows by repository, type, and status; it
@@ -361,6 +363,47 @@ end of its Status column, and `c` messages that session, from the board or from 
 `operator` is on too, `C` writes the same message and queues it for the operator agent instead, from the
 board or from the document. A comment written in the changes view can also be sent to a session working
 on the document.
+
+### Documents from another program
+
+If your documents are not kept by `apl`, set `documents = "external"` and name a program that lists them:
+
+```toml
+[agent_plans]
+repositories = ["~/git/storefront"]
+documents = "external"
+command = ["~/bin/agents", "docs"]
+```
+
+`opr` runs the program in each of `repositories`, which then need no `.apl` directory, with the arguments it
+gives `apl`:
+
+| Arguments | What the program does |
+| --- | --- |
+| `ls --json` | Prints the repository's documents. |
+| `types --json` | Prints the statuses each type of document can have. |
+| `log <file> --json -n <count>` | Prints the newest notes about a document. |
+| `set <file> --status <status>` | Changes a document's status. |
+
+`ls` prints an object like this one. Each entry is what `apl` prints, plus `path`, the absolute path where `opr`
+reads the text, and `author`, which is shown in place of the one git records. `"pinned": true` in `meta` keeps the
+document first and marks its title with 📌:
+
+```json
+{"files": [{
+  "file": "plan/sign-in.md",
+  "path": "/home/alice/.cache/agents/sign-in.md",
+  "type": "plan",
+  "meta": {"title": "Plan the sign-in form", "status": "active", "tags": ["auth"], "updated": "2026-12-11", "author": "Sign-in agent"},
+  "links": [{"branch": "feature/sign-in", "commit": "4f2a9c1"}]
+}]}
+```
+
+`types` prints `{"types": [{"name": "plan", "statuses": ["draft", "active"]}]}`, and `log` prints
+`{"entries": [{"hash": "1", "date": "2026-12-11T09:00:00Z", "author": "Sign-in agent", "doc": "plan/sign-in.md", "text": "Started."}]}`.
+Without a `path`, `opr` reads a document at its `file` within the repository. Authors are not looked up in git, because
+there is no documents directory to read. A program that cannot change a status can exit with an error on
+`set`, and `opr` then says so. When the program exits with an error, `opr` shows what it printed to standard error.
 
 ## Agent sessions
 

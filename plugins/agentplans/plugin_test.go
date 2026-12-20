@@ -1,7 +1,6 @@
 package agentplans
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -26,21 +25,26 @@ import (
 
 type doc struct {
 	file, kind, title, status, updated, body string
+	author, path                             string
+	pinned                                   bool
 	links                                    []Link
 	tags                                     []string
 }
 
 type fakeApl struct {
-	mutex      sync.Mutex
-	listings   map[string][]byte
-	types      []byte
-	setError   error
-	gitLog     string
-	gitError   error
-	notes      string
-	notesError error
-	calls      []call
-	provider   *fakeProvider
+	mutex        sync.Mutex
+	docs         map[string][]Doc
+	listErrors   map[string]error
+	statuses     map[string][]string
+	typesError   error
+	setError     error
+	gitLog       string
+	gitError     error
+	notes        []Note
+	notesError   error
+	calls        []call
+	provider     *fakeProvider
+	notInstalled bool
 }
 
 type fakeProvider struct {
@@ -82,10 +86,20 @@ func gitEntry(name, email, commit string, files ...string) string {
 	return "@" + name + "\x00" + email + "\x00" + commit + "\n" + strings.Join(files, "\n") + "\n\n"
 }
 
-const defaultTypes = `{"types":[` +
-	`{"name":"plan","statuses":["draft","active","completed","archived"],"defaultStatus":"draft"},` +
-	`{"name":"handoff","statuses":["open","picked-up","closed"],"defaultStatus":"open"},` +
-	`{"name":"research","statuses":[]}]}`
+func defaultStatuses() map[string][]string {
+	return map[string][]string{
+		"plan":     {"draft", "active", "completed", "archived"},
+		"handoff":  {"open", "picked-up", "closed"},
+		"research": {},
+	}
+}
+
+var cannedNotes = []Note{
+	{Hash: "d9c82430b8524b2dd7707b35c1b2163e5bf39ca7", Doc: "plan/2026-12-11-try.md", Author: "Garret Meier",
+		Written: time.Date(2026, 12, 12, 3, 48, 16, 0, time.UTC), Text: "Step one landed in #12"},
+	{Hash: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567", Doc: "plan/2026-12-11-try.md", Author: "Avery Quinn",
+		Written: time.Date(2026, 12, 10, 17, 5, 0, 0, time.UTC), Text: "First line of the note\nSecond line of the note"},
+}
 
 type call struct {
 	directory string
@@ -95,7 +109,7 @@ type call struct {
 func (apl *fakeApl) newCheckout(t *testing.T, name string, docs ...doc) string {
 	t.Helper()
 	path := checkoutIn(t, t.TempDir(), name)
-	var files []map[string]any
+	var listed []Doc
 	for _, example := range docs {
 		file := filepath.Join(path, ".apl", example.file)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -104,63 +118,78 @@ func (apl *fakeApl) newCheckout(t *testing.T, name string, docs ...doc) string {
 		if err := os.WriteFile(file, []byte(example.body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		tags := example.tags
-		if tags == nil {
-			tags = []string{}
-		}
-		meta := map[string]any{"title": example.title, "tags": tags, "updated": example.updated}
-		if example.status != "" {
-			meta["status"] = example.status
-		}
-		links := []map[string]any{}
-		for _, link := range example.links {
-			links = append(links, map[string]any{"branch": link.Branch, "commit": link.Commit})
-		}
-		files = append(files, map[string]any{"file": example.file, "type": example.kind, "meta": meta, "links": links})
+		listed = append(listed, Doc{File: example.file, Type: example.kind, Title: example.title, Status: example.status, Tags: example.tags, Updated: example.updated, Links: example.links, Author: example.author, Path: example.path, Pinned: example.pinned})
 	}
-	listing, err := json.Marshal(map[string]any{"files": files})
-	if err != nil {
-		t.Fatal(err)
-	}
-	apl.listings[path] = listing
+	apl.docs[path] = listed
 	return path
 }
 
 func installFakeApl(t *testing.T, missing bool) *fakeApl {
 	t.Helper()
-	apl := &fakeApl{listings: map[string][]byte{}, types: []byte(defaultTypes), provider: &fakeProvider{loginByEmail: map[string]string{}}}
+	apl := &fakeApl{
+		docs: map[string][]Doc{}, listErrors: map[string]error{}, statuses: defaultStatuses(),
+		notInstalled: missing, provider: &fakeProvider{loginByEmail: map[string]string{}},
+	}
 	providers.Unregister("github")
 	providers.Register("github", func() (Provider, error) { return apl.provider, nil })
 	t.Cleanup(func() { providers.Unregister("github") })
+	documentsProviders.Unregister("apl")
+	documentsProviders.Register("apl", func(DocumentsSettings) (Documents, error) { return apl, nil })
+	t.Cleanup(func() { documentsProviders.Unregister("apl") })
 	original := shell.RunIn
 	t.Cleanup(func() { shell.RunIn = original })
 	shell.RunIn = func(directory string, arguments ...string) ([]byte, error) {
-		if !missing && arguments[0] == "git" && filepath.Base(directory) != ".apl" {
+		if !missing && filepath.Base(directory) != ".apl" {
 			return original(directory, arguments...)
 		}
-		apl.mutex.Lock()
-		defer apl.mutex.Unlock()
-		apl.calls = append(apl.calls, call{directory: directory, arguments: arguments})
-		if missing {
-			return nil, fmt.Errorf("start apl: %w", exec.ErrNotFound)
-		}
-		switch {
-		case arguments[0] == "git":
-			return []byte(apl.gitLog), apl.gitError
-		case len(arguments) > 1 && arguments[1] == "types":
-			return apl.types, nil
-		case len(arguments) > 1 && arguments[1] == "log":
-			if apl.notes == "" {
-				return []byte(`{"entries":[],"total":0}`), apl.notesError
-			}
-			return []byte(apl.notes), apl.notesError
-		case len(arguments) > 1 && arguments[1] == "set":
-			return nil, apl.setError
-		}
-		return apl.listings[directory], nil
+		apl.record(directory, arguments...)
+		return []byte(apl.gitLog), apl.gitError
 	}
 	return apl
 }
+
+func (apl *fakeApl) record(directory string, arguments ...string) {
+	apl.mutex.Lock()
+	defer apl.mutex.Unlock()
+	apl.calls = append(apl.calls, call{directory: directory, arguments: arguments})
+}
+
+func (apl *fakeApl) List(checkout string) ([]Doc, error) {
+	apl.record(checkout, "ls")
+	if apl.notInstalled {
+		return nil, fmt.Errorf("apl is not installed, so there are no plans to list: %w", exec.ErrNotFound)
+	}
+	return apl.docs[checkout], apl.listErrors[checkout]
+}
+
+func (apl *fakeApl) Types(checkout string) (map[string][]string, error) {
+	apl.record(checkout, "types")
+	if apl.typesError != nil {
+		return nil, apl.typesError
+	}
+	return apl.statuses, nil
+}
+
+func (apl *fakeApl) Notes(checkout, file string, limit int) ([]Note, error) {
+	apl.record(checkout, "log", file)
+	return apl.notes, apl.notesError
+}
+
+func (apl *fakeApl) SetStatus(checkout, file, status string) error {
+	apl.record(checkout, "set", file, status)
+	return apl.setError
+}
+
+func (apl *fakeApl) Path(checkout string, doc Doc) string {
+	if filepath.IsAbs(doc.Path) {
+		return doc.Path
+	}
+	return filepath.Join(checkout, ".apl", doc.File)
+}
+
+func (apl *fakeApl) Directory() string { return ".apl" }
+
+func (apl *fakeApl) Checks() []plugin.Check { return nil }
 
 func hostFor(t *testing.T, paths ...string) *plugin.Host {
 	t.Helper()
@@ -318,7 +347,7 @@ func TestLoadReturnsTheDocumentsOfCheckoutsThatWorkAndAnErrorNamingTheCheckoutTh
 	apl := installFakeApl(t, false)
 	working := apl.newCheckout(t, "storefront", doc{file: "plan/a.md", kind: "plan", title: "A plan", updated: "2026-11-12"})
 	broken := checkoutIn(t, t.TempDir(), "warehouse")
-	apl.listings[broken] = []byte("not json")
+	apl.listErrors[broken] = errors.New("cannot read the output of apl ls")
 	loaded, err := loadSettingsFor(t, working, broken)
 	if err != nil {
 		t.Fatal(err)
@@ -343,15 +372,15 @@ func letSharedListingsExpire(t *testing.T) {
 
 var gitLogArguments = []string{"git", "log", "--diff-filter=A", "--name-only", "--format=@%an%x00%ae%x00%H"}
 
-func TestLoadRunsAplAndGitLogInTheCheckoutsDirectories(t *testing.T) {
+func TestLoadListsTheDocumentsAndReadsTheGitLogInTheCheckoutsDirectories(t *testing.T) {
 	apl := installFakeApl(t, false)
 	checkout := apl.newCheckout(t, "storefront")
 
 	startedModel(t, checkout)
 
 	expected := []call{
-		{directory: checkout, arguments: []string{"apl", "ls", "--json"}},
-		{directory: checkout, arguments: []string{"apl", "types", "--json"}},
+		{directory: checkout, arguments: []string{"ls"}},
+		{directory: checkout, arguments: []string{"types"}},
 		{directory: filepath.Join(checkout, ".apl"), arguments: gitLogArguments},
 	}
 	if calls := apl.callsWithin(checkout); !reflect.DeepEqual(calls, expected) {

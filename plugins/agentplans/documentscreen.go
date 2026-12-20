@@ -32,7 +32,7 @@ type documentLoadedMessage struct {
 
 type notesLoadedMessage struct {
 	key   string
-	notes []note
+	notes []Note
 	err   error
 }
 
@@ -48,7 +48,7 @@ type documentScreen struct {
 	loading         bool
 	viewport        ui.Viewport
 	mouse           ui.LineMouse
-	notes           []note
+	notes           []Note
 	notesError      error
 	notesLoading    bool
 	notesViewport   ui.Viewport
@@ -69,7 +69,8 @@ func (screen *documentScreen) Init() tea.Cmd {
 		return documentLoadedMessage{key: row.Key(), body: string(body), err: err}
 	}
 	loadNotes := func() tea.Msg {
-		notes, err := notesIn(row.Checkout, row.Doc.File, notesLimit)
+		documentCheckout, _ := screen.settings.checkoutNamed(row.Repository)
+		notes, err := documentCheckout.documents.Notes(documentCheckout.path, row.Doc.File, notesLimit)
 		return notesLoadedMessage{key: row.Key(), notes: notes, err: err}
 	}
 	return tea.Batch(loadDocument, loadNotes)

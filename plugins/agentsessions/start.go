@@ -135,7 +135,7 @@ func documentTarget(call plugin.ToolCall, repository, file string) (startTarget,
 		if row.Repository != repository || row.Doc.File != file {
 			continue
 		}
-		subject := fmt.Sprintf(".apl/%s in %s", file, repository)
+		subject := row.Location + " in " + repository
 		return startTarget{
 			checkout:     row.Checkout,
 			sessionName:  repository + "-" + strings.TrimSuffix(filepath.Base(file), ".md"),

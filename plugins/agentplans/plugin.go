@@ -20,7 +20,7 @@ type agentPlansPlugin struct{}
 func (*agentPlansPlugin) Name() string { return pluginName }
 
 func (*agentPlansPlugin) Description() string {
-	return "a board of the apl plans, research notes, and handoffs in local checkouts; needs [agent_plans] repositories and the apl program."
+	return "a board of the plans, research notes, and handoffs in local checkouts; needs [agent_plans] repositories and the apl program, or the program of a documents provider."
 }
 
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
@@ -38,7 +38,7 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	settings.pullRequests = newPullRequestLookup(provider)
 	settings.editor = host.Editor()
 	settings.images = host.Images()
-	for _, check := range aplChecks() {
+	for _, check := range settings.documents.Checks() {
 		host.AddCheck(check)
 	}
 	host.AddBoard(board(settings))

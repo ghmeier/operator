@@ -9,12 +9,13 @@ import (
 
 type Registry[Factory any] struct {
 	table     string
+	key       string
 	kind      string
 	factories map[string]Factory
 }
 
-func New[Factory any](table, kind string) *Registry[Factory] {
-	return &Registry[Factory]{table: table, kind: kind, factories: map[string]Factory{}}
+func New[Factory any](table, key, kind string) *Registry[Factory] {
+	return &Registry[Factory]{table: table, key: key, kind: kind, factories: map[string]Factory{}}
 }
 
 func (registry *Registry[Factory]) Register(name string, factory Factory) {
@@ -32,8 +33,8 @@ func (registry *Registry[Factory]) Lookup(name string) (Factory, error) {
 	factory, known := registry.factories[name]
 	if !known {
 		return factory, fmt.Errorf(
-			"[%s] provider %q is not supported; supported providers: %s",
-			registry.table, name, strings.Join(registry.Names(), ", "),
+			"[%s] %s %q is not supported; supported providers: %s",
+			registry.table, registry.key, name, strings.Join(registry.Names(), ", "),
 		)
 	}
 	return factory, nil

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -442,4 +443,22 @@ func TestLoadReadsTheImagesSettingAndDefaultsToAuto(t *testing.T) {
 
 func TestLoadRejectsAnImagesValueThatIsNotAutoOrOff(t *testing.T) {
 	assertRejected(t, `images = "always"`, "images")
+}
+
+func TestResolveCommandResolvesTheProgramWhenItIsAPathAndKeepsTheArguments(t *testing.T) {
+	resolvePath := func(path string) (string, error) { return "/resolved/" + path, nil }
+	cases := map[string]struct{ command, expected []string }{
+		"a program on the PATH": {[]string{"agents", "~/x"}, []string{"agents", "~/x"}},
+		"a path":                {[]string{"bin/agents", "docs"}, []string{"/resolved/bin/agents", "docs"}},
+	}
+
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			resolved, err := ResolveCommand(example.command, resolvePath)
+
+			if err != nil || !slices.Equal(resolved, example.expected) {
+				t.Fatalf("command = %q, err = %v, expected %q", resolved, err, example.expected)
+			}
+		})
+	}
 }

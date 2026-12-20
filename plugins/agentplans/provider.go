@@ -12,7 +12,7 @@ type Provider interface {
 
 type ProviderFactory func() (Provider, error)
 
-var providers = registry.New[ProviderFactory](pluginName, "agent plans provider")
+var providers = registry.New[ProviderFactory](pluginName, "provider", "agent plans provider")
 
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)

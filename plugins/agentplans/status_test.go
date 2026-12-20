@@ -14,12 +14,16 @@ func activePlan() doc {
 	return doc{file: "plan/active.md", kind: "plan", title: "Active plan", status: "active", updated: "2026-11-12"}
 }
 
+func (apl *fakeApl) checkoutAt(path string) checkout {
+	return checkout{name: "storefront", path: path, documents: apl}
+}
+
 func (apl *fakeApl) callsTo(subcommand string) []call {
 	apl.mutex.Lock()
 	defer apl.mutex.Unlock()
 	var matching []call
 	for _, received := range apl.calls {
-		if received.arguments[1] == subcommand {
+		if received.arguments[0] == subcommand {
 			matching = append(matching, received)
 		}
 	}
@@ -31,7 +35,7 @@ func (apl *fakeApl) aplCalls() []call {
 	defer apl.mutex.Unlock()
 	var matching []call
 	for _, received := range apl.calls {
-		if received.arguments[0] == "apl" {
+		if received.arguments[0] != "git" {
 			matching = append(matching, received)
 		}
 	}
@@ -54,7 +58,7 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 		doc{file: "handoff/h.md", kind: "handoff", updated: "2026-11-11"},
 		doc{file: "note/n.md", kind: "note", updated: "2026-11-10"})
 
-	rows, err := checkout{name: "storefront", path: path}.rows(nil)
+	rows, err := apl.checkoutAt(path).rows(nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +67,7 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 		!reflect.DeepEqual(rows[1].Statuses, []string{"open", "picked-up", "closed"}) || len(rows[2].Statuses) != 0 {
 		t.Fatalf("statuses = %v, %v and %v", rows[0].Statuses, rows[1].Statuses, rows[2].Statuses)
 	}
-	expected := call{directory: path, arguments: []string{"apl", "types", "--json"}}
+	expected := call{directory: path, arguments: []string{"types"}}
 	if calls := apl.aplCalls(); len(calls) != 2 || !reflect.DeepEqual(calls[1], expected) {
 		t.Fatalf("calls = %v, expected apl types to run once after apl ls in %s", calls, path)
 	}
@@ -71,10 +75,10 @@ func TestRowStatusesComeFromAplTypesForTheDocumentsType(t *testing.T) {
 
 func TestLoadStillListsDocumentsWhenAplTypesCannotBeRead(t *testing.T) {
 	apl := installFakeApl(t, false)
-	apl.types = []byte("not json")
+	apl.typesError = errors.New("cannot read the output of apl types")
 	path := apl.newCheckout(t, "storefront", activePlan())
 
-	rows, err := checkout{name: "storefront", path: path}.rows(nil)
+	rows, err := apl.checkoutAt(path).rows(nil)
 
 	if err != nil || len(rows) != 1 || len(rows[0].Statuses) != 0 {
 		t.Fatalf("rows = %v, error = %v", rows, err)
@@ -102,7 +106,7 @@ func TestPickingAnotherStatusRunsAplSetInTheDocumentsCheckoutAndRefreshes(t *tes
 
 	plugintest.Press(t, model, "s", "c")
 
-	expected := []call{{directory: storefront, arguments: []string{"apl", "set", "plan/active.md", "--status", "completed"}}}
+	expected := []call{{directory: storefront, arguments: []string{"set", "plan/active.md", "completed"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {
 		t.Fatalf("set calls = %v, expected %v", apl.setCalls(), expected)
 	}
@@ -119,7 +123,7 @@ func TestPickingTheStatusInTheOtherCheckoutRunsInThatCheckout(t *testing.T) {
 
 	plugintest.Press(t, model, "down", "s", "a")
 
-	expected := []call{{directory: warehouse, arguments: []string{"apl", "set", "plan/other.md", "--status", "active"}}}
+	expected := []call{{directory: warehouse, arguments: []string{"set", "plan/other.md", "active"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {
 		t.Fatalf("set calls = %v, expected %v", apl.setCalls(), expected)
 	}
@@ -143,7 +147,7 @@ func TestPickingTheCurrentStatusRunsNothingAndSaysSo(t *testing.T) {
 
 func TestStatusKeyOnATypeWithoutStatusesShowsANoticeAndRunsNothing(t *testing.T) {
 	apl := installFakeApl(t, false)
-	apl.types = []byte(`{"types":[{"name":"plan","statuses":[]}]}`)
+	apl.statuses = map[string][]string{"plan": {}}
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 
 	plugintest.Press(t, model, "s")
@@ -158,23 +162,14 @@ func TestStatusKeyOnATypeWithoutStatusesShowsANoticeAndRunsNothing(t *testing.T)
 	}
 }
 
-func TestStatusChangeSaysItNeedsANewerAplOnlyWhenAplHasNoSetCommand(t *testing.T) {
+func TestStatusChangeFailureShowsTheErrorTheDocumentsProviderReturned(t *testing.T) {
 	apl := installFakeApl(t, false)
-	apl.setError = errors.New("error: unknown command 'set'")
+	apl.setError = errors.New("Invalid status")
 	model := startedModel(t, apl.newCheckout(t, "storefront", activePlan()))
 
 	plugintest.Press(t, model, "s", "d")
 
-	status := statusText(model)
-	if !strings.Contains(status, "Failed: changing a status needs apl 0.9.0 or later") {
-		t.Fatalf("status line = %q", status)
-	}
-
-	apl.setError = errors.New("Invalid status")
-	plugintest.Press(t, model, "s", "d")
-
-	status = statusText(model)
-	if !strings.Contains(status, "Failed: Invalid status") || strings.Contains(status, "0.9.0") {
+	if status := statusText(model); !strings.Contains(status, "Failed: "+apl.setError.Error()) {
 		t.Fatalf("status line = %q", status)
 	}
 }
@@ -192,7 +187,7 @@ func TestStatusKeyOnTheDocumentScreenAsksTheSameChoiceAndRunsAplSet(t *testing.T
 	if question := asked[len(asked)-2]; !strings.Contains(question, "Status of plan/active.md  d draft  a active") {
 		t.Fatalf("status line = %q", question)
 	}
-	expected := []call{{directory: checkoutPath, arguments: []string{"apl", "set", "plan/active.md", "--status", "draft"}}}
+	expected := []call{{directory: checkoutPath, arguments: []string{"set", "plan/active.md", "draft"}}}
 	if !reflect.DeepEqual(apl.setCalls(), expected) {
 		t.Fatalf("set calls = %v, expected %v", apl.setCalls(), expected)
 	}

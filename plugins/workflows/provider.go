@@ -17,7 +17,7 @@ type Provider interface {
 
 type ProviderFactory func(repositories []Repository) (Provider, error)
 
-var providers = registry.New[ProviderFactory](pluginName, "workflow provider")
+var providers = registry.New[ProviderFactory](pluginName, "provider", "workflow provider")
 
 func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
