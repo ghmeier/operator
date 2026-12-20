@@ -1,4 +1,4 @@
-package agentplans
+package apl
 
 import (
 	"fmt"

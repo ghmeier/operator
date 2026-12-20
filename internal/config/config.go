@@ -125,6 +125,19 @@ func ResolveInDirectory(path, directory string) (string, error) {
 	return expanded, nil
 }
 
+func ResolveCommand(command []string, resolvePath func(path string) (string, error)) ([]string, error) {
+	resolved := slices.Clone(command)
+	if len(resolved) == 0 || !strings.Contains(resolved[0], "/") {
+		return resolved, nil
+	}
+	program, err := resolvePath(resolved[0])
+	if err != nil {
+		return nil, fmt.Errorf("cannot resolve %q: %w", resolved[0], err)
+	}
+	resolved[0] = program
+	return resolved, nil
+}
+
 func Load(path string) (*File, error) {
 	text, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -376,6 +389,11 @@ repositories = ["your-organization/your-repository"]
 # must contain a .apl directory, and no two may share a directory name. A leading ~ is your home
 # directory, and a relative path is from the directory of this file.
 # repositories = ["~/git/your-repository"]
+# Where documents come from: "apl", which runs apl, or "external", which runs command. Default "apl".
+# With "external" the repositories need no .apl directory, and the README describes what the program
+# named by command must do. command is required with "external" and not allowed with "apl".
+# documents = "external"
+# command = ["~/bin/agents", "docs"]
 # Where account names come from. Commit authors on the docs branch are turned into the accounts
 # the pull request board shows; an author the provider cannot match shows the name git records.
 # Only "github" is supported today; it uses the login of gh. Default "github".

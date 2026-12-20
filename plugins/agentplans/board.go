@@ -1,7 +1,6 @@
 package agentplans
 
 import (
-	"path/filepath"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -39,7 +38,7 @@ func board(settings settings) plugin.Board {
 		Columns: []plugin.Column{
 			plugin.TextColumn("Repository", 20, false, func(row plugin.Row) string { return row.(Row).Repository }),
 			plugin.TextColumn("Type", 12, false, func(row plugin.Row) string { return row.(Row).Doc.Type }),
-			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return row.(Row).Doc.Title }),
+			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return row.(Row).markedTitle() }),
 			plugin.TextColumn("Author", 20, false, func(row plugin.Row) string { return row.(Row).Doc.Author }),
 			plugin.TextColumn(StatusColumn, 12, false, func(row plugin.Row) string { return row.(Row).Doc.Status }),
 			plugin.TextColumn("Tags", 30, false, func(row plugin.Row) string { return strings.Join(row.(Row).Doc.Tags, ", ") }),
@@ -85,7 +84,7 @@ func (settings settings) restoreRows(saved []byte) ([]plugin.Row, error) {
 			continue
 		}
 		row.Checkout = checkout.path
-		row.Path = filepath.Join(checkout.path, ".apl", row.Doc.File)
+		row.Path = checkout.documents.Path(checkout.path, row.Doc)
 		rows = append(rows, row)
 	}
 	return rows, nil

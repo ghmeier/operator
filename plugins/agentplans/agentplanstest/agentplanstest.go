@@ -10,6 +10,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentplans"
+	_ "github.com/ghmeier/operator/plugins/agentplans/apl"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 

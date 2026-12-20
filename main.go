@@ -15,6 +15,7 @@ import (
 	"github.com/ghmeier/operator/internal/migration"
 	"github.com/ghmeier/operator/internal/plugin"
 	_ "github.com/ghmeier/operator/plugins/agentplans"
+	_ "github.com/ghmeier/operator/plugins/agentplans/apl"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
 	_ "github.com/ghmeier/operator/plugins/agentsessions"
 	_ "github.com/ghmeier/operator/plugins/agentsessions/claude"

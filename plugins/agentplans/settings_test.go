@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,6 +44,7 @@ func assertRejected(t *testing.T, err error, fragments ...string) {
 }
 
 func TestSettingsReadEachCheckoutWithItsBaseNameAsItsName(t *testing.T) {
+	installFakeApl(t, false)
 	parent := t.TempDir()
 	first, second := checkoutIn(t, parent, "storefront"), checkoutIn(t, parent, "warehouse")
 
@@ -62,6 +64,7 @@ func TestSettingsReadEachCheckoutWithItsBaseNameAsItsName(t *testing.T) {
 }
 
 func TestSettingsExpandALeadingTildeInACheckoutPath(t *testing.T) {
+	installFakeApl(t, false)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	path := checkoutIn(t, home, "storefront")
@@ -74,6 +77,7 @@ func TestSettingsExpandALeadingTildeInACheckoutPath(t *testing.T) {
 }
 
 func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T) {
+	installFakeApl(t, false)
 	directory := t.TempDir()
 	path := checkoutIn(t, directory, "storefront")
 
@@ -85,6 +89,7 @@ func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T
 }
 
 func TestSettingsRejectAnEmptyListAndAMissingTable(t *testing.T) {
+	installFakeApl(t, false)
 	_, emptyError := loadSettingsFor(t)
 	_, missingError := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
 
@@ -93,6 +98,7 @@ func TestSettingsRejectAnEmptyListAndAMissingTable(t *testing.T) {
 }
 
 func TestSettingsRejectAPathThatDoesNotExistAndADirectoryWithoutAnAplDirectory(t *testing.T) {
+	installFakeApl(t, false)
 	missing := filepath.Join(t.TempDir(), "missing")
 	bare := t.TempDir()
 
@@ -104,6 +110,7 @@ func TestSettingsRejectAPathThatDoesNotExistAndADirectoryWithoutAnAplDirectory(t
 }
 
 func TestSettingsAcceptAnAplDirectoryThatIsASymbolicLink(t *testing.T) {
+	installFakeApl(t, false)
 	parent := t.TempDir()
 	main := checkoutIn(t, parent, "storefront")
 	worktree := filepath.Join(parent, "storefront.feature")
@@ -122,6 +129,7 @@ func TestSettingsAcceptAnAplDirectoryThatIsASymbolicLink(t *testing.T) {
 }
 
 func TestSettingsRejectTwoCheckoutsWithTheSameBaseName(t *testing.T) {
+	installFakeApl(t, false)
 	first, second := checkoutIn(t, t.TempDir(), "storefront"), checkoutIn(t, t.TempDir(), "storefront")
 
 	_, err := loadSettingsFor(t, first, second)
@@ -131,6 +139,7 @@ func TestSettingsRejectTwoCheckoutsWithTheSameBaseName(t *testing.T) {
 
 func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
 	checkout := checkoutIn(t, t.TempDir(), "storefront")
+	installFakeApl(t, false)
 
 	defaulted, defaultError := loadSettingsFor(t, checkout)
 	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()))
@@ -149,6 +158,47 @@ func TestAnUnknownProviderIsAnErrorNamingTheTableAndTheSupportedProviders(t *tes
 	_, err := newProvider("gitea")
 
 	if err == nil || !strings.Contains(err.Error(), "[agent_plans]") || !strings.Contains(err.Error(), "gitea") || !strings.Contains(err.Error(), "github") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+type documentsWithoutDirectory struct{ *fakeApl }
+
+func (documentsWithoutDirectory) Directory() string { return "" }
+
+func TestSettingsBuildTheNamedDocumentsProviderFromTheResolvedCommandAndNeedNoDirectoryWhenItHasNone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	checkout := filepath.Join(t.TempDir(), "storefront")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var received DocumentsSettings
+	apl := installFakeApl(t, false)
+	documentsProviders.Register("external", func(settings DocumentsSettings) (Documents, error) {
+		received = settings
+		return documentsWithoutDirectory{apl}, nil
+	})
+	t.Cleanup(func() { documentsProviders.Unregister("external") })
+	text := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\ndocuments = \"external\"\ncommand = [\"~/bin/agents\", \"docs\"]\n", checkout)
+
+	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
+
+	if err != nil || len(loaded.checkouts) != 1 {
+		t.Fatalf("checkouts = %v, error = %v", loaded.checkouts, err)
+	}
+	if expected := []string{filepath.Join(home, "bin", "agents"), "docs"}; !slices.Equal(received.Command, expected) {
+		t.Fatalf("command = %q, expected %q", received.Command, expected)
+	}
+}
+
+func TestAnUnknownDocumentsProviderIsAnErrorNamingTheKeyAndTheSupportedProviders(t *testing.T) {
+	installFakeApl(t, false)
+	text := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\ndocuments = \"wiki\"\n", checkoutIn(t, t.TempDir(), "storefront"))
+
+	_, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
+
+	if err == nil || !strings.Contains(err.Error(), `[agent_plans] documents "wiki"`) || !strings.Contains(err.Error(), "apl") {
 		t.Fatalf("error = %v", err)
 	}
 }

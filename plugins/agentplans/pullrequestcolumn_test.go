@@ -78,7 +78,7 @@ func (example planFixture) startedWithPullRequests(t *testing.T) *plugin.Model {
 func (example planFixture) listingCallsIn(directory string) []call {
 	var matching []call
 	for _, received := range example.apl.calls {
-		if received.directory == directory && received.arguments[1] == "ls" {
+		if received.directory == directory && received.arguments[0] == "ls" {
 			matching = append(matching, received)
 		}
 	}
@@ -173,7 +173,7 @@ func TestPlanColumnReusesTheListingOfThePlansBoardAndSkipsCheckoutsWithoutPullRe
 
 	example.startedWith(t, []pullrequests.PullRequest{example.linked}, example.checkout, idle)
 
-	expectedCommand := []string{"apl", "ls", "--json"}
+	expectedCommand := []string{"ls"}
 	withPullRequest, without := example.listingCallsIn(example.checkout), example.listingCallsIn(idle)
 	if len(withPullRequest) != 1 || len(without) != 1 {
 		t.Fatalf("calls in %s = %v, calls in %s = %v", example.checkout, withPullRequest, idle, without)

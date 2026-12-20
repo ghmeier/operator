@@ -9,7 +9,7 @@ import (
 
 type readDocumentInput struct {
 	Repository string `json:"repository" jsonschema:"the repository as the board shows it"`
-	File       string `json:"file" jsonschema:"the file relative to .apl, such as plan/2026-12-10-x.md"`
+	File       string `json:"file" jsonschema:"the file as the board lists it, such as plan/2026-12-10-x.md"`
 }
 
 func readDocumentTool() plugin.Tool {
