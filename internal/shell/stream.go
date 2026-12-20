@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"os/exec"
-	"strings"
 )
 
 const longestStreamedLine = 16 << 20
@@ -43,8 +42,7 @@ var Stream = func(ctx context.Context, onLine func(line []byte) error, arguments
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case failure != nil:
-		message := cmp.Or(strings.TrimSpace(standardError.String()), failure.Error())
-		return commandError{message: message, cause: failure}
+		return failedCommand(&standardError, failure)
 	}
 	return errors.New(arguments[0] + " ended")
 }

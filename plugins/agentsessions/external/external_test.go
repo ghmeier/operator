@@ -114,24 +114,29 @@ func TestSendGivesTheProgramTheSessionAndTheMessage(t *testing.T) {
 	}
 }
 
-func TestWatchReadsEachLineOfTheConversation(t *testing.T) {
-	var command []string
+func streamLines(t *testing.T, lines ...string) *[]string {
+	t.Helper()
+	command := new([]string)
 	original := shell.Stream
 	t.Cleanup(func() { shell.Stream = original })
 	shell.Stream = func(_ context.Context, onLine func([]byte) error, arguments ...string) error {
-		command = arguments
-		for _, line := range []string{
-			`{"message": {"from": "you", "text": "Rebase it.", "at": "2026-11-25T09:00:00Z"}}`,
-			`{"status": "busy", "detail": "Rebasing"}`,
-			`{"message": {"from": "Parent agent", "text": "Report back."}}`,
-			`{"message": {"text": "Hi"}}`,
-		} {
+		*command = arguments
+		for _, line := range lines {
 			if err := onLine([]byte(line)); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
+	return command
+}
+
+func TestWatchReadsEachLineOfTheConversation(t *testing.T) {
+	command := streamLines(t,
+		`{"message": {"from": "you", "text": "Rebase it.", "at": "2026-11-25T09:00:00Z"}}`,
+		`{"status": "busy", "detail": "Rebasing"}`,
+		`{"message": {"from": "Parent agent", "text": "Report back."}}`,
+	)
 	var updates []agentsessions.ChatUpdate
 
 	err := newTestProvider(t).(*provider).Watch(context.Background(), agentsessions.Session{ID: "a/1"}, func(update agentsessions.ChatUpdate) { updates = append(updates, update) })
@@ -141,9 +146,16 @@ func TestWatchReadsEachLineOfTheConversation(t *testing.T) {
 		{Status: agentsessions.StatusBusy, Detail: "Rebasing"},
 		{Message: &agentsessions.ChatMessage{Sender: "Parent agent", Text: "Report back."}},
 	}
-	if !reflect.DeepEqual(updates, expected) || !slices.Equal(command, []string{"agents", "--team", "watch", "a/1"}) {
-		t.Fatalf("updates = %+v, command = %q", updates, command)
+	if err != nil || !reflect.DeepEqual(updates, expected) || !slices.Equal(*command, []string{"agents", "--team", "watch", "a/1"}) {
+		t.Fatalf("updates = %+v, command = %q, err = %v", updates, *command, err)
 	}
+}
+
+func TestWatchRefusesAMessageThatDoesNotSayWhoItIsFrom(t *testing.T) {
+	streamLines(t, `{"message": {"text": "Hi"}}`)
+
+	err := newTestProvider(t).(*provider).Watch(context.Background(), agentsessions.Session{ID: "a/1"}, func(agentsessions.ChatUpdate) {})
+
 	if err == nil || !strings.Contains(err.Error(), "who it is from") {
 		t.Fatalf("err = %v", err)
 	}

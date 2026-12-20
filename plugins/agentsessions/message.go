@@ -18,8 +18,7 @@ func messageAction(provider Provider, topicOf func(row plugin.Row) topic, chatti
 			about := topicOf(selection.Row)
 			return withSession(sessionsOf(selection), "Message which session?", "Nothing sent", func(session Session) plugin.Effect {
 				if chatting && canChat(provider, session) {
-					send := func(text string) error { return provider.Send(session, text) }
-					return plugin.Effect{Screen: newChatScreen(provider.(chatProvider), send, session, selection, about)}
+					return openChatScreen(provider, selection, session, about)
 				}
 				return writeMessage(provider, selection, session, about.opening)
 			})
@@ -73,13 +72,19 @@ func sessionOption(session Session) string {
 }
 
 func writeMessage(provider Provider, selection plugin.Selection, session Session, opening string) plugin.Effect {
+	return editMessage(selection, opening, func(text string) tea.Cmd {
+		return selection.Run(sendMessage(provider, session, text))
+	})
+}
+
+func editMessage(selection plugin.Selection, opening string, send func(text string) tea.Cmd) plugin.Effect {
 	return plugin.Effect{Edit: &plugin.Edit{
 		Text: opening,
 		Done: func(text string) tea.Cmd {
 			if text == "" || text == strings.TrimSpace(opening) {
 				return selection.Run(plugin.Effect{Notice: "Nothing sent"})
 			}
-			return selection.Run(sendMessage(provider, session, text))
+			return send(text)
 		},
 	}}
 }

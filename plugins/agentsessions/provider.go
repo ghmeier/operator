@@ -160,6 +160,15 @@ func (combined combinedProvider) memberOf(session Session) (Provider, bool) {
 	return nil, false
 }
 
+func (combined combinedProvider) chatMemberOf(session Session) (chatProvider, bool) {
+	member, found := combined.memberOf(session)
+	if !found {
+		return nil, false
+	}
+	chat, chats := member.(chatProvider)
+	return chat, chats
+}
+
 func (combined combinedProvider) Send(session Session, message string) error {
 	if member, found := combined.memberOf(session); found {
 		return member.Send(session, message)
@@ -168,10 +177,8 @@ func (combined combinedProvider) Send(session Session, message string) error {
 }
 
 func (combined combinedProvider) Watch(ctx context.Context, session Session, update func(ChatUpdate)) error {
-	if member, found := combined.memberOf(session); found {
-		if chat, chats := member.(chatProvider); chats {
-			return chat.Watch(ctx, session, update)
-		}
+	if chat, chats := combined.chatMemberOf(session); chats {
+		return chat.Watch(ctx, session, update)
 	}
 	return fmt.Errorf("session %s belongs to the provider %q, which cannot follow a conversation", session.Name, session.Provider)
 }
@@ -194,11 +201,8 @@ func queuesMessages(provider Provider, session Session) bool {
 
 func canChat(provider Provider, session Session) bool {
 	if combined, isCombined := provider.(combinedProvider); isCombined {
-		member, found := combined.memberOf(session)
-		if !found {
-			return false
-		}
-		provider = member
+		_, chats := combined.chatMemberOf(session)
+		return chats
 	}
 	_, chats := provider.(chatProvider)
 	return chats

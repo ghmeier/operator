@@ -110,6 +110,11 @@ type chatScreen struct {
 	following bool
 }
 
+func openChatScreen(provider Provider, selection plugin.Selection, session Session, about topic) plugin.Effect {
+	send := func(text string) error { return provider.Send(session, text) }
+	return plugin.Effect{Screen: newChatScreen(provider.(chatProvider), send, session, selection, about)}
+}
+
 func newChatScreen(chat chatProvider, send func(text string) error, session Session, selection plugin.Selection, about topic) *chatScreen {
 	input := textinput.New()
 	input.Prompt = "> "
@@ -256,16 +261,10 @@ func (screen *chatScreen) writeInEditor() tea.Cmd {
 	if typed := screen.input.Value(); typed != "" {
 		opening += "\n\n" + typed
 	}
-	return screen.selection.Run(plugin.Effect{Edit: &plugin.Edit{
-		Text: opening,
-		Done: func(text string) tea.Cmd {
-			if text == "" || text == strings.TrimSpace(opening) {
-				return screen.selection.Run(plugin.Effect{Notice: "Nothing sent"})
-			}
-			screen.input.SetValue("")
-			return screen.say(text)
-		},
-	}})
+	return screen.selection.Run(editMessage(screen.selection, opening, func(text string) tea.Cmd {
+		screen.input.SetValue("")
+		return screen.say(text)
+	}))
 }
 
 func (screen *chatScreen) rows() int { return max(screen.height-2, 1) }
