@@ -78,14 +78,21 @@ func updatedAge(request Request) string {
 }
 
 func view(selection plugin.Selection) plugin.Effect {
-	request := requestOf(selection.Row)
+	return plugin.Effect{Screen: newRequestScreen(selection, requestOf(selection.Row))}
+}
+
+func openRequest(selection plugin.Selection, value any) plugin.Screen {
+	return newRequestScreen(selection, value.(Request))
+}
+
+func newRequestScreen(selection plugin.Selection, request Request) plugin.Screen {
 	facts := []string{request.ID}
 	if request.Status != "" {
 		facts = append(facts, request.Status)
 	}
 	facts = append(facts, request.URL)
 	body := fmt.Sprintf("%s\n\n%s", strings.Join(facts, " · "), request.Body)
-	return plugin.Effect{Screen: plugin.NewDetailScreen(selection, request.Title, body)}
+	return plugin.NewDetailScreen(selection, request.Title, body)
 }
 
 func openInBrowser(selection plugin.Selection) plugin.Effect {

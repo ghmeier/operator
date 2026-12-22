@@ -11,6 +11,8 @@ const pluginName = "requests"
 
 const BoardName = pluginName
 
+const RequestKind = "request"
+
 func init() {
 	plugin.Register(&requestsPlugin{})
 }
@@ -44,6 +46,7 @@ func (*requestsPlugin) Setup(host *plugin.Host) error {
 		board.providers = append(board.providers, &configuredProvider{name: name, provider: provider, lastListed: map[int][]Request{}})
 	}
 	host.AddBoard(board.spec(settings.display))
+	host.AddOpener(RequestKind, openRequest)
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(BoardName, pullRequestsColumn(host.Rows))
 	}

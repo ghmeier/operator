@@ -412,8 +412,11 @@ When `pull_requests` is on too, its board gets a `Plan` column with the title of
 linked to each pull request's branch with `apl link <document> --branch <name>`, and `+N` when
 more documents are linked. `P` on a pull request goes to the agent plans tab with that document
 open; the pull requests tab stays where it was. With several documents linked it asks which.
-When `requests` is on, its board gets the same column and key for the documents that name a request (see
-[Requests](#requests)).
+When `requests` is on, its board gets the same column and key for the documents that name or mention a request
+(see [Requests](#requests)). The agent plans board then has a `Requests` column with the requests each document is
+linked to, and `+N` beyond two, and `R` opens the request on the requests tab, asking which when there are several.
+Both sides are worked out when the requests load, so a link in a document you just wrote shows after their next
+refresh.
 
 When `pull_requests` is on too, `d` on a document with at least one pull request, from the board or
 from the document, opens one diff view with the changes of all of them, so a whole plan can be read

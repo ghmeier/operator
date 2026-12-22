@@ -12,7 +12,7 @@ import (
 	"github.com/ghmeier/operator/plugins/requests"
 )
 
-func (settings settings) requestColumn() plugin.Column {
+func (settings settings) requestColumn(documentRequests *documentRequests) plugin.Column {
 	column := linkedPlanColumn()
 	column.Load = func(rows []plugin.Row) []plugin.Fetch {
 		var listed []requests.Request
@@ -24,12 +24,12 @@ func (settings settings) requestColumn() plugin.Column {
 		if len(listed) == 0 {
 			return nil
 		}
-		return []plugin.Fetch{fetchDocsAbout(settings.checkouts, listed)}
+		return []plugin.Fetch{fetchDocsAbout(settings.checkouts, listed, documentRequests)}
 	}
 	return column
 }
 
-func fetchDocsAbout(checkouts []checkout, listed []requests.Request) plugin.Fetch {
+func fetchDocsAbout(checkouts []checkout, listed []requests.Request, documentRequests *documentRequests) plugin.Fetch {
 	return func() (map[string]any, error) {
 		linksByCheckout := make([]requestLinks, len(checkouts))
 		failures := make([]error, len(checkouts))
@@ -42,6 +42,7 @@ func fetchDocsAbout(checkouts []checkout, listed []requests.Request) plugin.Fetc
 					return
 				}
 				linksByCheckout[index] = checkout.linkRequests(docs, listed)
+				documentRequests.remember(checkout.name, linksByCheckout[index].requests)
 			})
 		}
 		group.Wait()
@@ -74,29 +75,32 @@ func latestFirst(docs linkedDocs) linkedDocs {
 type requestLinks struct {
 	naming     map[string]linkedDocs
 	mentioning map[string]linkedDocs
+	requests   map[string][]requests.Request
 }
 
 func (checkout checkout) linkRequests(docs []Doc, listed []requests.Request) requestLinks {
-	links := requestLinks{naming: map[string]linkedDocs{}, mentioning: map[string]linkedDocs{}}
+	links := requestLinks{naming: map[string]linkedDocs{}, mentioning: map[string]linkedDocs{}, requests: map[string][]requests.Request{}}
 	for _, doc := range docs {
 		linked := linkedDoc{Doc: doc, Repository: checkout.name}
-		var unnamed []requests.Request
+		var linkedRequests, unnamed []requests.Request
 		for _, request := range listed {
 			if namesRequest(request, checkout.name, doc) {
 				key := requests.Row{Request: request}.Key()
 				links.naming[key] = append(links.naming[key], linked)
+				linkedRequests = append(linkedRequests, request)
 			} else {
 				unnamed = append(unnamed, request)
 			}
 		}
-		body, err := os.ReadFile(checkout.documents.Path(checkout.path, doc))
-		if err != nil {
-			continue
+		if body, err := os.ReadFile(checkout.documents.Path(checkout.path, doc)); err == nil {
+			mentioned := requests.MentionedIn(checkout.name, withoutFrontMatter(string(body)), unnamed)
+			for _, request := range mentioned {
+				key := requests.Row{Request: request}.Key()
+				links.mentioning[key] = append(links.mentioning[key], linked)
+			}
+			linkedRequests = append(linkedRequests, mentioned...)
 		}
-		for _, request := range requests.MentionedIn(checkout.name, withoutFrontMatter(string(body)), unnamed) {
-			key := requests.Row{Request: request}.Key()
-			links.mentioning[key] = append(links.mentioning[key], linked)
-		}
+		links.requests[linked.rowKey()] = linkedRequests
 	}
 	return links
 }

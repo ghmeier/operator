@@ -50,8 +50,11 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 		host.AddAction(pullrequests.BoardName, settings.openLinkedPlanAction())
 	}
 	if host.Enabled(requests.BoardName) {
-		host.AddColumn(requests.BoardName, settings.requestColumn())
+		linked := newDocumentRequests()
+		host.AddColumn(requests.BoardName, settings.requestColumn(linked))
 		host.AddAction(requests.BoardName, settings.openLinkedPlanAction())
+		host.AddColumn(BoardName, linked.column())
+		host.AddAction(BoardName, linked.openAction(host.OpenerFor))
 	}
 	return nil
 }
