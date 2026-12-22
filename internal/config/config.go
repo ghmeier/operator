@@ -403,7 +403,7 @@ repositories = ["your-organization/your-repository"]
 # search = "label:bug"                               # optional GitHub search qualifiers
 
 # Shortcut stories, read with the short program: npm install -g @shortcut-cli/shortcut-cli, then
-# short install. At most 100 for each source.
+# short install. At most 250 for each source.
 # [[shortcut.sources]]
 # repository = "your-organization/your-repository"   # required: where work on these stories starts
 # search = "team:your-team !is:done"                 # default "!is:done !is:archived"

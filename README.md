@@ -371,7 +371,7 @@ A provider's tables, such as `[[shortcut.sources]]`, must be removed or commente
 the provider is not in `providers`, or `opr` stops with "unknown section".
 
 - `github_issues` lists up to 200 open issues for each source, with your `gh` login.
-- `shortcut` lists up to 100 stories for each source. It needs the `short` program: run
+- `shortcut` lists up to 250 stories for each source. It needs the `short` program: run
   `npm install -g @shortcut-cli/shortcut-cli`, then `short install`. Work on a story starts in its source's
   repository.
 

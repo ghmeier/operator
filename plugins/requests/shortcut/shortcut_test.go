@@ -78,7 +78,7 @@ func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsOnce(t *t
 	if listings[0].Requests[0].Repository != "acme/storefront" || listings[1].Requests[0].Repository != "acme/billing" {
 		t.Fatalf("listings = %+v", listings)
 	}
-	const search = "short api /search/stories -f page_size=100 -f query="
+	const search = "short api /search/stories -f page_size=250 -f query="
 	ran := []string{search + "label:billing", search + "team:storefront !is:done", "short api /workflows"}
 	if got := commands(); !slices.Equal(got, ran) {
 		t.Fatalf("ran = %q", got)

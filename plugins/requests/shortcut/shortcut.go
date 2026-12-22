@@ -79,7 +79,7 @@ func api(path string, arguments ...string) ([]byte, error) {
 }
 
 func searchStories(search string) ([]story, error) {
-	output, err := api("/search/stories", "-f", "page_size=100", "-f", "query="+search)
+	output, err := api("/search/stories", "-f", "page_size=250", "-f", "query="+search)
 	if err != nil {
 		return nil, err
 	}
