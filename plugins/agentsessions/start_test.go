@@ -365,7 +365,7 @@ func TestStartSessionRefusesAnInputThatNamesBothAPullRequestAndARepository(t *te
 
 	text, failed := client.Call(t, "start_session", map[string]any{"pull_request": fixture.signIn.URL, "repository": fixture.source.Name, "prompt": "Fix it."})
 
-	if !failed || !strings.Contains(text, "not both") || len(commands.all()) != 0 {
+	if !failed || !strings.Contains(text, "give only one of") || len(commands.all()) != 0 {
 		t.Fatalf("text = %q, failed = %v, ran = %q", text, failed, commands.all())
 	}
 }

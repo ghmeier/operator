@@ -113,7 +113,7 @@ func requestDetails(request requests.Request) string {
 	if plainBranchName.MatchString(request.Branch) {
 		branch = fmt.Sprintf("Work on a branch named %s.", request.Branch)
 	}
-	description := strings.Join(strings.Fields(ui.Printable(request.Title)), " ")
+	description := request.Title
 	body := strings.TrimSpace(ui.Printable(request.Body))
 	cut := ""
 	if runes := []rune(body); len(runes) > requestBodyLimit {

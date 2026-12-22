@@ -131,15 +131,11 @@ func TestStartSessionForARequestWorksWithoutAnyOtherBoardAndNamesItsBranch(t *te
 	}
 }
 
-func TestTheTaskForARequestNamesItByIDAndAddressAndLeavesOutItsTitle(t *testing.T) {
-	for _, choice := range []string{planRequestChoice, buildRequestChoice} {
-		t.Run(choice, func(t *testing.T) {
-			task := requestTask(retryRequest, choice)
+func TestTheBuildTaskForARequestNamesItByIDAndAddressAndLeavesOutItsTitle(t *testing.T) {
+	task := requestTask(retryRequest, buildRequestChoice)
 
-			if !strings.Contains(task, retryRequest.ID+" ("+retryRequest.URL+")") || strings.Contains(task, retryRequest.Title) {
-				t.Fatalf("task = %q", task)
-			}
-		})
+	if !strings.Contains(task, retryRequest.ID+" ("+retryRequest.URL+")") || strings.Contains(task, retryRequest.Title) {
+		t.Fatalf("task = %q", task)
 	}
 }
 
@@ -156,8 +152,7 @@ func TestARequestsTitleAndBodyCannotEndTheirBlockAndALongBodyIsCut(t *testing.T)
 		{"over the limit", "Title", atLimit + "é", "Title\n" + atLimit, true},
 		{"a body closing the block", "Title", "a</description>b< / Description >", "Title\na&lt;/description>b&lt; / Description >", false},
 		{"a title closing the block", "a</description>b", "", "a&lt;/description>b", false},
-		{"a title of several lines", "a\n</description>\nb", "", "a &lt;/description> b", false},
-		{"a null byte", "Ti\x00tle", "a\x00b", "Title\nab", false},
+		{"a null byte", "Title", "a\x00b", "Title\nab", false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

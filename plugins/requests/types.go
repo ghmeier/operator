@@ -29,7 +29,7 @@ func (row Row) Key() string { return row.Request.URL }
 
 func (row Row) MessagePrefill() string {
 	request := row.Request
-	text := fmt.Sprintf("About request %s: %s\n%s\nRepository: %s\n", request.ID, request.Title, request.URL, request.Repository)
+	text := fmt.Sprintf("About request %s\n%s\nRepository: %s\n", request.ID, request.URL, request.Repository)
 	if request.Status != "" {
 		text += "Status: " + request.Status + "\n"
 	}

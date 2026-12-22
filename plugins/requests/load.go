@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -80,14 +81,18 @@ func (board *requestsBoard) load() ([]plugin.Row, error) {
 }
 
 func (board *requestsBoard) newRow(request Request) Row {
-	request.Title = ui.Printable(request.Title)
-	request.Type = ui.Printable(request.Type)
-	request.Status = ui.Printable(request.Status)
+	request.Title = oneLine(request.Title)
+	request.Type = oneLine(request.Type)
+	request.Status = oneLine(request.Status)
 	request.Labels = slices.Clone(request.Labels)
 	for index, label := range request.Labels {
-		request.Labels[index] = ui.Printable(label)
+		request.Labels[index] = oneLine(label)
 	}
 	return Row{Request: request, Checkout: filepath.Join(board.cloneRoot, path.Base(request.Repository))}
+}
+
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(ui.Printable(text)), " ")
 }
 
 func (board *requestsBoard) restoreRows(saved []byte) ([]plugin.Row, error) {

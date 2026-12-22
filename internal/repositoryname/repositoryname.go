@@ -7,7 +7,7 @@ import (
 
 func Same(first, second string) bool {
 	if !strings.Contains(first, "/") || !strings.Contains(second, "/") {
-		return path.Base(first) == path.Base(second)
+		return strings.EqualFold(path.Base(first), path.Base(second))
 	}
-	return first == second
+	return strings.EqualFold(first, second)
 }

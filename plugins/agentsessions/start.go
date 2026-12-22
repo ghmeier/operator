@@ -111,7 +111,7 @@ func (starter *sessionStarter) resolve(call plugin.ToolCall, input startSessionI
 	switch {
 	case input.PullRequest != "" && (input.Request != "" || input.Repository != "" || input.File != ""),
 		input.Request != "" && (input.Repository != "" || input.File != ""):
-		return startTarget{}, errors.New("give only one of pull_request, request, or repository with an optional file, not both")
+		return startTarget{}, errors.New("give only one of pull_request, request, or repository with an optional file")
 	case input.Request != "":
 		return requestTarget(call, input.Request)
 	case input.PullRequest != "":

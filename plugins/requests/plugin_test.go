@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 	"github.com/ghmeier/operator/internal/shell"
 )
@@ -29,10 +31,10 @@ func TestBoardShowsEveryProvidersRequestsNewestFirst(t *testing.T) {
 	}
 }
 
-func TestControlSequencesInWhatATrackerSaysDoNotReachTheTerminal(t *testing.T) {
+func TestControlSequencesAndLineBreaksInWhatATrackerSaysDoNotReachTheTerminal(t *testing.T) {
 	const sequence = "\x1b]0;x\a"
 	hostile := exportBug
-	hostile.Title, hostile.Type, hostile.Status, hostile.Labels = sequence+"title", sequence+"bug", sequence+"open", []string{sequence + "label"}
+	hostile.Title, hostile.Type, hostile.Status, hostile.Labels = sequence+"two\n\nwords", sequence+"a\nbug", sequence+"still\nopen", []string{sequence + "top\nlabel"}
 	model := startedModel(t, map[string]*fakeProvider{"first": listing(hostile)})
 
 	board := model.View()
@@ -42,6 +44,11 @@ func TestControlSequencesInWhatATrackerSaysDoNotReachTheTerminal(t *testing.T) {
 	for _, shown := range []string{board, menu} {
 		if strings.Contains(shown, "\x1b]") || strings.Contains(shown, "\a") {
 			t.Errorf("screen: %q", shown)
+		}
+	}
+	for _, expected := range []string{"two words", "a bug", "still open", "top label"} {
+		if !strings.Contains(ansi.Strip(board), expected) {
+			t.Errorf("expected %q on one line:\n%s", expected, ansi.Strip(board))
 		}
 	}
 }
