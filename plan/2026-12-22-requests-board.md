@@ -4,7 +4,7 @@ status: completed
 tags: [requests, operator, agent-sessions]
 created: 2026-12-22
 updated: 2026-12-22
-next_step: Merge pull request 95.
+next_step: Done; merged as pull request 95.
 ---
 # Requests on the switchboard
 
