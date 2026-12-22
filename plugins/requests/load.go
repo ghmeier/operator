@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -12,45 +13,33 @@ import (
 )
 
 type configuredProvider struct {
-	name     string
-	provider Provider
-	kept     []keptListing
+	name       string
+	provider   Provider
+	lastListed map[int][]Request
 }
 
-type keptListing struct {
-	listed   bool
-	requests []Request
-}
-
-// A request missing from a load counts as closed, so a source that fails answers with what it listed
-// last. A source listed for the first time brings requests that are not new, so they are made silent.
-func (configured *configuredProvider) take(listings []Listing, silent map[string]bool) (requests []Request, errs []error) {
-	if configured.kept == nil {
-		configured.kept = make([]keptListing, len(listings))
-	}
-	for index, listing := range listings {
-		kept := &configured.kept[index]
-		switch {
-		case listing.Err != nil:
+func (configured *configuredProvider) latestRequests(listings []Listing, fromFirstListing map[string]bool) (requests []Request, errs []error) {
+	for source, listing := range listings {
+		if listing.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", configured.name, listing.Err))
-		case !kept.listed:
-			for _, request := range listing.Requests {
-				silent[request.URL] = true
+		} else {
+			if _, listedBefore := configured.lastListed[source]; !listedBefore {
+				for _, request := range listing.Requests {
+					fromFirstListing[request.URL] = true
+				}
 			}
-			fallthrough
-		default:
-			*kept = keptListing{listed: true, requests: listing.Requests}
+			configured.lastListed[source] = listing.Requests
 		}
-		requests = append(requests, kept.requests...)
+		requests = append(requests, configured.lastListed[source]...)
 	}
 	return requests, errs
 }
 
 type requestsBoard struct {
-	cloneRoot string
-	mutex     sync.Mutex
-	providers []*configuredProvider
-	silent    map[string]bool
+	cloneRoot        string
+	mutex            sync.Mutex
+	providers        []*configuredProvider
+	fromFirstListing map[string]bool
 }
 
 func (board *requestsBoard) load() ([]plugin.Row, error) {
@@ -65,14 +54,14 @@ func (board *requestsBoard) load() ([]plugin.Row, error) {
 
 	board.mutex.Lock()
 	defer board.mutex.Unlock()
-	board.silent = map[string]bool{}
+	board.fromFirstListing = map[string]bool{}
 	var requests []Request
 	var errs []error
 	found := map[string]bool{}
 	for index, configured := range board.providers {
-		taken, failures := configured.take(listings[index], board.silent)
+		latest, failures := configured.latestRequests(listings[index], board.fromFirstListing)
 		errs = append(errs, failures...)
-		for _, request := range taken {
+		for _, request := range latest {
 			if !found[request.URL] {
 				found[request.URL] = true
 				requests = append(requests, request)
@@ -90,7 +79,7 @@ func (board *requestsBoard) load() ([]plugin.Row, error) {
 }
 
 func (board *requestsBoard) newRow(request Request) Row {
-	return Row{Request: request, Checkout: filepath.Join(board.cloneRoot, shortRepository(request.Repository))}
+	return Row{Request: request, Checkout: filepath.Join(board.cloneRoot, path.Base(request.Repository))}
 }
 
 func (board *requestsBoard) restoreRows(saved []byte) ([]plugin.Row, error) {

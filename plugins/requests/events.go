@@ -18,7 +18,7 @@ func (board *requestsBoard) changes(previous, current plugin.Row) []plugin.Event
 		return nil
 	case previous == nil:
 		row := current.(Row)
-		if board.isSilent(row.Key()) {
+		if board.isFromFirstListing(row.Key()) {
 			return nil
 		}
 		return []plugin.Event{eventAbout(row, EventOpened, fmt.Sprintf("opened %q", row.Request.Title))}
@@ -33,10 +33,10 @@ func (board *requestsBoard) changes(previous, current plugin.Row) []plugin.Event
 	return []plugin.Event{eventAbout(row, EventStatusChanged, fmt.Sprintf("status changed from %s to %s", before, after))}
 }
 
-func (board *requestsBoard) isSilent(url string) bool {
+func (board *requestsBoard) isFromFirstListing(url string) bool {
 	board.mutex.Lock()
 	defer board.mutex.Unlock()
-	return board.silent[url]
+	return board.fromFirstListing[url]
 }
 
 func eventAbout(row Row, kind, text string) plugin.Event {

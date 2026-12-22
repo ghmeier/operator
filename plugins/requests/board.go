@@ -3,6 +3,7 @@ package requests
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -30,7 +31,7 @@ func (board *requestsBoard) spec(display plugin.Display) plugin.Board {
 			plugin.TextColumn("Request", 0, false, func(row plugin.Row) string { return requestOf(row).ID }),
 			plugin.TextColumn("Type", 12, false, func(row plugin.Row) string { return requestOf(row).Type }),
 			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return ui.Printable(requestOf(row).Title) }),
-			plugin.TextColumn("Repository", 20, false, func(row plugin.Row) string { return shortRepository(requestOf(row).Repository) }),
+			plugin.TextColumn("Repository", 20, false, func(row plugin.Row) string { return path.Base(requestOf(row).Repository) }),
 			plugin.TextColumn("Status", 16, false, func(row plugin.Row) string { return requestOf(row).Status }),
 			plugin.TextColumn("Labels", 30, false, func(row plugin.Row) string { return strings.Join(requestOf(row).Labels, ", ") }),
 			plugin.TextColumn("Updated", 0, false, func(row plugin.Row) string { return updatedAge(requestOf(row)) }),

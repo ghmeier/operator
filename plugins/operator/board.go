@@ -124,8 +124,7 @@ func isTodoRow(selection plugin.Selection) bool {
 func (board *operatorBoard) view(selection plugin.Selection) plugin.Effect {
 	switch row := selection.Row.(type) {
 	case todoRow:
-		shown := todoDetail([]todo{row.todo})
-		return plugin.Effect{Screen: plugin.NewDetailScreen(selection, shown.header, shown.body)}
+		return plugin.Effect{Screen: todoScreen(selection, []todo{row.todo})}
 	}
 	return plugin.Effect{}
 }

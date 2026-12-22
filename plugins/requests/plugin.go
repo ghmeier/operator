@@ -40,7 +40,7 @@ func (*requestsPlugin) Setup(host *plugin.Host) error {
 			return err
 		}
 		host.AddChecksOf(provider)
-		board.providers = append(board.providers, &configuredProvider{name: name, provider: provider})
+		board.providers = append(board.providers, &configuredProvider{name: name, provider: provider, lastListed: map[int][]Request{}})
 	}
 	host.AddBoard(board.spec(settings.display))
 	for _, tool := range tools() {

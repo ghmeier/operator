@@ -22,12 +22,7 @@ const stories = `{"total":2,"next":null,"data":[
 
 const workflows = `[{"name":"Engineering","states":[{"id":500000020,"name":"In Progress"}]}]`
 
-func stubShell(t *testing.T, respond func(path string) ([]byte, error)) func() []string {
-	t.Helper()
-	return stubShellWith(t, func(arguments []string) ([]byte, error) { return respond(arguments[2]) })
-}
-
-func stubShellWith(t *testing.T, respond func(arguments []string) ([]byte, error)) func() []string {
+func stubShell(t *testing.T, respond func(arguments []string) ([]byte, error)) func() []string {
 	t.Helper()
 	var mutex sync.Mutex
 	var commands []string
@@ -45,9 +40,9 @@ func stubShellWith(t *testing.T, respond func(arguments []string) ([]byte, error
 	}
 }
 
-func answer(search string) func(path string) ([]byte, error) {
-	return func(path string) ([]byte, error) {
-		if path == "/workflows" {
+func answer(search string) func(arguments []string) ([]byte, error) {
+	return func(arguments []string) ([]byte, error) {
+		if arguments[2] == "/workflows" {
 			return []byte(workflows), nil
 		}
 		return []byte(search), nil
@@ -91,7 +86,7 @@ func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsOnce(t *t
 }
 
 func TestListingsFailsTheSourceWhoseAnswerHasNoStoriesAndKeepsTheOthers(t *testing.T) {
-	stubShellWith(t, func(arguments []string) ([]byte, error) {
+	stubShell(t, func(arguments []string) ([]byte, error) {
 		switch {
 		case arguments[2] == "/workflows":
 			return []byte(workflows), nil
@@ -110,7 +105,7 @@ func TestListingsFailsTheSourceWhoseAnswerHasNoStoriesAndKeepsTheOthers(t *testi
 }
 
 func TestListingsSaysHowToInstallShortWhenItIsMissing(t *testing.T) {
-	stubShell(t, func(string) ([]byte, error) { return nil, &exec.Error{Name: "short", Err: exec.ErrNotFound} })
+	stubShell(t, func([]string) ([]byte, error) { return nil, &exec.Error{Name: "short", Err: exec.ErrNotFound} })
 	provider := &provider{sources: storefrontSource}
 
 	err := provider.Listings()[0].Err
@@ -119,11 +114,12 @@ func TestListingsSaysHowToInstallShortWhenItIsMissing(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
 func TestChecksReportThatShortCannotReadTheWorkspace(t *testing.T) {
 	originalLookPath := shell.LookPath
 	shell.LookPath = func(program string) (string, error) { return program, nil }
 	t.Cleanup(func() { shell.LookPath = originalLookPath })
-	stubShell(t, func(string) ([]byte, error) { return nil, errors.New("Unauthorized") })
+	stubShell(t, func([]string) ([]byte, error) { return nil, errors.New("Unauthorized") })
 
 	findings := (&provider{}).Checks()[0].Run()
 

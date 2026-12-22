@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/ghmeier/operator/internal/registry"
 )
 
-// Provider answers each configured source in the order of the file, with one listing each.
 type Provider interface {
 	Listings() []Listing
 }
@@ -49,12 +47,4 @@ func CheckSources(table string, sources []Source) error {
 		}
 	}
 	return nil
-}
-
-func shortRepository(repository string) string {
-	_, name, found := strings.Cut(repository, "/")
-	if !found {
-		return repository
-	}
-	return name
 }

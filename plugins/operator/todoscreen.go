@@ -2,16 +2,13 @@ package operator
 
 import (
 	"strings"
+
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const timestampLayout = "2006-01-02 15:04:05"
 
-type detail struct {
-	header string
-	body   string
-}
-
-func todoDetail(todos []todo) detail {
+func todoScreen(selection plugin.Selection, todos []todo) plugin.Screen {
 	titles := make([]string, len(todos))
 	var body strings.Builder
 	for index, open := range todos {
@@ -32,5 +29,5 @@ func todoDetail(todos []todo) detail {
 	if todos[0].Label != "" {
 		header += " · " + todos[0].Label
 	}
-	return detail{header: header, body: body.String()}
+	return plugin.NewDetailScreen(selection, header, body.String())
 }
