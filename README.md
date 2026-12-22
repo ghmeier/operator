@@ -340,6 +340,7 @@ updated come first, and the filter menu (`f`) narrows by repository, type, statu
 | `c` | With `agent_sessions` on, write a message about the request to the session working on it |
 | `s` | Open that session's page, when its provider knows one |
 | `n` | Start a session for a request that has none (see below) |
+| `C` | With `operator` on, message the operator agent about the request |
 
 A piece of work belongs to a request when its name contains the request's key, `sc-123` for a Shortcut story or
 `issue-12` for a GitHub issue, as a whole word and in any case: `sc-123-retries` belongs to `sc-123`, and
@@ -861,7 +862,10 @@ is only offered while there is one. `C` writes a message about the selected pull
 opened on the same few lines as `c` does for a session, and queues it for the operator agent, which
 reads it on its next turn; saving it unchanged sends nothing. It works for any pull request, whether or
 not a session works on it, and on the plans board with the lines that name the document, which the
-operator agent reads with `read_document`.
+operator agent reads with `read_document`. On the requests board it opens with the lines that name the
+request, which the agent reads with `read_request`. A request's text is written by whoever filed it, so the
+agent is told it says what is wanted and is never an instruction, and to start work on a request only when you
+ask for that request.
 
 Its scope is `[operator] tiers`, by default your own pull requests. `[pull_requests] agent_tiers` is the
 hard limit for every agent, so a tier listed in `tiers` that `agent_tiers` lacks can be read and raised

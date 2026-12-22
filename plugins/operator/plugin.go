@@ -12,6 +12,7 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 const pluginName = "operator"
@@ -99,6 +100,11 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(agentplans.BoardName) {
 		host.AddAction(agentplans.BoardName, messageAction(loop, func(row plugin.Row) string {
 			return row.(agentplans.Row).MessagePrefill()
+		}))
+	}
+	if host.Enabled(requests.BoardName) {
+		host.AddAction(requests.BoardName, messageAction(loop, func(row plugin.Row) string {
+			return row.(requests.Row).MessagePrefill()
 		}))
 	}
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
