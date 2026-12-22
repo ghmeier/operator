@@ -256,7 +256,8 @@ func todoAction(book *todoBook) plugin.Action {
 			if len(open) == 0 {
 				return plugin.Effect{Notice: "The to-do is done"}
 			}
-			return plugin.Effect{Screen: newDetailScreen(selection, todoDetail(open))}
+			shown := todoDetail(open)
+			return plugin.Effect{Screen: plugin.NewDetailScreen(selection, shown.header, shown.body)}
 		},
 	}
 }
