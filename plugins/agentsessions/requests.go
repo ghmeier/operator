@@ -27,7 +27,7 @@ func worksOnRequest(session Session, row requests.Row) bool {
 	return row.Request.IsNamedIn(session.Repository, session.Branch) || row.Request.IsNamedIn(session.Repository, session.Name)
 }
 
-func requestColumn(provider Provider, mark string) plugin.Column {
+func requestColumn(provider combinedProvider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, "", matchRows(worksOnRequest))
 }
 

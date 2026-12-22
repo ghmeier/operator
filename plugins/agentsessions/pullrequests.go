@@ -17,7 +17,7 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && repositoryname.Same(session.Repository, repository)
 }
 
-func pullRequestColumn(provider Provider, mark string) plugin.Column {
+func pullRequestColumn(provider combinedProvider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
 		return worksOnPullRequest(session, row.PullRequest)
 	}))

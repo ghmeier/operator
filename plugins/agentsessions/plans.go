@@ -28,6 +28,6 @@ func documentHandoff(row plugin.Row, limited Session) handoffSubject {
 	}
 }
 
-func planColumn(provider Provider, mark string) plugin.Column {
+func planColumn(provider combinedProvider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, agentplans.StatusColumn, matchRows(worksOnDocument))
 }

@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -60,6 +61,19 @@ func TestSessionMarkLeavesARowOnceItsSessionIsGone(t *testing.T) {
 
 	if line := lineWith(model, retryRequest.Title); line == "" || strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected no mark", line)
+	}
+}
+
+func TestSessionMarkStaysWhileTheProviderOfItsSessionFails(t *testing.T) {
+	fixture, _ := requestFixture(t)
+	fixture.second = &fakeProvider{sessions: []Session{onBranch("payments", fixture.source.Name, retryRequest.Key)}}
+	model := startOnRequests(t, fixture, &fakeProvider{})
+	fixture.second.listErr = errors.New("cannot list")
+
+	plugintest.Press(t, model, "r")
+
+	if line := lineWith(model, retryRequest.Title); !strings.Contains(line, defaultMark) {
+		t.Fatalf("line = %q, expected the mark", line)
 	}
 }
 
