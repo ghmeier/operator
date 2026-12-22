@@ -304,10 +304,10 @@ func validate(raw rawFile) (*File, error) {
 
 const starterConfiguration = `# Configuration for operator, a board of open pull requests.
 
-# Which parts of the board to show: "pull_requests", and optionally "agent_plans",
+# Which parts of the board to show: "pull_requests", and optionally "requests", "agent_plans",
 # "agent_sessions", "workflows", "events", and "operator".
 plugins = ["pull_requests"]
-# plugins = ["pull_requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
+# plugins = ["pull_requests", "requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
@@ -383,6 +383,29 @@ repositories = ["your-organization/your-repository"]
 # Optional. Commit statuses the CI marks leave out, such as one that stays pending until a review.
 # ignored_statuses = ["approvals"]
 
+# Only read when "requests" is in the plugins list above. Adds a tab of requests, which are the bugs,
+# features, and projects you might start a plan for, read from your trackers.
+# [requests]
+# Where requests come from: "github_issues", "shortcut", or both. Default ["github_issues"].
+# providers = ["github_issues", "shortcut"]
+# Work on a request starts in <clone_root>/<repository name>. A leading ~ is your home directory, and
+# a relative path is from the directory of this file. Default "~/git".
+# clone_root = "~/git"
+
+# What each provider lists: one or more sources, each a repository with its own search, usually a
+# Shortcut team or a label. A request that several sources find is listed once, under the first.
+
+# The open issues of a GitHub repository, read with the login of gh. At most 200 for each source.
+# [[github_issues.sources]]
+# repository = "your-organization/your-repository"   # required, "owner/name"
+# search = "label:bug"                               # optional GitHub search qualifiers
+
+# Shortcut stories, read with the short program: npm install -g @shortcut-cli/shortcut-cli, then
+# short install. At most 100 for each source.
+# [[shortcut.sources]]
+# repository = "your-organization/your-repository"   # required: where work on these stories starts
+# search = "team:your-team !is:done"                 # default "!is:done !is:archived"
+
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
 # Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
@@ -451,13 +474,17 @@ repositories = ["your-organization/your-repository"]
 # tiers = ["my_drafts", "my_awaiting_review", "my_reviewed"]
 # The operator agent wakes for every event that boards and plugins report, except its own and those
 # listed here. Each entry is a table with a board, a kind, or both; a missing one matches everything.
-# The default ignores a pull request opening, leaving, and closing. Setting it replaces the default, and
+# The default ignores a pull request opening, leaving, and closing, and every event of the requests
+# board, because anyone can open an issue on a public repository. Setting it replaces the default, and
 # an empty list ignores nothing. The operator agent's to-dos report operator_todo,
 # operator_todo_resolved, and operator_todo_done, and only operator_todo_done wakes it.
 # ignored_events = [
 #   { board = "pull_requests", kind = "opened" },
 #   { board = "pull_requests", kind = "left" },
 #   { board = "pull_requests", kind = "closed" },
+#   { board = "requests", kind = "opened" },
+#   { board = "requests", kind = "closed" },
+#   { board = "requests", kind = "status_changed" },
 # ]
 # At most this many turns start in an hour, at least 1. Events wait for the next turn after that.
 # max_turns_per_hour = 30

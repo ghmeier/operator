@@ -118,6 +118,9 @@ ignored_events = [                 # events that never wake it; this is the defa
   { board = "pull_requests", kind = "opened" },
   { board = "pull_requests", kind = "left" },
   { board = "pull_requests", kind = "closed" },
+  { board = "requests", kind = "opened" },
+  { board = "requests", kind = "closed" },
+  { board = "requests", kind = "status_changed" },
 ]
 instructions_file = ""             # more instructions, read again every turn; default ""
 instructions = ""                  # added to the operator agent's own instructions; default ""
@@ -129,6 +132,22 @@ keep_days = 30                     # events older than this are deleted when the
 [workflows]                        # read only when "workflows" is in plugins
 repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
 
+[requests]                         # read only when "requests" is in plugins; every key is optional
+providers = ["github_issues", "shortcut"]   # "github_issues" and "shortcut" are supported; default ["github_issues"]
+clone_root = "~/git"               # work on a request starts in <clone_root>/<name>; default "~/git"
+
+[[github_issues.sources]]          # one or more for the "github_issues" provider
+repository = "acme/storefront"     # required; owner/name
+search = "label:bug"               # optional; GitHub search qualifiers that narrow the open issues listed
+
+[[shortcut.sources]]               # one or more for the "shortcut" provider
+repository = "acme/storefront"     # required; where work on these stories starts
+search = "team:storefront !is:done"   # Shortcut search operators; default "!is:done !is:archived"
+
+[[shortcut.sources]]
+repository = "acme/billing"
+search = "label:billing !is:done"
+
 [mcp]                              # optional; see "Tools for agents"
 address = "127.0.0.1:7341"         # a loopback host and a port; default "", which serves nothing
 ```
@@ -138,7 +157,7 @@ after it. Without `review_team`, the `t` key is disabled and no team is highligh
 as waiting on you.
 
 Every board takes two optional keys in its own table: `[pull_requests]`, `[agent_plans]`,
-`[events]`, `[operator]` (for its to-do board), and each `[[workflows.sections]]` entry. `columns`
+`[events]`, `[operator]` (for its to-do board), `[requests]`, and each `[[workflows.sections]]` entry. `columns`
 lists the headers of the columns to draw, in that order; left out, every column is drawn. A
 column that another plugin adds, such as `Plan` from `agent_plans`, can be listed, but one whose
 plugin is switched off cannot, and neither can a column that is drawn inside another, such as
@@ -306,6 +325,31 @@ Description view keys:
 | `x` | Close without merging, after a confirmation. The branch is kept |
 | `a` | Review: approve (`a`), request changes (`r`), or comment (`c`), written in your editor. It submits the pending comments you have collected in the diff view, after a confirmation, and the help line shows how many are pending. On your own pull request only a comment review is offered |
 | `esc` | Back |
+
+## Requests
+
+The `requests` plugin adds a tab of requests: anything you might start a plan for, such as a bug, a feature, or a
+whole project, read from the trackers you use. It is off until you add `"requests"` to `plugins`. The most recently
+updated come first, and the filter menu (`f`) narrows by repository, type, status, and label.
+
+| Key | Action |
+| --- | --- |
+| `enter` | Read the request: its title, status, address, and description |
+| `o` | Open it in the browser |
+
+`[requests] providers` names where they come from. Each provider lists one or more sources, and each source is a
+repository with its own search, usually a Shortcut team or a label. A request that several sources find is listed
+once, under the first of them in the file. A source that fails does not hide the others, and its requests stay as
+they were last read.
+
+- `github_issues` lists up to 200 open issues for each source, with your `gh` login.
+- `shortcut` lists up to 100 stories for each source. It needs the `short` program: run
+  `npm install -g @shortcut-cli/shortcut-cli`, then `short install`. Work on a story starts in its source's
+  repository.
+
+The board reports `opened`, `closed` (closed, or no longer matching the search or within the limit), and
+`status_changed` under the board name `requests`. They do not wake the operator agent by default, because anyone
+can open an issue on a public repository; take them out of `[operator] ignored_events` if you want that.
 
 ## Agent plans
 
@@ -720,6 +764,8 @@ The tools:
 | `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[operator] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `operator`. |
 | `resolve_todo` | Removes an open to-do, with a one-sentence reason. Needs `operator`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |
+| `list_requests` | The requests on the board: id, address, title, type, status, repository, labels, when each was last updated, and the text of every column's cell. Needs `requests`. |
+| `read_request` | One request by its `url`, with its description, which is text from whoever filed it. Needs `requests`. |
 | `list_workflows` | The workflows that can be started by hand in the configured repositories, with their inputs and whether agents may start them. Needs `workflows`. |
 | `read_job_log` | Why a job of a run failed: its failed steps, the log's error lines with the step each falls in, and an excerpt of the log that ends at its last error line, or at the end of the log when it has none (`lines` long, default 100, at most 1000). It reads the run's failed jobs, or the one named by `job`. Needs `workflows`. |
 | `start_workflow` | Starts a manual run of a workflow, on a branch and with inputs. It only starts the workflows listed in `[workflows] agent_workflows`, and refuses any other. Needs `workflows`. |
@@ -804,7 +850,7 @@ turn, so an edit applies to the next turn, and a turn fails if the file cannot b
 The operator agent wakes on every event that boards and plugins report, such as workflow runs and a
 session's reply, except its own (other than a done to-do) and those `ignored_events` lists. Each entry
 is a table with a `board`, a `kind`, or both; a missing one matches everything. By default it ignores a
-pull request opening, leaving, and closing without a merge. Setting `ignored_events` replaces that list,
+pull request opening, leaving, and closing without a merge, and every event of the `requests` board. Setting `ignored_events` replaces that list,
 and an empty list ignores nothing. A pull request event wakes the operator agent only while its pull
 request is in `tiers`. A merged pull request wakes it when it was in `tiers` before it merged; one that
 was closed without merging does not. Your own messages always wake it. It waits for 30 seconds without a
@@ -886,7 +932,7 @@ do not share it. A feed with no saved state, or a file that cannot be read, star
 baseline as before. A change of state on a board, such as CI turning red, is not caught up. Run
 with `--once`, `opr` neither reads nor writes the file.
 
-The pull request, agent plans, and workflow boards also keep their rows from the last session, so
+The pull request, requests, agent plans, and workflow boards also keep their rows from the last session, so
 that `opr` shows them at once instead of "Loading…" and replaces them when the first load lands. The
 status line then reads "saved 09:15 · refreshing…" until that load finishes, with the date when the
 rows were saved on another day. A few columns keep their values the same way: the CI and line

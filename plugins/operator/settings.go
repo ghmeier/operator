@@ -8,6 +8,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 const (
@@ -28,6 +29,9 @@ var defaultIgnoredEvents = []ignoredEvent{
 	{board: pullrequests.BoardName, kind: pullrequests.EventOpened},
 	{board: pullrequests.BoardName, kind: pullrequests.EventLeft},
 	{board: pullrequests.BoardName, kind: pullrequests.EventClosed},
+	{board: requests.BoardName, kind: requests.EventOpened},
+	{board: requests.BoardName, kind: requests.EventClosed},
+	{board: requests.BoardName, kind: requests.EventStatusChanged},
 }
 
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 func TestEventsOfInterestWakeOneTurnAfterTheQuietPeriodWithTheWholeBatchInOnePrompt(t *testing.T) {
@@ -133,6 +134,9 @@ func TestOperatorWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T
 		{Board: "workflows:CI", Kind: "run_started", Summary: "CI started"},
 		{Board: "workflows:Lint", Kind: "run_failed", Summary: "Lint failed"},
 		pullRequestEvent(pullrequests.EventClosed, "acme/storefront#4: closed"),
+		{Board: requests.BoardName, Kind: requests.EventOpened, Summary: "sc-1: opened"},
+		{Board: requests.BoardName, Kind: requests.EventClosed, Summary: "sc-2: closed or no longer listed"},
+		{Board: requests.BoardName, Kind: requests.EventStatusChanged, Summary: "sc-3: status changed"},
 	}
 
 	fixture.loop.receive(append(ignored, failed, otherKind))
