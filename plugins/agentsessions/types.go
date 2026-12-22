@@ -1,8 +1,6 @@
 package agentsessions
 
 import (
-	"path"
-	"strings"
 	"time"
 )
 
@@ -65,11 +63,4 @@ type Session struct {
 	Directory    string
 	Limited      bool
 	LimitedUntil time.Time
-}
-
-func sameRepository(first, second string) bool {
-	if !strings.Contains(first, "/") || !strings.Contains(second, "/") {
-		return path.Base(first) == path.Base(second)
-	}
-	return first == second
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/repositoryname"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
@@ -13,7 +14,7 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 	if slices.Contains(session.PullRequests, PullRequestReference{Repository: repository, Number: pullRequest.Number}) {
 		return true
 	}
-	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && sameRepository(session.Repository, repository)
+	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && repositoryname.Same(session.Repository, repository)
 }
 
 func pullRequestColumn(provider Provider, mark string) plugin.Column {

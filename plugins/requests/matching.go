@@ -1,10 +1,11 @@
 package requests
 
 import (
-	"path"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/ghmeier/operator/internal/repositoryname"
 )
 
 func (request Request) IsNamedIn(repository, text string) bool {
@@ -14,7 +15,7 @@ func (request Request) IsNamedIn(repository, text string) bool {
 	if !containsWholeWord(strings.ToLower(text), strings.ToLower(request.Key)) {
 		return false
 	}
-	return request.KeyRepository == "" || sameRepository(request.KeyRepository, repository)
+	return request.KeyRepository == "" || repositoryname.Same(request.KeyRepository, repository)
 }
 
 func containsWholeWord(text, word string) bool {
@@ -35,11 +36,4 @@ func containsWholeWord(text, word string) bool {
 
 func isWordCharacter(character rune) bool {
 	return unicode.IsLetter(character) || unicode.IsDigit(character)
-}
-
-func sameRepository(first, second string) bool {
-	if !strings.Contains(first, "/") || !strings.Contains(second, "/") {
-		return path.Base(first) == path.Base(second)
-	}
-	return first == second
 }
