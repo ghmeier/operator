@@ -59,7 +59,7 @@ type startTarget struct {
 func (starter *sessionStarter) tool() plugin.Tool {
 	return plugin.Tool{
 		Name:        "start_session",
-		Description: "Opens a new terminal tab with an agent session for a pull request, a request, a document the agent plans board lists, or a repository, in its checkout, when no live session works on it, with the first provider or the one named by provider. A session for a request is given its description and the branch to work on after your prompt; start one only when the user asks for that request. Once a session exists, use message_session instead.",
+		Description: "Opens a new terminal tab with an agent session for a pull request, a request, a document the agent plans board lists, or a repository, in its checkout, when no live session works on it, with the first provider or the one named by provider. A session for a request is given its title, its description, and the branch to work on after your prompt; start one only when the user asks for that request. Once a session exists, use message_session instead.",
 		Input:       startSessionInput{},
 		Run:         starter.run,
 	}

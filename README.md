@@ -353,9 +353,10 @@ with the same marks as on the other boards.
 
 `n` asks what the new session is to do: plan it (`p`) or build it (`b`). It needs `[agent_sessions]
 window_command` and a provider that can start sessions. The session opens in `<clone_root>/<repository name>`,
-named `<repository>-<key>`, and its prompt gives the request's ID and title, the branch to work on (the one the
-tracker suggests, or any name that holds the key), and the request's description, marked as text from whoever
-filed it and cut at 20000 characters. A plan is asked to carry the key in its file name. Agents do the same with
+named `<repository>-<key>`, and its prompt gives the request's ID and address, the branch to work on (the one the
+tracker suggests, when it holds only letters, digits, and `.`, `_`, `/`, or `-`, and otherwise any name that holds
+the key), and the request's title and description, marked as text from whoever filed it, with the description cut
+at 20000 characters. A plan is asked to carry the key in its file name. Agents do the same with
 `start_session` and the request's address. A request alone never starts work: a session opens only when you press
 `n` or an agent calls `start_session`, and the operator agent is told to do that only when you ask.
 
@@ -525,8 +526,8 @@ a line saying how to answer `opr`. A pull request (`pull_request`, its address) 
 (`<clone_root>/<repository name>`) and the session name `<repository>-<number>`. A document
 (`repository` and `file`, as the agent plans board names them) uses the checkout that holds it and
 the name `<repository>-<file name without .md>`. A request (`request`, its address) uses
-`[requests] clone_root` and the name `<repository>-<key>`, and its prompt also carries the branch to work on and
-the description. A repository alone uses the checkout of any pull request, document, or request of that
+`[requests] clone_root` and the name `<repository>-<key>`, and its prompt also carries the branch to work on,
+the title, and the description. A repository alone uses the checkout of any pull request, document, or request of that
 repository on the boards, and the name `<repository>-<month day>-<hour minute>`;
 an unknown repository is refused with the names the boards have. Only pull requests are limited to
 `agent_tiers`.
