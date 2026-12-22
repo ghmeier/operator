@@ -75,7 +75,7 @@ func TestSavedSessionColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T
 		t.Fatal(err)
 	}
 
-	restored, err := sessionColumn(&fakeProvider{}, "", "", nil).Restore(saved)
+	restored, err := sessionColumn(combinedProvider{}, "", "", nil).Restore(saved)
 
 	if err != nil || !reflect.DeepEqual(restored, matched) {
 		t.Fatalf("restored = %+v, err = %v, expected %+v", restored, err, matched)
@@ -85,7 +85,7 @@ func TestSavedSessionColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T
 func TestSessionCellShowsTheMarkAndWhetherTheSessionIsWorkingOrWaitingForYou(t *testing.T) {
 	for _, mark := range []string{defaultMark, ""} {
 		for status, symbol := range map[Status]string{StatusIdle: "", StatusUnknown: "", StatusBusy: "⚡", StatusBlocked: "❗"} {
-			cell := sessionColumn(&fakeProvider{}, mark, "", nil).Cell(nil, matchedSessions{{Status: status}})
+			cell := sessionColumn(combinedProvider{}, mark, "", nil).Cell(nil, matchedSessions{{Status: status}})
 
 			if shown := ui.PlainText(cell); shown != mark+symbol {
 				t.Errorf("%s with the mark %q shows %q, expected %q", status, mark, shown, mark+symbol)

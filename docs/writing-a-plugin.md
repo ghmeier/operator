@@ -437,6 +437,12 @@ belongs on the update loop. `Selection.Data` is a copy made when the selection w
 built, so it is safe to call from anywhere, including inside a `Command`. That is why
 `openTicketOfPullRequest` can read it in `Run` and why a `Command` can capture the result.
 
+A cell or action that depends on the rows of another board reads them with `Host.Rows`, which
+returns every loaded row of that board, including the ones its filters hide, or nil when it has
+none. `Host.Row` returns one of them by key. Both belong on the update loop, and the slice is
+the board's own, so read it and do not change it. Reading in `Cell` shows the right thing
+whichever board loads first.
+
 Notice how the Ticket column follows this. `Load` runs on the update loop, so it only copies
 the branch names off the rows. The returned fetch does the matching on a goroutine, using the
 `branches` map it owns and the `tracker`, which is read-only.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -120,7 +121,7 @@ func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 	text = replaceInStarter(t, text, "plugins = [\"pull_requests\"]\n", "plugins = ["+strings.Join(names, ", ")+"]\n")
 	text = replaceInStarter(t, text, `repositories = ["~/git/your-repository"]`, "repositories = ["+strconv.Quote(checkout)+"]")
 	text = replaceInStarter(t, text, `database = ""`, "database = "+strconv.Quote(filepath.Join(directory, "events.db")))
-	for _, example := range []string{"[agent_plans]", "[agent_sessions]", "[operator]", "[events]", "[workflows]", "[tickets]", "[mcp]", "[[workflows.sections]]"} {
+	for _, example := range []string{"[requests]", "[[github_issues.sources]]", "[[shortcut.sources]]", "[agent_plans]", "[agent_sessions]", "[operator]", "[events]", "[workflows]", "[tickets]", "[mcp]", "[[workflows.sections]]"} {
 		if !strings.Contains(text, "\n"+example+"\n") {
 			t.Fatalf("the starter has no %s table to try; the examples were not uncommented", example)
 		}
@@ -161,6 +162,35 @@ func TestBuildHostRejectsAProviderThatIsNotRegistered(t *testing.T) {
 func TestBuildHostRejectsTheOldShapeWhereRepositoriesLiveInPullRequests(t *testing.T) {
 	assertRejectedNamingTheFileOnce(t, "[pull_requests]\nrepositories = [\"a/b\"]\n", "repositories", "[github]")
 	assertRejectedNamingTheFileOnce(t, "[pull_requests]\nreview_team = \"x\"\n", "review_team", "[github]")
+}
+
+func TestBuildHostSetsUpRequestsWithAnyOtherPluginOffAndTheOthersWithoutRequests(t *testing.T) {
+	all := []string{"pull_requests", "requests", "agent_plans", "agent_sessions", "operator"}
+	checkout := t.TempDir()
+	if err := os.Mkdir(filepath.Join(checkout, ".apl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	providerTables := map[string]string{"pull_requests": validGithubTable, "requests": "[[github_issues.sources]]\nrepository = \"a/b\"\n"}
+	sections := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\n[agent_sessions]\nproviders = [\"claude\"]\n[mcp]\naddress = \"127.0.0.1:8317\"\n", checkout)
+	for _, off := range all {
+		t.Run("without "+off, func(t *testing.T) {
+			var enabled []string
+			tables := sections
+			for _, name := range all {
+				if name != off {
+					enabled = append(enabled, strconv.Quote(name))
+					tables += providerTables[name]
+				}
+			}
+
+			_, err := buildHostFromText(t, "plugins = ["+strings.Join(enabled, ", ")+"]\n"+tables)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 func isolatePrsSetup(t *testing.T) (oldDirectory, newDirectory string) {

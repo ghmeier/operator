@@ -28,7 +28,7 @@ type chatScreen struct {
 	loop      *turnLoop
 	readOnly  func(name string) bool
 	input     textinput.Model
-	scrollBody
+	plugin.ScrollBody
 	following    bool
 	ticking      bool
 	replies      map[int][]string
@@ -43,7 +43,7 @@ func newChatScreen(selection plugin.Selection, loop *turnLoop, readOnly func(nam
 	input.Cursor.SetMode(cursor.CursorStatic)
 	screen := &chatScreen{
 		selection: selection, loop: loop, readOnly: readOnly, input: input,
-		scrollBody: scrollBody{width: 120, height: 30}, following: true, replies: map[int][]string{}, builtVersion: -1, builtWidth: 120,
+		ScrollBody: plugin.ScrollBody{Width: 120, Height: 30}, following: true, replies: map[int][]string{}, builtVersion: -1, builtWidth: 120,
 	}
 	screen.refresh()
 	return screen
@@ -64,8 +64,8 @@ func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	if next == nil {
 		return nil, command
 	}
-	screen.clamp()
-	screen.following = screen.viewport.Offset >= len(screen.lines)-screen.rows()
+	screen.Clamp()
+	screen.following = screen.Viewport.Offset >= len(screen.Lines)-screen.Rows()
 	return next, command
 }
 
@@ -77,7 +77,7 @@ func (screen *chatScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	case chatWake:
 		return screen, screen.startTicking()
 	case tea.MouseMsg:
-		return screen, screen.copySelected(message, screen.selection)
+		return screen, screen.CopySelected(message, screen.selection)
 	case tea.KeyMsg:
 		return screen.handleKey(message)
 	}
@@ -85,11 +85,11 @@ func (screen *chatScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 }
 
 func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd) {
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 	key := message.String()
 	switch key {
 	case "up", "down", "pgup", "pgdown":
-		screen.viewport.Scroll(key, len(screen.lines), screen.rows())
+		screen.Viewport.Scroll(key, len(screen.Lines), screen.Rows())
 		return screen, nil
 	}
 	if !screen.Typing() {
@@ -116,31 +116,31 @@ func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd)
 }
 
 func (screen *chatScreen) refresh() {
-	if screen.builtVersion != screen.loop.currentVersion() || screen.builtWidth != screen.width {
+	if screen.builtVersion != screen.loop.currentVersion() || screen.builtWidth != screen.Width {
 		screen.rebuild()
 	}
 	if screen.following {
-		screen.viewport.Offset = max(len(screen.lines)-screen.rows(), 0)
+		screen.Viewport.Offset = max(len(screen.Lines)-screen.Rows(), 0)
 	}
 }
 
 func (screen *chatScreen) rebuild() {
-	if screen.builtWidth != screen.width {
+	if screen.builtWidth != screen.Width {
 		screen.replies = map[int][]string{}
-		screen.mouse.Selection.Clear()
+		screen.Mouse.Selection.Clear()
 	}
 	state := screen.loop.conversation()
-	screen.lines = screen.conversationLines(state)
+	screen.Lines = screen.conversationLines(state)
 	screen.dropRepliesOfForgottenTurns(state.turns)
-	screen.builtVersion, screen.builtWidth = state.version, screen.width
+	screen.builtVersion, screen.builtWidth = state.version, screen.Width
 }
 
 func (screen *chatScreen) View(width, height int) string {
-	screen.width, screen.height = width, height
+	screen.Width, screen.Height = width, height
 	screen.input.Width = max(width-ansi.StringWidth(screen.input.Prompt)-1, 1)
 	screen.refresh()
-	body := screen.visible()
-	for len(body) < screen.rows() {
+	body := screen.Visible()
+	for len(body) < screen.Rows() {
 		body = append(body, "")
 	}
 	return strings.Join(append(body, screen.input.View()), "\n")
@@ -227,7 +227,7 @@ func chatHeader(speaker, when string) string {
 const entryIndent = "  "
 
 func (screen *chatScreen) wrapped(text string) []string {
-	width := max(screen.width-len(entryIndent), 1)
+	width := max(screen.Width-len(entryIndent), 1)
 	lines := strings.Split(ansi.Wrap(ui.Printable(text), width, ""), "\n")
 	for index, line := range lines {
 		lines[index] = entryIndent + line
@@ -249,7 +249,7 @@ func (screen *chatScreen) operatorEntry(finished turn, when string) []string {
 	}
 	reply, rendered := screen.replies[finished.sequence]
 	if !rendered {
-		reply = ui.RenderMarkdown(finished.reply, screen.width)
+		reply = ui.RenderMarkdown(finished.reply, screen.Width)
 		screen.replies[finished.sequence] = reply
 	}
 	entry = append(entry, reply...)
@@ -266,7 +266,7 @@ func (screen *chatScreen) toolUseLine(use ToolUse) string {
 	}
 	line := entryIndent + ui.Printable(use.Name)
 	if use.Input != "" {
-		room := screen.width - ansi.StringWidth(line) - 1 - ansi.StringWidth(failedMark)
+		room := screen.Width - ansi.StringWidth(line) - 1 - ansi.StringWidth(failedMark)
 		line += " " + ansi.Truncate(ui.Printable(use.Input), max(room, 1), "…")
 	}
 	line = ui.DimStyle.Render(line)

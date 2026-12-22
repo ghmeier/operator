@@ -1,0 +1,103 @@
+package githubissues
+
+import (
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/requests"
+)
+
+const (
+	providerName = "github_issues"
+	listingLimit = "200"
+)
+
+func init() {
+	requests.RegisterProvider(providerName, func(decodeSection requests.SectionDecoder) (requests.Provider, error) {
+		return newProvider(decodeSection)
+	})
+}
+
+type provider struct {
+	sources []requests.Source
+}
+
+func newProvider(decodeSection requests.SectionDecoder) (*provider, error) {
+	var section struct {
+		Sources []requests.Source `toml:"sources"`
+	}
+	if err := decodeSection(providerName, &section); err != nil {
+		return nil, err
+	}
+	if err := requests.CheckSources(providerName, section.Sources); err != nil {
+		return nil, err
+	}
+	return &provider{sources: section.Sources}, nil
+}
+
+type issue struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	URL    string `json:"url"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (provider *provider) Listings() []requests.Listing {
+	listings := make([]requests.Listing, len(provider.sources))
+	var group sync.WaitGroup
+	for index, source := range provider.sources {
+		group.Go(func() {
+			listed, err := openIssues(source)
+			if err != nil {
+				err = fmt.Errorf("%s: %w", source.Repository, err)
+			}
+			listings[index] = requests.Listing{Requests: listed, Err: err}
+		})
+	}
+	group.Wait()
+	return listings
+}
+
+func openIssues(source requests.Source) ([]requests.Request, error) {
+	repository := source.Repository
+	arguments := []string{"gh", "issue", "list", "-R", repository, "--state", "open", "--limit", listingLimit, "--json", "number,title,body,url,labels,updatedAt"}
+	if source.Search != "" {
+		arguments = append(arguments, "--search", source.Search)
+	}
+	output, err := shell.Run(arguments...)
+	if err != nil {
+		return nil, err
+	}
+	var issues []issue
+	if err := json.Unmarshal(output, &issues); err != nil {
+		return nil, fmt.Errorf("gh issue list printed what cannot be read: %w", err)
+	}
+	listed := make([]requests.Request, len(issues))
+	for index, found := range issues {
+		var labels []string
+		for _, label := range found.Labels {
+			labels = append(labels, label.Name)
+		}
+		listed[index] = requests.Request{
+			ID:            fmt.Sprintf("%s#%d", repository, found.Number),
+			URL:           found.URL,
+			Key:           fmt.Sprintf("issue-%d", found.Number),
+			KeyRepository: repository,
+			ShortID:       fmt.Sprintf("#%d", found.Number),
+			Repository:    repository,
+			Title:         found.Title,
+			Body:          found.Body,
+			Status:        "open",
+			Labels:        labels,
+			Updated:       found.UpdatedAt,
+		}
+	}
+	return listed, nil
+}

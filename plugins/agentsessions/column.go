@@ -26,7 +26,7 @@ func markOf(session Session, mark string) string {
 	return mark
 }
 
-func sessionColumn(provider Provider, mark, within string, matchersFor func(rows []plugin.Row) map[string]matcher) plugin.Column {
+func sessionColumn(provider combinedProvider, mark, within string, matchersFor func(rows []plugin.Row) map[string]matcher) plugin.Column {
 	return plugin.Column{
 		Header:  columnHeader,
 		Within:  within,
@@ -64,8 +64,8 @@ func matchRows[Row plugin.Row](works func(Session, Row) bool) func([]plugin.Row)
 	}
 }
 
-func matchingSessions(provider Provider, matchers map[string]matcher) (map[string]any, error) {
-	sessions, err := provider.Sessions()
+func matchingSessions(provider combinedProvider, matchers map[string]matcher) (map[string]any, error) {
+	sessions, everyProviderAnswered, err := provider.answeredSessions()
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func matchingSessions(provider Provider, matchers map[string]matcher) (map[strin
 				found = append(found, session)
 			}
 		}
-		if len(found) > 0 {
+		if len(found) > 0 || everyProviderAnswered {
 			matched[key] = found
 		}
 	}

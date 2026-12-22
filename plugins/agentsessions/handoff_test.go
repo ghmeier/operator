@@ -93,7 +93,7 @@ func TestLimitedSessionShowsTheLimitMarkInPlaceOfItsStatusUntilTheResetPasses(t 
 
 func TestListSessionsReportsWhetherASessionIsLimitedAndUntilWhen(t *testing.T) {
 	fixture := newBoardFixture()
-	until := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	client := fixture.serve(t, &fakeProvider{sessions: []Session{limitedSession(fixture, until)}})
 
 	text, failed := client.Call(t, "list_sessions", nil)

@@ -14,6 +14,8 @@ import (
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
+	"github.com/ghmeier/operator/plugins/requests/requeststest"
 )
 
 func editorSaves(t *testing.T, text string) *[]string {
@@ -95,6 +97,25 @@ func TestMessageOperatorKeyOnAPlanQueuesTheEditedTextOpeningWithTheDocumentPrefi
 	live, storefront := startOperatorOnPlans(t)
 	opening := fmt.Sprintf("About plan: %s\nFile: .apl/%s\nRepository: %s\nStatus: active\n\n", samplePlanTitle, samplePlanFile, filepath.Base(storefront))
 	edited := opening + "Please cover password resets."
+	opened := editorSaves(t, edited)
+
+	live.press("C")
+
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, "The user says:\n"+edited) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+	if len(*opened) != 1 || (*opened)[0] != opening {
+		t.Fatalf("the editor opened with %q, expected %q", *opened, opening)
+	}
+}
+
+func TestMessageOperatorKeyOnARequestQueuesTheEditedTextOpeningWithTheRequestPrefill(t *testing.T) {
+	request := requests.Request{ID: "sc-123", URL: "https://example.test/story/123", Key: "sc-123", Repository: "acme/storefront", Title: "Retry failed payments"}
+	live := startOperatorWithPlugins(t, requeststest.Register(t, t.TempDir(), request), []string{requests.BoardName})
+	live.press("tab", "tab", "tab")
+	live.waitFor(request.Title)
+	opening := requests.Row{Request: request}.MessagePrefill()
+	edited := opening + "Is this still wanted?"
 	opened := editorSaves(t, edited)
 
 	live.press("C")

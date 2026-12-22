@@ -123,6 +123,11 @@ type combinedProvider struct {
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
+	sessions, _, err := combined.answeredSessions()
+	return sessions, err
+}
+
+func (combined combinedProvider) answeredSessions() (sessions []Session, everyMemberAnswered bool, err error) {
 	results := make([][]Session, len(combined.members))
 	failures := make([]error, len(combined.members))
 	var waiting sync.WaitGroup
@@ -134,7 +139,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		}()
 	}
 	waiting.Wait()
-	var sessions, unrelayed []Session
+	var unrelayed []Session
 	var errs []error
 	for index, member := range combined.members {
 		if failures[index] != nil {
@@ -150,13 +155,13 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 		}
 	}
 	if len(errs) == len(combined.members) {
-		return nil, errors.Join(errs...)
+		return nil, false, errors.Join(errs...)
 	}
 	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
 		combined.replies.publishNewReplies(unrelayed)
 	}
-	return sessions, nil
+	return sessions, len(errs) == 0, nil
 }
 
 func (combined combinedProvider) clearPassedLimits(sessions []Session) {

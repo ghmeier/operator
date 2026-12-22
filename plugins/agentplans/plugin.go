@@ -5,6 +5,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 const pluginName = "agent_plans"
@@ -47,6 +48,13 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(pullrequests.BoardName) {
 		host.AddColumn(pullrequests.BoardName, settings.pullRequestColumn())
 		host.AddAction(pullrequests.BoardName, settings.openLinkedPlanAction())
+	}
+	if host.Enabled(requests.BoardName) {
+		linked := newDocumentRequests()
+		host.AddColumn(requests.BoardName, settings.requestColumn(linked))
+		host.AddAction(requests.BoardName, settings.openLinkedPlanAction())
+		host.AddColumn(BoardName, linked.column())
+		host.AddAction(BoardName, linked.openAction(host.OpenerFor))
 	}
 	return nil
 }

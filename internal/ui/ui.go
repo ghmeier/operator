@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -123,8 +124,11 @@ func FirstLineOfText(text string) string {
 	return strings.TrimSpace(line)
 }
 
-var printableReplacer = strings.NewReplacer("\r", "", "\x1b", "", "\t", "    ")
-
 func Printable(text string) string {
-	return printableReplacer.Replace(text)
+	return strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) && character != '\n' {
+			return -1
+		}
+		return character
+	}, strings.ReplaceAll(text, "\t", "    "))
 }

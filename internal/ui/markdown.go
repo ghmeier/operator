@@ -1,13 +1,27 @@
 package ui
 
 import (
+	"html"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/glamour"
 )
 
+var numericCharacterReference = regexp.MustCompile(`&#(?:[xX][0-9a-fA-F]+|[0-9]+);?`)
+
+// glamour decodes character references after parsing, so "&#27;" would reach the terminal as an escape.
+func withoutControlReferences(body string) string {
+	return numericCharacterReference.ReplaceAllStringFunc(body, func(reference string) string {
+		if decoded := html.UnescapeString(reference); Printable(decoded) != decoded {
+			return "\uFFFD"
+		}
+		return reference
+	})
+}
+
 func RenderMarkdown(body string, width int) []string {
-	body = withTextImages(Printable(body))
+	body = withTextImages(withoutControlReferences(Printable(body)))
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}

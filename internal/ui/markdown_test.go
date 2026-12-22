@@ -21,11 +21,19 @@ func TestRenderMarkdownRendersTheBodyText(t *testing.T) {
 	}
 }
 
-func TestRenderMarkdownRemovesEscapeCharacters(t *testing.T) {
-	rendered := strings.Join(RenderMarkdown("plain \x1b[31mred", 80), "\n")
+func TestRenderMarkdownKeepsTheBodyFromSendingControlSequences(t *testing.T) {
+	for name, body := range map[string]string{
+		"written out":             "plain \x1b]0;owned\a",
+		"eight-bit":               "plain \u009d0;owned\u009c",
+		"as references":           "plain &#x1b;]0;owned&#7;",
+		"as a reference in code":  "plain `&#27;]0;owned`",
+		"as a reference in a tag": "<img alt=\"&#27;]0;owned&#7;\" src=\"a.png\">",
+	} {
+		rendered := strings.Join(RenderMarkdown(body, 80), "\n")
 
-	if strings.Contains(rendered, "\x1b[31m") {
-		t.Fatalf("rendered = %q", rendered)
+		if strings.Contains(rendered, "\x1b]") || strings.ContainsAny(rendered, "\a\u009c\u009d") {
+			t.Errorf("%s: rendered = %q", name, rendered)
+		}
 	}
 }
 
