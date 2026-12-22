@@ -76,14 +76,22 @@ prompt has the request's text and the branch name to use. A plan is asked to car
 providers = ["github_issues", "shortcut"]    # default ["github_issues"]
 clone_root = "~/git"                         # sessions start in <clone_root>/<name>; default "~/git"
 
-[github_issues]
-repositories = ["acme/storefront"]           # required
+[[github_issues.sources]]                    # one or more
+repository = "acme/storefront"               # required
 search = "label:bug"                         # optional; GitHub search qualifiers
 
-[shortcut]
-repository = "acme/storefront"               # required; where work on a story starts
-search = "owner:me !is:done"                 # Shortcut search operators; default "!is:done !is:archived"
+[[shortcut.sources]]                         # one or more
+repository = "acme/storefront"               # required; where work on these stories starts
+search = "team:storefront !is:done"          # Shortcut search operators; default "!is:done !is:archived"
+
+[[shortcut.sources]]
+repository = "acme/billing"
+search = "label:billing !is:done"
 ```
+
+Each source pairs a repository with its own filter, such as a team or a label. Shortcut stories name no repository, so the
+source that finds a story also says where work on it starts. A request that several sources find is listed once, under
+the first of them.
 
 ## Steps
 
@@ -107,4 +115,4 @@ The date in the failing agent sessions test is fixed first, so that the suite is
 ## Later, if wanted
 
 An ordered backlog that the operator works through, creating requests from opr, writing status back to the tracker,
-more than one repository for Shortcut stories, and Linear.
+and Linear.
