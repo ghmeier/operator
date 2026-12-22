@@ -4,6 +4,7 @@ import (
 	"flag"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const pluginName = "requests"
@@ -43,6 +44,9 @@ func (*requestsPlugin) Setup(host *plugin.Host) error {
 		board.providers = append(board.providers, &configuredProvider{name: name, provider: provider, lastListed: map[int][]Request{}})
 	}
 	host.AddBoard(board.spec(settings.display))
+	if host.Enabled(pullrequests.BoardName) {
+		host.AddColumn(BoardName, pullRequestsColumn(host.Rows))
+	}
 	for _, tool := range tools() {
 		host.AddTool(tool)
 	}

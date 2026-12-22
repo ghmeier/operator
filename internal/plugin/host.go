@@ -312,6 +312,17 @@ func (host *Host) Row(boardName, key string) (Row, bool) {
 	return host.model.boards[index].rowWithKey(key)
 }
 
+func (host *Host) Rows(boardName string) []Row {
+	if host.model == nil {
+		return nil
+	}
+	index, found := host.model.boardIndexOf(boardName)
+	if !found || len(host.model.boards[index].rows) == 0 {
+		return nil
+	}
+	return host.model.boards[index].rows
+}
+
 func (host *Host) AddBoard(board Board) {
 	host.boards = append(host.boards, board)
 	host.boardOwners = append(host.boardOwners, host.current)

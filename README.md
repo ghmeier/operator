@@ -337,6 +337,11 @@ updated come first, and the filter menu (`f`) narrows by repository, type, statu
 | `enter` | Read the request: its title, status, address, and description |
 | `o` | Open it in the browser |
 
+A piece of work belongs to a request when its name contains the request's key, `sc-123` for a Shortcut story or
+`issue-12` for a GitHub issue, as a whole word and in any case: `sc-123-retries` belongs to `sc-123`, and
+`sc-1234-retries` does not. An issue's key counts only in the issue's own repository. When `pull_requests` is on,
+the `Pull requests` column lists the open pull requests whose head branch belongs to the request.
+
 `[requests] providers` names where they come from. Each provider lists one or more sources, and each source is a
 repository with its own search, usually a Shortcut team or a label. A request that several sources find is listed
 once, under the first of them in the file. A source that fails does not hide the others, and its requests stay as

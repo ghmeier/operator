@@ -3,6 +3,7 @@ package plugin
 import (
 	"flag"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -387,6 +388,24 @@ func TestHostRowFindsALoadedRowByKeyAndReportsAMissingKeyOrBoard(t *testing.T) {
 	}
 	if hasMissingKey || hasMissingBoard {
 		t.Fatalf("a missing key was found: %v, a missing board was found: %v", hasMissingKey, hasMissingBoard)
+	}
+}
+
+func TestHostRowsAreEveryLoadedRowOfABoardIncludingFilteredOnes(t *testing.T) {
+	board := groceryBoard(newRowSource(groceries()...))
+	fruitOnly := groupFacet()
+	fruitOnly.Selected = []string{"fruit"}
+	board.Facets = []Facet{fruitOnly}
+	host, err := buildHost(t, "plugins = [\"fake\"]\n", boardPlugin("fake", board))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugintest.Start(t, host.Model())
+
+	rows := host.Rows("groceries")
+
+	if !slices.Equal(rows, groceries()) || host.Rows("no-such-board") != nil {
+		t.Fatalf("rows = %v, of a missing board = %v", rows, host.Rows("no-such-board"))
 	}
 }
 
