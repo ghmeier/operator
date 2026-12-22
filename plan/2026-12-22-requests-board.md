@@ -1,10 +1,10 @@
 ---
 title: Requests on the switchboard
-status: active
+status: completed
 tags: [requests, operator, agent-sessions]
 created: 2026-12-22
 updated: 2026-12-22
-next_step: Step 1, the requests plugin with its GitHub issues and Shortcut providers.
+next_step: Try the Shortcut provider against a real workspace, then open a pull request.
 ---
 # Requests on the switchboard
 
