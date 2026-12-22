@@ -2,10 +2,17 @@ package agentplans
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
 )
 
 func TestRowSurvivesBeingSavedAndRestored(t *testing.T) {
@@ -46,14 +53,40 @@ func TestSavedPlanColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T) {
 	}
 }
 
-func TestPlanColumnValuesSavedWithoutARepositoryRestoreWithTheirDocuments(t *testing.T) {
-	saved := `{"https://example.test/pull/1":[{"File":"plan/sign-in.md","Title":"Plan the sign-in form"}]}`
+func TestPOpensADocumentFromAPlanColumnSavedWithoutItsRepository(t *testing.T) {
+	example := newPlanFixture(t)
+	example.first.body = "The saved body text.\n"
+	example.checkout = example.apl.newCheckout(t, example.linked.Repository.Name, example.first)
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	pullRequestRows, err := json.Marshal([]pullrequests.Row{{PullRequest: example.linked}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	documentRows, err := json.Marshal([]Row{{Repository: example.linked.Repository.Name, Doc: Doc{File: example.first.file}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := fmt.Sprintf(`{"format":1,"boards":{%q:{"rows":%s,"columns":{%q:{%q:[{"File":%q,"Title":%q}]}}},%q:{"rows":%s}}}`,
+		pullrequests.BoardName, pullRequestRows, planColumn, example.linked.URL, example.first.file, example.first.title, BoardName, documentRows)
+	if err := os.MkdirAll(filepath.Join(state, "opr"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "opr", plugin.StateFileName("boards", "config.toml")), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	topLevel := fmt.Sprintf("plugins = [%q, %q]\n[pull_requests]\nprovider = %q\n", pullrequests.BoardName, pluginName,
+		pullrequeststest.Register(t, &pullrequeststest.Provider{Source: example.linked.Repository, Open: []pullrequests.PullRequest{example.linked}}))
+	model, err := hostWithConfiguration(t, topLevel, plugin.Registered(), []string{example.checkout}).InteractiveModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plugintest.Resize(t, model, 200, 30)
 
-	restored, err := settings{}.pullRequestColumn().Restore([]byte(saved))
+	plugintest.Press(t, model, "P")
 
-	expected := linkedDocs{{Doc: Doc{File: "plan/sign-in.md", Title: "Plan the sign-in form"}}}
-	if err != nil || !reflect.DeepEqual(restored["https://example.test/pull/1"], expected) {
-		t.Fatalf("restored = %+v, err = %v", restored, err)
+	if shown := strings.Join(screenLines(model), "\n"); !strings.Contains(shown, strings.TrimSpace(example.first.body)) {
+		t.Fatalf("screen:\n%s", shown)
 	}
 }
 
