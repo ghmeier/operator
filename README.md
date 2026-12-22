@@ -136,17 +136,19 @@ repositories = ["acme/storefront", "acme/billing"]   # required; owner/name
 providers = ["github_issues", "shortcut"]   # "github_issues" and "shortcut" are supported; default ["github_issues"]
 clone_root = "~/git"               # work on a request starts in <clone_root>/<name>; default "~/git"
 
-[[github_issues.sources]]          # one or more for the "github_issues" provider
-repository = "acme/storefront"     # required; owner/name
-search = "label:bug"               # optional; GitHub search qualifiers that narrow the open issues listed
+# A provider's tables are read only while "requests" is in plugins and the provider is in providers.
+# Otherwise remove them or leave them commented out, or opr stops with "unknown section".
+# [[github_issues.sources]]        # one or more for the "github_issues" provider
+# repository = "acme/storefront"   # required; owner/name
+# search = "label:bug"             # optional; GitHub search qualifiers that narrow the open issues listed
 
-[[shortcut.sources]]               # one or more for the "shortcut" provider
-repository = "acme/storefront"     # required; where work on these stories starts
-search = "team:storefront !is:done"   # Shortcut search operators; default "!is:done !is:archived"
+# [[shortcut.sources]]             # one or more for the "shortcut" provider
+# repository = "acme/storefront"   # required; where work on these stories starts
+# search = "team:storefront !is:done"   # Shortcut search operators; default "!is:done !is:archived"
 
-[[shortcut.sources]]
-repository = "acme/billing"
-search = "label:billing !is:done"
+# [[shortcut.sources]]
+# repository = "acme/billing"
+# search = "label:billing !is:done"
 
 [mcp]                              # optional; see "Tools for agents"
 address = "127.0.0.1:7341"         # a loopback host and a port; default "", which serves nothing
@@ -362,8 +364,11 @@ at 20000 characters. A plan is asked to carry the key in its file name. Agents d
 
 `[requests] providers` names where they come from. Each provider lists one or more sources, and each source is a
 repository with its own search, usually a Shortcut team or a label. A request that several sources find is listed
-once, under the first of them in the file. A source that fails does not hide the others, and its requests stay as
-they were last read.
+once, under the first of them in the file. A source that fails does not hide the others, and while `opr` keeps
+running its requests stay as they were last read. After a restart they are missing until the source answers.
+
+A provider's tables, such as `[[shortcut.sources]]`, must be removed or commented out while `requests` is off or
+the provider is not in `providers`, or `opr` stops with "unknown section".
 
 - `github_issues` lists up to 200 open issues for each source, with your `gh` login.
 - `shortcut` lists up to 100 stories for each source. It needs the `short` program: run

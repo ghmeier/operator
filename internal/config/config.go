@@ -394,6 +394,8 @@ repositories = ["your-organization/your-repository"]
 
 # What each provider lists: one or more sources, each a repository with its own search, usually a
 # Shortcut team or a label. A request that several sources find is listed once, under the first.
+# A provider's tables must be removed or commented out while "requests" is not in plugins or the
+# provider is not in providers, or opr stops with "unknown section".
 
 # The open issues of a GitHub repository, read with the login of gh. At most 200 for each source.
 # [[github_issues.sources]]
