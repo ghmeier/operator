@@ -1,6 +1,7 @@
 package agentplans
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -34,17 +35,26 @@ func (settings settings) openLinkedPlanAction() plugin.Action {
 	}
 }
 
+func (doc linkedDoc) rowKey() string {
+	return Row{Repository: doc.Repository, Doc: doc.Doc}.Key()
+}
+
 func linkedDocsOf(selection plugin.Selection) linkedDocs {
 	if selection.Data == nil {
 		return nil
 	}
 	docs, _ := selection.Data(planColumn).(linkedDocs)
+	if pullRequestRow, isPullRequest := selection.Row.(pullrequests.Row); isPullRequest {
+		docs = slices.Clone(docs)
+		for index := range docs {
+			docs[index].Repository = cmp.Or(docs[index].Repository, pullRequestRow.PullRequest.Repository.Name)
+		}
+	}
 	return docs
 }
 
-func (settings settings) openLinkedDoc(selection plugin.Selection, doc Doc) plugin.Effect {
-	repository := selection.Row.(pullrequests.Row).PullRequest.Repository.Name
-	documentSelection, loaded := selection.On(BoardName, Row{Repository: repository, Doc: doc}.Key())
+func (settings settings) openLinkedDoc(selection plugin.Selection, doc linkedDoc) plugin.Effect {
+	documentSelection, loaded := selection.On(BoardName, doc.rowKey())
 	if !loaded {
 		return plugin.Effect{Notice: "The document is not loaded yet"}
 	}
@@ -53,6 +63,7 @@ func (settings settings) openLinkedDoc(selection plugin.Selection, doc Doc) plug
 
 func docLabels(docs linkedDocs) []string {
 	counts := map[string]int{}
+	severalRepositories := slices.ContainsFunc(docs, func(doc linkedDoc) bool { return doc.Repository != docs[0].Repository })
 	labels := make([]string, len(docs))
 	for index, doc := range docs {
 		labels[index] = doc.Type + ": " + doc.Title
@@ -60,7 +71,11 @@ func docLabels(docs linkedDocs) []string {
 	}
 	for index, label := range labels {
 		if counts[label] > 1 {
-			labels[index] = label + " (" + docs[index].File + ")"
+			name := docs[index].File
+			if severalRepositories {
+				name = docs[index].rowKey()
+			}
+			labels[index] = label + " (" + name + ")"
 		}
 	}
 	return labels

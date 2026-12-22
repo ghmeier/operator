@@ -11,9 +11,14 @@ import (
 
 const planColumn = "Plan"
 
-type linkedDocs []Doc
+type linkedDoc struct {
+	Doc
+	Repository string
+}
 
-func (settings settings) pullRequestColumn() plugin.Column {
+type linkedDocs []linkedDoc
+
+func linkedPlanColumn() plugin.Column {
 	return plugin.Column{
 		Header:   planColumn,
 		MinWidth: 10,
@@ -30,36 +35,41 @@ func (settings settings) pullRequestColumn() plugin.Column {
 			}
 			return segments
 		},
-		Group: func(row plugin.Row, data any) string {
-			docs, _ := data.(linkedDocs)
-			pullRequestRow, isPullRequest := row.(pullrequests.Row)
-			if len(docs) == 0 || !isPullRequest {
-				return ""
-			}
-			return pullRequestRow.PullRequest.Repository.Name + "/" + docs[0].File
-		},
-		Load: func(rows []plugin.Row) []plugin.Fetch {
-			branchesByRepository := map[string]map[string]string{}
-			for _, row := range rows {
-				pullRequestRow, isPullRequest := row.(pullrequests.Row)
-				if !isPullRequest {
-					continue
-				}
-				name := pullRequestRow.PullRequest.Repository.Name
-				if branchesByRepository[name] == nil {
-					branchesByRepository[name] = map[string]string{}
-				}
-				branchesByRepository[name][row.Key()] = pullRequestRow.PullRequest.HeadBranch
-			}
-			var fetches []plugin.Fetch
-			for _, checkout := range settings.checkouts {
-				if branches := branchesByRepository[checkout.name]; len(branches) > 0 {
-					fetches = append(fetches, checkout.fetchLinkedDocs(branches))
-				}
-			}
-			return fetches
-		},
 	}
+}
+
+func (settings settings) pullRequestColumn() plugin.Column {
+	column := linkedPlanColumn()
+	column.Group = func(row plugin.Row, data any) string {
+		docs, _ := data.(linkedDocs)
+		pullRequestRow, isPullRequest := row.(pullrequests.Row)
+		if len(docs) == 0 || !isPullRequest {
+			return ""
+		}
+		return pullRequestRow.PullRequest.Repository.Name + "/" + docs[0].File
+	}
+	column.Load = func(rows []plugin.Row) []plugin.Fetch {
+		branchesByRepository := map[string]map[string]string{}
+		for _, row := range rows {
+			pullRequestRow, isPullRequest := row.(pullrequests.Row)
+			if !isPullRequest {
+				continue
+			}
+			name := pullRequestRow.PullRequest.Repository.Name
+			if branchesByRepository[name] == nil {
+				branchesByRepository[name] = map[string]string{}
+			}
+			branchesByRepository[name][row.Key()] = pullRequestRow.PullRequest.HeadBranch
+		}
+		var fetches []plugin.Fetch
+		for _, checkout := range settings.checkouts {
+			if branches := branchesByRepository[checkout.name]; len(branches) > 0 {
+				fetches = append(fetches, checkout.fetchLinkedDocs(branches))
+			}
+		}
+		return fetches
+	}
+	return column
 }
 
 func (checkout checkout) fetchLinkedDocs(branchesByKey map[string]string) plugin.Fetch {
@@ -73,7 +83,7 @@ func (checkout checkout) fetchLinkedDocs(branchesByKey map[string]string) plugin
 			var matching linkedDocs
 			for _, doc := range docs {
 				if slices.ContainsFunc(doc.Links, func(link Link) bool { return link.Branch == branch }) {
-					matching = append(matching, doc)
+					matching = append(matching, linkedDoc{Doc: doc, Repository: checkout.name})
 				}
 			}
 			if len(matching) > 0 {

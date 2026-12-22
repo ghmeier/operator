@@ -336,11 +336,14 @@ updated come first, and the filter menu (`f`) narrows by repository, type, statu
 | --- | --- |
 | `enter` | Read the request: its title, status, address, and description |
 | `o` | Open it in the browser |
+| `P` | With `agent_plans` on, open the request's document on the agent plans tab. With several it asks which |
 
 A piece of work belongs to a request when its name contains the request's key, `sc-123` for a Shortcut story or
 `issue-12` for a GitHub issue, as a whole word and in any case: `sc-123-retries` belongs to `sc-123`, and
 `sc-1234-retries` does not. An issue's key counts only in the issue's own repository. When `pull_requests` is on,
-the `Pull requests` column lists the open pull requests whose head branch belongs to the request.
+the `Pull requests` column lists the open pull requests whose head branch belongs to the request. When
+`agent_plans` is on, the `Plan` column shows the title of the most recently updated document whose file name,
+title, tags, or linked branches belong to the request, in any of the checkouts, and `+N` when more do.
 
 `[requests] providers` names where they come from. Each provider lists one or more sources, and each source is a
 repository with its own search, usually a Shortcut team or a label. A request that several sources find is listed
@@ -388,6 +391,8 @@ When `pull_requests` is on too, its board gets a `Plan` column with the title of
 linked to each pull request's branch with `apl link <document> --branch <name>`, and `+N` when
 more documents are linked. `P` on a pull request goes to the agent plans tab with that document
 open; the pull requests tab stays where it was. With several documents linked it asks which.
+When `requests` is on, its board gets the same column and key for the documents that name a request (see
+[Requests](#requests)).
 
 When `pull_requests` is on too, `d` on a document with at least one pull request, from the board or
 from the document, opens one diff view with the changes of all of them, so a whole plan can be read

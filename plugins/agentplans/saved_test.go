@@ -32,7 +32,7 @@ func TestRowSurvivesBeingSavedAndRestored(t *testing.T) {
 
 func TestSavedPlanColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T) {
 	linked := map[string]any{"https://example.test/pull/1": linkedDocs{
-		{File: "plan/sign-in.md", Type: "plan", Title: "Plan the sign-in form", Status: "active", Tags: []string{"auth"}, Links: []Link{{Branch: "feature/sign-in", Commit: "aaa"}}, PullRequestNumbers: []int{1}},
+		{Repository: "storefront", Doc: Doc{File: "plan/sign-in.md", Type: "plan", Title: "Plan the sign-in form", Status: "active", Tags: []string{"auth"}, Links: []Link{{Branch: "feature/sign-in", Commit: "aaa"}}, PullRequestNumbers: []int{1}}},
 	}}
 	saved, err := json.Marshal(linked)
 	if err != nil {
@@ -43,6 +43,17 @@ func TestSavedPlanColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T) {
 
 	if err != nil || !reflect.DeepEqual(restored, linked) {
 		t.Fatalf("restored = %+v, err = %v, expected %+v", restored, err, linked)
+	}
+}
+
+func TestPlanColumnValuesSavedWithoutARepositoryRestoreWithTheirDocuments(t *testing.T) {
+	saved := `{"https://example.test/pull/1":[{"File":"plan/sign-in.md","Title":"Plan the sign-in form"}]}`
+
+	restored, err := settings{}.pullRequestColumn().Restore([]byte(saved))
+
+	expected := linkedDocs{{Doc: Doc{File: "plan/sign-in.md", Title: "Plan the sign-in form"}}}
+	if err != nil || !reflect.DeepEqual(restored["https://example.test/pull/1"], expected) {
+		t.Fatalf("restored = %+v, err = %v", restored, err)
 	}
 }
 
