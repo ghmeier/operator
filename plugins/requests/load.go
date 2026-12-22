@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type configuredProvider struct {
@@ -79,6 +80,13 @@ func (board *requestsBoard) load() ([]plugin.Row, error) {
 }
 
 func (board *requestsBoard) newRow(request Request) Row {
+	request.Title = ui.Printable(request.Title)
+	request.Type = ui.Printable(request.Type)
+	request.Status = ui.Printable(request.Status)
+	request.Labels = slices.Clone(request.Labels)
+	for index, label := range request.Labels {
+		request.Labels[index] = ui.Printable(label)
+	}
 	return Row{Request: request, Checkout: filepath.Join(board.cloneRoot, path.Base(request.Repository))}
 }
 

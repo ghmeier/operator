@@ -29,6 +29,23 @@ func TestBoardShowsEveryProvidersRequestsNewestFirst(t *testing.T) {
 	}
 }
 
+func TestControlSequencesInWhatATrackerSaysDoNotReachTheTerminal(t *testing.T) {
+	const sequence = "\x1b]0;x\a"
+	hostile := exportBug
+	hostile.Title, hostile.Type, hostile.Status, hostile.Labels = sequence+"title", sequence+"bug", sequence+"open", []string{sequence + "label"}
+	model := startedModel(t, map[string]*fakeProvider{"first": listing(hostile)})
+
+	board := model.View()
+	plugintest.Press(t, model, "f")
+	menu := model.View()
+
+	for _, shown := range []string{board, menu} {
+		if strings.Contains(shown, "\x1b]") || strings.Contains(shown, "\a") {
+			t.Errorf("screen: %q", shown)
+		}
+	}
+}
+
 func TestEnterShowsTheTitleStatusAddressAndBodyOfARequest(t *testing.T) {
 	model := startedModel(t, map[string]*fakeProvider{"first": listing(exportBug)})
 

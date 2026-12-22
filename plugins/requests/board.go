@@ -30,7 +30,7 @@ func (board *requestsBoard) spec(display plugin.Display) plugin.Board {
 		Columns: []plugin.Column{
 			plugin.TextColumn("Request", 0, false, func(row plugin.Row) string { return requestOf(row).ID }),
 			plugin.TextColumn("Type", 12, false, func(row plugin.Row) string { return requestOf(row).Type }),
-			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return ui.Printable(requestOf(row).Title) }),
+			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return requestOf(row).Title }),
 			plugin.TextColumn("Repository", 20, false, func(row plugin.Row) string { return path.Base(requestOf(row).Repository) }),
 			plugin.TextColumn("Status", 16, false, func(row plugin.Row) string { return requestOf(row).Status }),
 			plugin.TextColumn("Labels", 30, false, func(row plugin.Row) string { return strings.Join(requestOf(row).Labels, ", ") }),
@@ -85,7 +85,7 @@ func view(selection plugin.Selection) plugin.Effect {
 	}
 	facts = append(facts, request.URL)
 	body := fmt.Sprintf("%s\n\n%s", strings.Join(facts, " · "), request.Body)
-	return plugin.Effect{Screen: plugin.NewDetailScreen(selection, ui.Printable(request.Title), body)}
+	return plugin.Effect{Screen: plugin.NewDetailScreen(selection, request.Title, body)}
 }
 
 func openInBrowser(selection plugin.Selection) plugin.Effect {
