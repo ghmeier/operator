@@ -78,9 +78,7 @@ func matchingSessions(provider Provider, matchers map[string]matcher) (map[strin
 				found = append(found, session)
 			}
 		}
-		if len(found) > 0 {
-			matched[key] = found
-		}
+		matched[key] = found
 	}
 	return matched, nil
 }

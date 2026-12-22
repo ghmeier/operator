@@ -9,6 +9,7 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 const pluginName = "agent_sessions"
@@ -24,7 +25,7 @@ type agentSessionsPlugin struct {
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
 func (*agentSessionsPlugin) Description() string {
-	return "shows the agent session working on each pull request and each plan, and sends it messages; needs the session provider's program on the PATH."
+	return "shows the agent session working on each pull request, plan, and request, and sends it messages; needs the session provider's program on the PATH."
 }
 
 var adviceSources plugin.AdviceSources
@@ -66,7 +67,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	for _, tool := range tools(host, provider) {
 		host.AddTool(tool)
 	}
-	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) {
+	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {
 		if len(settings.windowCommand) > 0 {
 			host.AddCheck(windowCommandCheck(settings.windowCommand))
 		}
@@ -85,6 +86,12 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		host.AddAction(agentplans.BoardName, handoffAction(provider, starter, documentHandoff))
 		host.AddAction(agentplans.BoardName, commentAction(provider))
 		host.AddAction(agentplans.BoardName, openAction("o"))
+	}
+	if host.Enabled(requests.BoardName) {
+		host.AddColumn(requests.BoardName, requestColumn(provider, settings.mark))
+		host.AddAction(requests.BoardName, messageAction(provider, requestTopic, settings.chat))
+		host.AddAction(requests.BoardName, openAction("s"))
+		host.AddAction(requests.BoardName, startRequestAction(starter))
 	}
 	return nil
 }

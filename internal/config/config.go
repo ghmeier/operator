@@ -424,6 +424,7 @@ repositories = ["your-organization/your-repository"]
 
 # Only read when "agent_sessions" is in the plugins list above. Adds a 🤖 mark to the State column of
 # the pull request board, and the "c" key, which writes a message in your editor and sends it to the session.
+# The agent plans and requests boards get the same when they are on.
 # [agent_sessions]
 # Where sessions come from, in order: every listed provider's sessions show on the boards, a message
 # goes to the provider of its session, and start_session starts a session with the first one.
@@ -439,7 +440,7 @@ repositories = ["your-organization/your-repository"]
 # relay_model = "haiku"
 # The command that opens a new terminal window or tab for a session that the start_session tool starts.
 # operator adds the session's command line at the end and replaces {directory} in any argument with the
-# pull request's checkout. The command must return once the window or tab is open, not run until the
+# session's checkout. The command must return once the window or tab is open, not run until the
 # session ends; operator stops it after two minutes. Leave it out to turn start_session off. For a kitty
 # tab (needs remote control on in kitty.conf; see the README):
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
@@ -447,7 +448,7 @@ repositories = ["your-organization/your-repository"]
 # can follow a conversation; today that is "external", and the README describes its watch command.
 # Sessions of other providers still open your editor. Default false.
 # chat = false
-# What marks a pull request or document that has a session. Empty leaves only the ⚡ of a busy session and
+# What marks a pull request, document, or request that has a session. Empty leaves only the ⚡ of a busy session and
 # the ❗ of one that waits for you. Default "🤖".
 # mark = "🤖"
 

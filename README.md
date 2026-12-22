@@ -103,7 +103,7 @@ provider = "github"                # only "github" is supported; default "github
 [agent_sessions]                   # read only when "agent_sessions" is in plugins; every key is optional
 providers = ["claude", "codex"]    # sessions come from each listed provider; "claude", "codex", and "external" are supported; default every supported provider that is installed
 # command = ["~/bin/agents"]       # the program behind the "external" provider; setting it adds that provider to the default list
-mark = "🤖"                        # what marks a pull request or document that has a session; "" leaves only ⚡ and ❗; default "🤖"
+mark = "🤖"                        # what marks a row that has a session; "" leaves only ⚡ and ❗; default "🤖"
 relay_model = "haiku"              # the model that relays a message to a session; default "haiku"
 # chat = true                      # make "c" open a live chat with sessions of a provider that can follow a conversation; default false
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]   # opens a window for start_session; default off
@@ -337,13 +337,26 @@ updated come first, and the filter menu (`f`) narrows by repository, type, statu
 | `enter` | Read the request: its title, status, address, and description |
 | `o` | Open it in the browser |
 | `P` | With `agent_plans` on, open the request's document on the agent plans tab. With several it asks which |
+| `c` | With `agent_sessions` on, write a message about the request to the session working on it |
+| `s` | Open that session's page, when its provider knows one |
+| `n` | Start a session for a request that has none (see below) |
 
 A piece of work belongs to a request when its name contains the request's key, `sc-123` for a Shortcut story or
 `issue-12` for a GitHub issue, as a whole word and in any case: `sc-123-retries` belongs to `sc-123`, and
 `sc-1234-retries` does not. An issue's key counts only in the issue's own repository. When `pull_requests` is on,
 the `Pull requests` column lists the open pull requests whose head branch belongs to the request. When
 `agent_plans` is on, the `Plan` column shows the title of the most recently updated document whose file name,
-title, tags, or linked branches belong to the request, in any of the checkouts, and `+N` when more do.
+title, tags, or linked branches belong to the request, in any of the checkouts, and `+N` when more do. When
+`agent_sessions` is on, the `Session` column marks a request that a live session's branch or name belongs to,
+with the same marks as on the other boards.
+
+`n` asks what the new session is to do: plan it (`p`) or build it (`b`). It needs `[agent_sessions]
+window_command` and a provider that can start sessions. The session opens in `<clone_root>/<repository name>`,
+named `<repository>-<key>`, and its prompt gives the request's ID and title, the branch to work on (the one the
+tracker suggests, or any name that holds the key), and the request's description, marked as text from whoever
+filed it and cut at 20000 characters. A plan is asked to carry the key in its file name. Agents do the same with
+`start_session` and the request's address. A request alone never starts work: a session opens only when you press
+`n` or an agent calls `start_session`, and the operator agent is told to do that only when you ask.
 
 `[requests] providers` names where they come from. Each provider lists one or more sources, and each source is a
 repository with its own search, usually a Shortcut team or a label. A request that several sources find is listed
@@ -465,7 +478,8 @@ there is no documents directory to read. A program that cannot change a status c
 The `agent_sessions` plugin finds the live Claude Code sessions (the ones `claude agents` lists) and
 the Codex sessions that are working on each pull request, and sends them a message. It is off until you
 add `"agent_sessions"` to `plugins`, it needs `claude` or `codex` on your `PATH` and logged in, and it adds to the
-pull request board when `pull_requests` is on, and to the plans board when `agent_plans` is on.
+pull request board when `pull_requests` is on, to the plans board when `agent_plans` is on, and to the requests
+board when `requests` is on (see [Requests](#requests)).
 
 `providers` lists the tools whose sessions show, in order. A message goes to the provider that runs
 its session, `start_session` starts one with the first provider that can start sessions, or the one it names, and `list_sessions` reports
@@ -504,13 +518,15 @@ on the model `relay_model`, which takes a few seconds. A session is addressed by
 fails when two live sessions share one; rename one with `/rename`.
 
 When the `[mcp] address` tool server is on, agents can also start a session with the `start_session`
-tool, for a pull request, a document, or a repository, when no live session works on it. It opens
+tool, for a pull request, a request, a document, or a repository, when no live session works on it. It opens
 a new terminal tab in the checkout running an interactive session of the first provider that can start one, or of the one the optional `provider` input names (an unknown name, or one that cannot start sessions, is refused with the names that can), with the agent's prompt and
 a line saying how to answer `opr`. A pull request (`pull_request`, its address) uses its checkout
 (`<clone_root>/<repository name>`) and the session name `<repository>-<number>`. A document
 (`repository` and `file`, as the agent plans board names them) uses the checkout that holds it and
-the name `<repository>-<file name without .md>`. A repository alone uses the checkout of any pull
-request or document of that repository on the boards, and the name `<repository>-<month day>-<hour minute>`;
+the name `<repository>-<file name without .md>`. A request (`request`, its address) uses
+`[requests] clone_root` and the name `<repository>-<key>`, and its prompt also carries the branch to work on and
+the description. A repository alone uses the checkout of any pull request, document, or request of that
+repository on the boards, and the name `<repository>-<month day>-<hour minute>`;
 an unknown repository is refused with the names the boards have. Only pull requests are limited to
 `agent_tiers`.
 Opening windows depends on your terminal, so it is off until you set `window_command`: the command
@@ -533,7 +549,7 @@ first; use your own shell in place of `/bin/zsh`.
 
 The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull request that a live
 session already works on, and a second start for the same pull request within 10 minutes, because a
-new session takes a while to show in the list.
+new session takes a while to show in the list. The last two hold for a request too.
 
 ### Usage limits and handing off a session
 
@@ -770,7 +786,7 @@ The tools:
 | `read_document` | A document that the plans board lists, by `repository` and `file`: its type, title, status, tags, author, update date, the pull requests it mentions, and its text without front matter. Needs `agent_plans`. |
 | `list_sessions` | The live agent sessions, with the pull requests and the documents each has mentioned, each one's last reply, and whether each stopped at its usage limit. Needs `agent_sessions`. |
 | `message_session` | Sends a message to a session by its id. Answers `sent_to`, or `queued_for` when the session's provider only queues the message until the session is next opened. Needs `agent_sessions`. |
-| `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), a document, or a repository, when no live session works on it, with the first provider or the one `provider` names. Needs `agent_sessions` and its `window_command`. |
+| `start_session` | Opens a new terminal tab with a session in the checkout of a pull request (in `agent_tiers`), a request, a document, or a repository, when no live session works on it, with the first provider or the one `provider` names. Needs `agent_sessions` and its `window_command`. |
 | `add_todo` | Raises a to-do for something only you can do or decide, with a title and a detail, and optionally the pull request (in `[operator] tiers`) it is about. Passing the `id` of an open to-do updates it. Needs `operator`. |
 | `resolve_todo` | Removes an open to-do, with a one-sentence reason. Needs `operator`. |
 | `search_events` | Searches the history of board events kept on disk, newest first, by words in the summary or detail, board, kind, a start time (`since`, RFC 3339), and `limit` (default 50, at most 500). Needs `events`. |

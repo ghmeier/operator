@@ -19,6 +19,8 @@ import (
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
+	"github.com/ghmeier/operator/plugins/requests"
+	"github.com/ghmeier/operator/plugins/requests/requeststest"
 )
 
 type fakeProvider struct {
@@ -94,6 +96,8 @@ type boardFixture struct {
 	signIn           pullrequests.PullRequest
 	tidy             pullrequests.PullRequest
 	planSettings     string
+	requests         []requests.Request
+	noPullRequests   bool
 	second           *fakeProvider
 	secondCannotChat bool
 }
@@ -158,9 +162,15 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 		providerSetting = "providers = [\"fake\", \"second\"]\n"
 	}
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
-	enabled := []string{fmt.Sprintf("%q", pullrequests.BoardName), fmt.Sprintf("%q", pluginName)}
+	enabled := []string{fmt.Sprintf("%q", pluginName)}
+	if !fixture.noPullRequests {
+		enabled = append([]string{fmt.Sprintf("%q", pullrequests.BoardName)}, enabled...)
+	}
 	if fixture.planSettings != "" {
 		enabled = append(enabled, fmt.Sprintf("%q", agentplans.BoardName))
+	}
+	if len(fixture.requests) > 0 {
+		enabled = append(enabled, fmt.Sprintf("%q", requests.BoardName))
 	}
 	for _, other := range others {
 		enabled = append(enabled, fmt.Sprintf("%q", other.Name()))
@@ -182,6 +192,9 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	}
 	if fixture.planSettings != "" {
 		text += fixture.planSettings
+	}
+	if len(fixture.requests) > 0 {
+		text += requeststest.Register(t, fixture.cloneRoot, fixture.requests...)
 	}
 	if fixture.toolAddress != "" {
 		text += fmt.Sprintf("[mcp]\naddress = %q\n", fixture.toolAddress)

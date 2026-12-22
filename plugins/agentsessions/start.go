@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/pullrequests"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 const startCooldown = 10 * time.Minute
@@ -35,6 +37,7 @@ func newSessionStarter(provider combinedProvider, windowCommand []string, now fu
 
 type startSessionInput struct {
 	PullRequest string `json:"pull_request,omitempty" jsonschema:"the pull request's URL, as list_pull_requests reports it"`
+	Request     string `json:"request,omitempty" jsonschema:"the request's URL, as list_requests reports it"`
 	Repository  string `json:"repository,omitempty" jsonschema:"a repository name as the boards show it, such as gazebo; alone, or with file for a document"`
 	File        string `json:"file,omitempty" jsonschema:"with repository: a document as the agent plans board and read_document name it"`
 	Provider    string `json:"provider,omitempty" jsonschema:"which agent starts the session: one of [agent_sessions] providers that can start sessions; empty means the first"`
@@ -48,6 +51,7 @@ type startTarget struct {
 	subject      string
 	introduction string
 	cooldownKey  string
+	details      string
 	result       map[string]any
 	worksOn      func(Session) bool
 }
@@ -55,7 +59,7 @@ type startTarget struct {
 func (starter *sessionStarter) tool() plugin.Tool {
 	return plugin.Tool{
 		Name:        "start_session",
-		Description: "Opens a new terminal tab with an agent session for a pull request, a document the agent plans board lists, or a repository, in its checkout, when no live session works on it, with the first provider or the one named by provider. Once it exists, use message_session instead.",
+		Description: "Opens a new terminal tab with an agent session for a pull request, a request, a document the agent plans board lists, or a repository, in its checkout, when no live session works on it, with the first provider or the one named by provider. A session for a request is given its description and the branch to work on after your prompt; start one only when the user asks for that request. Once a session exists, use message_session instead.",
 		Input:       startSessionInput{},
 		Run:         starter.run,
 	}
@@ -83,22 +87,33 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 		return refuseStart("%v", err)
 	}
 	target.provider = member.name
-	if startedAt, recent := starter.claim(target.cooldownKey); recent {
-		return refuseStart("opr started a session for %s at %s, and it may still be starting", target.subject, startedAt.Format("15:04"))
+	start, err := starter.claimed(target, prompt)
+	if err != nil {
+		return refuseStart("%v", err)
 	}
-	return plugin.ToolResult{Command: func() (any, error) {
+	return plugin.ToolResult{Command: start}
+}
+
+func (starter *sessionStarter) claimed(target startTarget, prompt string) (func() (any, error), error) {
+	if startedAt, recent := starter.claim(target.cooldownKey); recent {
+		return nil, fmt.Errorf("opr started a session for %s at %s, and it may still be starting", target.subject, startedAt.Format("15:04"))
+	}
+	return func() (any, error) {
 		result, err := starter.start(target, prompt)
 		if err != nil {
 			starter.release(target.cooldownKey)
 		}
 		return result, err
-	}}
+	}, nil
 }
 
 func (starter *sessionStarter) resolve(call plugin.ToolCall, input startSessionInput, prompt string) (startTarget, error) {
 	switch {
-	case input.PullRequest != "" && (input.Repository != "" || input.File != ""):
-		return startTarget{}, errors.New("give either pull_request, or repository with an optional file, not both")
+	case input.PullRequest != "" && (input.Request != "" || input.Repository != "" || input.File != ""),
+		input.Request != "" && (input.Repository != "" || input.File != ""):
+		return startTarget{}, errors.New("give only one of pull_request, request, or repository with an optional file, not both")
+	case input.Request != "":
+		return requestTarget(call, input.Request)
 	case input.PullRequest != "":
 		return pullRequestTarget(call, input.PullRequest)
 	case input.Repository != "" && input.File != "":
@@ -108,7 +123,7 @@ func (starter *sessionStarter) resolve(call plugin.ToolCall, input startSessionI
 	case input.File != "":
 		return startTarget{}, errors.New("file needs a repository")
 	default:
-		return startTarget{}, errors.New("give a pull_request, a repository with a file, or a repository")
+		return startTarget{}, errors.New("give a pull_request, a request, a repository with a file, or a repository")
 	}
 }
 
@@ -169,6 +184,14 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 		row := toolRow.Row.(agentplans.Row)
 		known[row.Repository] = true
 		if row.Repository == repository && checkout == "" {
+			checkout = row.Checkout
+		}
+	}
+	for _, toolRow := range call.Rows(requests.BoardName) {
+		row := toolRow.Row.(requests.Row)
+		name := path.Base(row.Request.Repository)
+		known[name] = true
+		if name == repository && checkout == "" {
 			checkout = row.Checkout
 		}
 	}
@@ -257,10 +280,14 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 	if info, err := os.Stat(target.checkout); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("the checkout %s does not exist; no session was started", target.checkout)
 	}
+	if target.details != "" {
+		prompt += "\n\n" + target.details
+	}
 	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by opr %s.", prompt, target.introduction)
 	if starter.answersByTool(target.provider) {
 		fullPrompt += " " + answerLine(target.sessionName)
 	}
+	fullPrompt = strings.ReplaceAll(fullPrompt, "\x00", "")
 	commandLine := make([]string, 0, len(starter.windowCommand)+4)
 	for _, argument := range starter.windowCommand {
 		commandLine = append(commandLine, strings.ReplaceAll(argument, "{directory}", target.checkout))
