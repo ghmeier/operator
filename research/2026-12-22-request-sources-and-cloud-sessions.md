@@ -16,10 +16,9 @@ Checked on 2026-12-22 with Claude Code 2.1.356.
 | --- | --- | --- | --- |
 | GitHub issues | `gh issue list -R <repository> --json number,title,body,url,labels,assignees,author,createdAt,updatedAt --limit 200 --search <qualifiers>` | the `gh` login | Fields confirmed from `gh issue list --help`. Pull requests are left out. |
 | Linear | Only community command-line tools turned up, several of them, with different output | an API key | linear.app is blocked from the session that did this research, so its API is not checked. |
-| Shortcut | `@shortcut-cli/shortcut-cli` (`short search`) is a community tool; no sign of JSON output | an API token | Not checked further. |
+| Shortcut | `short api /search/stories -f query=<operators> -f page_size=100`, from `@shortcut-cli/shortcut-cli`, a community tool that sends any API request and prints JSON | the login of `short` | Fields read from the types of Shortcut's own `@shortcut/client`: `id`, `app_url`, `name`, `description`, `story_type`, `workflow_state_id`, `labels[].name`, `updated_at`, `formatted_vcs_branch_name`. State names come from `/workflows`. A story names no repository. |
 
-Neither Linear nor Shortcut has a tool with its own login that opr can lean on the way it leans on `gh`. The
-`external` provider that agent sessions and agent plans already have fits both.
+`short api` lets opr lean on Shortcut the way it leans on `gh`. Nothing like it is confirmed for Linear.
 
 GitHub issues on a public repository are written by anyone. Their text would reach an agent that can run
 commands in a checkout, so an issue existing must never be enough to start work.

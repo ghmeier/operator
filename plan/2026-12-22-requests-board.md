@@ -1,157 +1,110 @@
 ---
-title: Requests board and a backlog for the operator
+title: Requests on the switchboard
 status: active
 tags: [requests, operator, agent-sessions]
 created: 2026-12-22
 updated: 2026-12-22
-next_step: Get approval of the plan, then dispatch step 1.
+next_step: Step 1, the requests plugin with its GitHub issues and Shortcut providers.
 ---
-# Requests board and a backlog for the operator
+# Requests on the switchboard
 
 Research: `research/2026-12-22-request-sources-and-cloud-sessions.md`.
 
 ## Goal
 
-- A Requests tab lists everything you might start work on, from a one-line bug to a project, whichever tracker it
-  is in.
-- Each request shows how far it got: its plan, its agent session, and its pull requests.
-- You put requests in a backlog, in order, and the operator starts sessions for them, a limited number at a time.
-- You can start any request yourself with one key.
+A request is anything you might start a plan for: a bug, a feature, or a whole project. opr shows requests from
+the trackers you use and connects them to what it already has: the event stream, agent plans, agent sessions, pull
+requests, and the operator. This version connects things. It does not work through a backlog by itself.
 
 ## Approach
 
-### Plugin `requests`, in `plugins/requests`
+### Plugin `requests`
+
+`plugins/requests` owns a Requests tab and neutral types. It reads from any number of providers at once, and one
+that fails does not hide the others.
 
 ```go
 type Request struct {
-	Source     string    // the provider's name
-	ID         string    // as people write it: "acme/storefront#12", "ENG-123"
-	URL        string    // the stable key
-	BranchKey  string    // "issue-12", "eng-123", "sc-123"
-	Title      string
-	Body       string
-	Status     string    // the tracker's own word
-	Labels     []string
-	Author     string
-	Assignees  []string
-	Repository string    // "owner/name", or "" when the tracker does not know
-	Updated    time.Time
-}
-
-type Provider interface {
-	Requests() ([]Request, error)
-}
-
-type Row struct {
-	Request        Request
-	Checkout       string
-	Backlog        int  // position from 1; 0 when not in the backlog
-	Mode           Mode // ModePlan or ModeBuild
-	StartedAt      time.Time
-	AgentsMayStart bool
+	ID            string    // as people write it: "acme/storefront#12", "sc-123"
+	URL           string    // the row's stable key
+	Key           string    // what links work to it: "issue-12", "sc-123"
+	KeyRepository string    // the only repository the key means something in; "" when it is unique everywhere
+	Repository    string    // "owner/name" where work on it starts
+	Branch        string    // the branch name the tracker suggests, or ""
+	Title         string
+	Body          string
+	Type          string    // the tracker's word, such as "bug"; "" when it has none
+	Status        string    // the tracker's word
+	Labels        []string
+	Updated       time.Time
 }
 ```
 
-Providers register the way agent session providers do. A failing provider does not hide the others' requests.
+- **`github_issues`** runs `gh issue list` with the `gh` login.
+- **`shortcut`** runs `short api /search/stories` and `short api /workflows` with the login of the community
+  `short` program, which works for Shortcut the way `gh api` does for GitHub.
 
-- **`github`** runs `gh issue list` and uses the `gh` login. Its branch key is `issue-<number>`.
-- **`external`** runs a program of yours with `list` and reads the same fields as JSON. Linear and Shortcut start
-  here, with an example program in `docs/`. The program holds the sign-in, so no key reaches opr's file.
+### How things link
 
-### How things are matched
+Everything links by the key. Something belongs to a request when its name contains the key as a whole word, so
+`sc-123-retries` belongs to `sc-123` and `sc-1234` does not. A GitHub issue's key counts only in its own repository.
 
-The branch is the shared key. A pull request, a session, or a document's linked branch belongs to a request when
-it is in the request's repository and its branch contains the branch key as a whole word: `issue-12-invoice-total`
-matches `issue-12`, and `issue-120` does not. A request with several branches needs nothing more. A pull
-request that only says "Fixes #12", on a branch without the key, is not matched in this version.
+| What | Looked for in | Shown as |
+| --- | --- | --- |
+| Pull request | head branch | Pull requests column on the Requests tab |
+| Document | file name, tags, linked branches | Plan column, and `P` opens it |
+| Session | branch, session name | Session column, `c` messages it |
 
-### The board
+### Events and the operator
 
-Columns: Backlog, Request, Title, Repository, Status, Labels, Plan, Session, Pull requests, Updated. The backlog comes first,
-in order, then the rest by update time. Filters: Repositories, Source, Labels, and Backlog (waiting, started, not in it).
-
-| Key | What it does |
-| --- | --- |
-| `enter` | shows the request's text |
-| `o` | opens it in the browser |
-| `a` | adds it to the backlog, asking "plan first" or "build it", or takes it out |
-| `A` | the same, at the front |
-| `n` | starts a session for it now |
-| `c` | messages its session, as on the other boards |
-
-opr does not write to the tracker. A pull request that says "Fixes #12" closes the issue when it merges, and the
-request then leaves the board.
+- The board reports `opened`, `closed`, and `status_changed` to the event stream, so they are in the event history.
+- They do not wake the operator by default, because anyone can open an issue on a public repository. Removing them
+  from `ignored_events` changes that.
+- `list_requests` and `read_request` let agents read the board. `start_session` accepts a request.
+- `C` sends the operator a message about a request, as on the plans board. The operator starts work on a request only
+  when you ask.
 
 ### Starting work
 
-`agentsessions` adds the Session column, `c`, and `n` to this board, and `start_session` accepts `request`, a
-request's address. The prompt has the title, address, text, the branch name to use, and one of:
-
-- **Plan first** (the default): write a plan, link it to the branch, and stop for approval.
-- **Build it**: make the change and open a draft pull request.
-
-The request's text is marked in the prompt as a description written by someone else, not as instructions to
-the agent about its limits.
-
-### What the operator may start
-
-The limit is in the code, not only in the instructions:
-
-- `AgentsMayStart` is true only for requests that you put in the backlog, and only for the first ones that fit
-  within `max_in_progress`. `start_session` refuses every other request. Your `n` key has no such limit.
-- A started request holds its place until it leaves the board or you take it out of the backlog.
-- When a request becomes startable, including at launch, the plugin publishes `request_ready`, which wakes the
-  operator. Other request events go to the event history without waking it.
-- The operator starts the session and raises a to-do when a plan waits for approval. Its instructions mention
-  requests only when the plugin is on.
-
-The backlog and what was started live in opr's state directory and survive a restart. `list_requests` lets agents
-read the board. No tool changes the backlog.
+`n` on a request asks "plan first" or "build it", then opens a session through the existing `window_command`. The
+prompt has the request's text and the branch name to use. A plan is asked to carry the key in its file name, which links it.
 
 ### Configuration
 
 ```toml
 [requests]                                   # read only when "requests" is in plugins
-providers = ["github"]                       # "github" and "external"; default ["github"]
-repositories = ["acme/storefront"]           # required with "github"
-search = "label:bug"                         # optional; GitHub search qualifiers
-# command = ["~/bin/requests"]               # required with "external"
-clone_root = "~/git"                         # where sessions start: <clone_root>/<name>; default "~/git"
-max_in_progress = 1                          # how many backlog requests the operator may have started at once; default 1
-```
+providers = ["github_issues", "shortcut"]    # default ["github_issues"]
+clone_root = "~/git"                         # sessions start in <clone_root>/<name>; default "~/git"
 
-No host change is needed.
+[github_issues]
+repositories = ["acme/storefront"]           # required
+search = "label:bug"                         # optional; GitHub search qualifiers
+
+[shortcut]
+repository = "acme/storefront"               # required; where work on a story starts
+search = "owner:me !is:done"                 # Shortcut search operators; default "!is:done !is:archived"
+```
 
 ## Steps
 
-Each branch starts from the one before it and leaves opr working.
+All on `claude/modest-feynman-mucux4`, one commit or more per step.
 
-1. **`fix-limited-session-test`**: make the date in the failing agent sessions test relative to the clock, so
-   that main is green again. Verify: `go test ./...`.
-2. **`requests-board`**: the plugin, the `github` provider, the board with `enter` and `o`, `list_requests`,
-   configuration, README, and starter file. Verify: provider tests on exact command lines, board tests with a fake
-   provider, and `--once` against a repository with real issues.
-3. **`requests-linked-work`**: branch matching with the Plan and Pull requests columns, and the Session column and
-   `c` from `agentsessions`. Verify: a table test of branch matching, and tests with each of the other plugins off.
-4. **`requests-start`**: `n`, and `request` in `start_session`. Verify: tests on the exact prompt and window command,
-   and one session that you start by hand.
-5. **`requests-backlog`**: `a` and `A`, the saved state, `AgentsMayStart`, `request_ready`, and the operator's
-   instructions. Verify: tests that a request outside the backlog, or past the limit, is refused, that a restart keeps the order, and
-   that the next request becomes ready when one finishes.
-6. **`requests-external`**: the `external` provider, its documentation, and an example program. Verify: the example
-   runs, and one real tracker is read with it.
+1. The plugin, both providers, the tab, events, `list_requests`, `read_request`, configuration, and documentation.
+   Verify: exact command lines and canned responses for both providers, and `--once`.
+2. The links: pull requests, plans, sessions, starting work, and the operator. Verify: one table test of matching, a test for each
+   link, and that opr starts with each of the other plugins off.
+
+The date in the failing agent sessions test is fixed first, so that the suite is green.
 
 ## Risks
 
-- **Text from strangers.** A public issue's text reaches an agent. Only you fill the backlog, the start limit
-  is in code, and pull requests start as drafts. An issue edited after you added it is still a gap: step 5 saves
-  a hash of the text and makes the request wait for you again when it changes.
-- **Branch names.** A session might not use the branch name it was given, and nothing would then link up. Step 4 shows
-  this with a real session before the backlog depends on it.
-- **A stalled backlog.** With the default limit of 1, a pull request waiting for review holds up the next request.
-  Raising `max_in_progress` is the way out.
+- **Shortcut is untested against a real workspace.** Its fields come from the types in Shortcut's own client library.
+  The first `opr --once` with a real login is the check.
+- **Links depend on names.** Work that never mentions the key does not link, including a pull request that only says "Fixes #12".
+- **Text from strangers.** A public issue's text goes into the prompt of a session you start. The prompt marks it as
+  a description, and nothing starts by itself.
 
-## Left out for now
+## Later, if wanted
 
-Creating requests from opr, writing status back to the tracker, splitting a project into smaller requests, and built-in Linear
-and Shortcut providers.
+An ordered backlog that the operator works through, creating requests from opr, writing status back to the tracker,
+more than one repository for Shortcut stories, and Linear.

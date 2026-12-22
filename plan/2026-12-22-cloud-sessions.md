@@ -1,10 +1,10 @@
 ---
 title: Claude cloud sessions (experiment)
-status: active
+status: draft
 tags: [agent-sessions]
 created: 2026-12-22
 updated: 2026-12-22
-next_step: Get approval of the plan, then dispatch step 1.
+next_step: On hold; waiting for a go-ahead on step 1.
 ---
 # Claude cloud sessions (experiment)
 
