@@ -10,6 +10,7 @@ type Request struct {
 	URL           string
 	Key           string
 	KeyRepository string
+	ShortID       string
 	Repository    string
 	Branch        string
 	Title         string

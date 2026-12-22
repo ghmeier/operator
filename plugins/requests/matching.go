@@ -18,6 +18,19 @@ func (request Request) IsNamedIn(repository, text string) bool {
 	return request.KeyRepository == "" || repositoryname.Same(request.KeyRepository, repository)
 }
 
+func MentionedIn(repository, text string, listed []Request) []Request {
+	text = strings.ToLower(text)
+	mentions := func(name string) bool { return name != "" && containsWholeWord(text, strings.ToLower(name)) }
+	var mentioned []Request
+	for _, request := range listed {
+		sameRepository := request.KeyRepository == "" || repositoryname.Same(request.KeyRepository, repository)
+		if mentions(request.ID) || mentions(request.URL) || sameRepository && (mentions(request.Key) || mentions(request.ShortID)) {
+			mentioned = append(mentioned, request)
+		}
+	}
+	return mentioned
+}
+
 func containsWholeWord(text, word string) bool {
 	for from := 0; ; {
 		found := strings.Index(text[from:], word)

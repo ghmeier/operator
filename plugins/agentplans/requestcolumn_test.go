@@ -55,3 +55,21 @@ func TestPOnARequestOpensTheDocumentOfTheChosenRepositoryWhenTwoShareAFileName(t
 		t.Fatalf("screen:\n%s", shown)
 	}
 }
+
+func TestPlanColumnOfARequestPutsADocumentThatOnlyMentionsItAfterTheOneNamedForIt(t *testing.T) {
+	apl := installFakeApl(t, false)
+	request := requests.Request{ID: "sc-123", URL: "https://example.test/story/123", Key: "sc-123", Title: "Retry failed payments"}
+	named := doc{file: "plan/sc-123-retries.md", kind: "plan", title: "Retry payments", updated: "2026-11-11"}
+	mentioning := doc{file: "research/providers.md", kind: "research", title: "Compare providers", updated: "2026-11-12", body: "Found while planning " + request.ID + ".\n"}
+	unrelated := doc{file: "plan/exports.md", kind: "plan", title: "Fix exports", updated: "2026-11-13", body: "Export every row.\n"}
+	checkout := apl.newCheckout(t, "storefront", named, mentioning, unrelated)
+	topLevel := fmt.Sprintf("plugins = [%q, %q]\n%s", requests.BoardName, pluginName, requeststest.Register(t, t.TempDir(), request))
+	model := hostWithConfiguration(t, topLevel, plugin.Registered(), []string{checkout}).Model()
+
+	plugintest.Start(t, model)
+	plugintest.Resize(t, model, 200, 30)
+
+	if line := lineWith(model, request.Title); !strings.Contains(line, named.title+" +1") {
+		t.Fatalf("row: %q", line)
+	}
+}

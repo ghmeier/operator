@@ -47,7 +47,7 @@ func TestListingsRunsOneNarrowedCommandForEachSource(t *testing.T) {
 	listings := provider.Listings()
 
 	expected := []requests.Listing{{Requests: []requests.Request{{
-		ID: "acme/storefront#12", URL: "https://example.test/issues/12", Key: "issue-12", KeyRepository: "acme/storefront", Repository: "acme/storefront",
+		ID: "acme/storefront#12", URL: "https://example.test/issues/12", Key: "issue-12", KeyRepository: "acme/storefront", ShortID: "#12", Repository: "acme/storefront",
 		Title: "Export drops rows", Body: "The last page is missing.", Status: "open", Labels: []string{"billing"}, Updated: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC),
 	}}}, {Requests: []requests.Request{}}}
 	if !reflect.DeepEqual(listings, expected) {

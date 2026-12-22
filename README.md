@@ -349,9 +349,10 @@ A piece of work belongs to a request when its name contains the request's key, `
 `sc-1234-retries` does not. An issue's key counts only in the issue's own repository. When `pull_requests` is on,
 the `Pull requests` column lists the open pull requests whose head branch belongs to the request. When
 `agent_plans` is on, the `Plan` column shows the title of the most recently updated document whose file name,
-title, tags, or linked branches belong to the request, in any of the checkouts, and `+N` when more do. When
-`agent_sessions` is on, the `Session` column marks a request that a live session's branch or name belongs to,
-with the same marks as on the other boards.
+title, tags, or linked branches belong to the request, in any of the checkouts, and `+N` when more do. A document
+whose text mentions the request also counts, after those: by its ID, its key, or its address, or as `#12` for an
+issue of the document's own repository. When `agent_sessions` is on, the `Session` column marks a request that a
+live session's branch or name belongs to, with the same marks as on the other boards.
 
 `n` asks what the new session is to do: plan it (`p`) or build it (`b`). It needs `[agent_sessions]
 window_command` and a provider that can start sessions. The session opens in `<clone_root>/<repository name>`,

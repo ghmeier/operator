@@ -90,6 +90,7 @@ func openIssues(source requests.Source) ([]requests.Request, error) {
 			URL:           found.URL,
 			Key:           fmt.Sprintf("issue-%d", found.Number),
 			KeyRepository: repository,
+			ShortID:       fmt.Sprintf("#%d", found.Number),
 			Repository:    repository,
 			Title:         found.Title,
 			Body:          found.Body,
