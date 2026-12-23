@@ -28,7 +28,8 @@ func programPrints(t *testing.T, output string) *[][]string {
 
 func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 	runs := programPrints(t, `{"sessions": [{"id": "one", "name": "claude in acme/storefront on issue-12, desktop", "repository": "acme/storefront",
-		"branch": "issue-12", "status": "busy", "last_active": "2026-12-23T09:00:00Z", "last_reply": {"text": "Done.", "at": "2026-12-23T08:00:00Z"}},
+		"branch": "issue-12", "status": "busy", "last_active": "2026-12-23T09:00:00Z", "last_reply": {"text": "Done.", "at": "2026-12-23T08:00:00Z"},
+		"pull_requests": [{"repository": "acme/storefront", "number": 7}], "documents": [{"file": "plan/dates.md"}]},
 		{"id": "two", "status": "asleep"}]}`)
 
 	sessions, err := exchange{}.Sessions()
@@ -36,7 +37,8 @@ func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 	expected := []agentsessions.Session{{
 		ID: "one", Name: "claude in acme/storefront on issue-12, desktop", Repository: "acme/storefront", Branch: "issue-12",
 		Status: agentsessions.StatusBusy, LastActive: time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC),
-		LastReply: agentsessions.Reply{Text: "Done.", At: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)},
+		LastReply:    agentsessions.Reply{Text: "Done.", At: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)},
+		PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 7}}, Documents: []agentsessions.DocumentReference{{File: "plan/dates.md"}},
 	}, {ID: "two", Status: agentsessions.StatusUnknown}}
 	if err != nil || !reflect.DeepEqual(sessions, expected) {
 		t.Fatalf("sessions = %+v, %v", sessions, err)

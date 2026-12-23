@@ -28,13 +28,15 @@ func (exchange) Available() bool {
 func (exchange) Sessions() ([]agentsessions.Session, error) {
 	var listed struct {
 		Sessions []struct {
-			ID         string    `json:"id"`
-			Name       string    `json:"name"`
-			Repository string    `json:"repository"`
-			Branch     string    `json:"branch"`
-			Status     string    `json:"status"`
-			LastActive time.Time `json:"last_active"`
-			LastReply  struct {
+			ID           string                               `json:"id"`
+			Name         string                               `json:"name"`
+			Repository   string                               `json:"repository"`
+			Branch       string                               `json:"branch"`
+			Status       string                               `json:"status"`
+			LastActive   time.Time                            `json:"last_active"`
+			PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
+			Documents    []agentsessions.DocumentReference    `json:"documents"`
+			LastReply    struct {
 				Text string    `json:"text"`
 				At   time.Time `json:"at"`
 			} `json:"last_reply"`
@@ -48,6 +50,7 @@ func (exchange) Sessions() ([]agentsessions.Session, error) {
 		sessions[index] = agentsessions.Session{
 			ID: session.ID, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
 			Status: statusOf(session.Status), LastActive: session.LastActive, LastReply: agentsessions.Reply(session.LastReply),
+			PullRequests: session.PullRequests, Documents: session.Documents,
 		}
 	}
 	return sessions, nil

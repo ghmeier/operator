@@ -11,7 +11,7 @@ import (
 
 var (
 	pullRequestPattern = regexp.MustCompile(`github\.com/([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9._-]+)/pull/(\d+)`)
-	documentPattern    = regexp.MustCompile(`\.apl/([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+\.md)`)
+	documentPattern    = regexp.MustCompile(`\.apl/([A-Za-z0-9_-]+/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9._-]+\.md)`)
 )
 
 type Mentions struct {
@@ -26,7 +26,7 @@ func (mentions *Mentions) Add(text string) {
 		}
 	}
 	for _, match := range documentPattern.FindAllStringSubmatch(text, -1) {
-		mentions.documents = append(mentions.documents, DocumentReference{File: match[1] + "/" + match[2]})
+		mentions.documents = append(mentions.documents, DocumentReference{File: match[1]})
 	}
 }
 
