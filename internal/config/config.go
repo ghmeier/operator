@@ -427,8 +427,9 @@ repositories = ["your-organization/your-repository"]
 # Only "github" is supported today; it uses the login of gh. Default "github".
 # provider = "github"
 
-# Only read when "agent_sessions" is in the plugins list above. Adds a 🤖 mark to the State column of
-# the pull request board, and the "c" key, which writes a message in your editor and sends it to the session.
+# Only read when "agent_sessions" is in the plugins list above. Adds a board of every live session, a 🤖 mark
+# to the State column of the pull request board, and the "c" key, which writes a message in your editor and
+# sends it to the session.
 # The agent plans and requests boards get the same when they are on.
 # [agent_sessions]
 # Where sessions come from, in order: every listed provider's sessions show on the boards, a message
@@ -457,6 +458,9 @@ repositories = ["your-organization/your-repository"]
 # What marks a pull request, document, or request that has a session. Empty leaves only the ⚡ of a busy session and
 # the ❗ of one that waits for you. Default "🤖".
 # mark = "🤖"
+# The columns and filters of the sessions board, as in [pull_requests].
+# columns = ["Session", "Status", "Active", "Mentions"]
+# filters = ["Repositories", "Status"]
 
 # Only read when "operator" is in the plugins list above. Needs [mcp] address above, because the
 # operator agent reads the board through opr's tools. It wakes an agent when a pull request's CI fails, a

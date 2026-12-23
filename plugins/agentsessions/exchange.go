@@ -17,6 +17,7 @@ const (
 type Answer struct {
 	ID        string
 	SessionID string
+	Mailbox   string
 	From      string
 	Text      string
 	At        time.Time
@@ -40,6 +41,8 @@ func availableExchange() Exchange {
 	}
 	return registeredExchange
 }
+
+func isMailbox(address string) bool { return strings.HasPrefix(address, "@") }
 
 func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 	return plugin.Feed{Name: pluginName + "_answers", Interval: answerInterval, Poll: func() ([]plugin.Event, error) {
@@ -66,10 +69,14 @@ func answerEvent(answer Answer, sessionName string) plugin.Event {
 	switch {
 	case sessionName != "":
 		summary = sessionName + ": " + strings.TrimPrefix(summary, sessionName+": ")
-	case answer.SessionID != "":
+	case answer.SessionID != "" || answer.Mailbox != "":
 		summary = answer.From + ": " + summary
 	}
-	return plugin.Event{Board: pluginName, Kind: EventSessionReply, Summary: summary, Detail: answer.Text, Time: answer.At, ID: answer.ID}
+	detail := answer.Text
+	if answer.Mailbox != "" {
+		detail += fmt.Sprintf("\n\nTo answer, call message_session with session_id %q.", answer.Mailbox)
+	}
+	return plugin.Event{Board: pluginName, Kind: EventSessionReply, Summary: summary, Detail: detail, Time: answer.At, ID: answer.ID}
 }
 
 func exchangeAnswerLine(exchange Exchange, sessionName string) string {

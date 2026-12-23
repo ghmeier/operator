@@ -49,7 +49,7 @@ func tools(provider Provider) []plugin.Tool {
 		},
 		{
 			Name:        "message_session",
-			Description: "Sends a message to a live agent session, by the id that list_sessions reports. A session whose provider queues messages answers queued_for instead of sent_to: the message waits until that session is next opened.",
+			Description: "Sends a message to a live agent session, by the id that list_sessions reports, or answers a message from outside a session, by the address its event gives. A session whose provider queues messages answers queued_for instead of sent_to: the message waits until that session is next opened.",
 			Input:       messageSessionInput{},
 			Run: func(call plugin.ToolCall) plugin.ToolResult {
 				input := call.Arguments.(messageSessionInput)
@@ -91,24 +91,16 @@ func listSessions(provider Provider) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(sessions, func(first, second Session) int { return second.LastActive.Compare(first.LastActive) })
+	sortByLastActive(sessions)
 	summaries := make([]sessionSummary, len(sessions))
 	for index, session := range sessions {
-		mentioned := make([]string, len(session.PullRequests))
-		for position, reference := range session.PullRequests {
-			mentioned[position] = fmt.Sprintf("%s#%d", reference.Repository, reference.Number)
-		}
-		documents := make([]string, len(session.Documents))
-		for position, reference := range session.Documents {
-			documents[position] = reference.String()
-		}
 		var limitedUntil *time.Time
 		if session.Limited && !session.LimitedUntil.IsZero() {
 			limitedUntil = &session.LimitedUntil
 		}
 		summaries[index] = sessionSummary{
 			ID: session.ID, Provider: session.Provider, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
-			Status: session.Status, LastActive: session.LastActive, PullRequests: mentioned, Documents: documents,
+			Status: session.Status, LastActive: session.LastActive, PullRequests: pullRequestNames(session), Documents: documentNames(session),
 			URL: session.URL, LastReply: session.LastReply.Text, Limited: session.Limited, LimitedUntil: limitedUntil,
 		}
 	}
@@ -116,13 +108,19 @@ func listSessions(provider Provider) (any, error) {
 }
 
 type messageSessionInput struct {
-	SessionID string `json:"session_id" jsonschema:"the id of the session, as list_sessions reports it"`
+	SessionID string `json:"session_id" jsonschema:"the id of the session, as list_sessions reports it, or the address an event gives for answering"`
 	Message   string `json:"message" jsonschema:"what to tell the session"`
 }
 
 func messageSession(provider Provider, input messageSessionInput) (any, error) {
 	if strings.TrimSpace(input.Message) == "" {
 		return nil, fmt.Errorf("the message is empty")
+	}
+	if isMailbox(input.SessionID) {
+		if err := provider.Send(Session{ID: input.SessionID, Name: input.SessionID}, input.Message); err != nil {
+			return nil, err
+		}
+		return map[string]any{"sent_to": input.SessionID}, nil
 	}
 	sessions, err := provider.Sessions()
 	if err != nil {

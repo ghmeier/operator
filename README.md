@@ -83,10 +83,10 @@ Add a plugin's name to `plugins` and fill in its table from `opr --reference`.
 | `pull_requests` | The pull request board. On by default. | `gh` |
 | `requests` | GitHub issues and Shortcut stories. `n` starts an agent session on one. | `gh`, or `short` for Shortcut |
 | `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan) |
-| `agent_sessions` | Marks work that has a live agent session. `c` messages it, and `H` hands off one at its usage limit. | `claude` or `codex` |
+| `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, and `H` hands off one at its usage limit. | `claude` or `codex` |
 | `workflows` | CI runs, logs, and merge queues. `x` starts or reruns a workflow. | `gh` |
 | `events` | A searchable history of what changed on the boards. | |
-| `operator` | An agent that follows your pull requests (see below). | `claude` or `codex`, and `[mcp]` |
+| `operator` | An agent that follows your pull requests and sessions (see below). | `claude` or `codex`, and `[mcp]` |
 
 With [`ase`](https://github.com/ghmeier/agent-session) on your `PATH`, `opr` uses it to message sessions, including those
 on your other devices.
@@ -114,7 +114,8 @@ can turn on auto-merge.
 
 The `operator` plugin wakes an agent when something happens on your boards. When CI fails, a conflict appears, or changes
 are requested, it messages the session working on that pull request. It turns on auto-merge for your approved pull
-requests once CI passes and comments are answered, and raises a to-do when it needs you.
+requests once CI passes and comments are answered, and raises a to-do when it needs you. Any connected session can write to
+it and get an answer, whether or not it is linked to a pull request, plan, or request.
 
 In its tab, press `enter` to chat with it, `p` on the to-dos to pause it, and `x` to mark a to-do done.
 `[operator] tiers` sets which pull requests it acts on.

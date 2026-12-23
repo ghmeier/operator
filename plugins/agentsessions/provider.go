@@ -229,7 +229,10 @@ func withID(id string) func(Session) bool {
 }
 
 func (combined combinedProvider) Send(session Session, message string) error {
-	if combined.hasJoinedExchange(session) {
+	if isMailbox(session.ID) && combined.exchange == nil {
+		return fmt.Errorf("%s cannot be reached, because the program that delivers messages between sessions is not installed", session.ID)
+	}
+	if isMailbox(session.ID) || combined.hasJoinedExchange(session) {
 		return combined.exchange.Send(session.ID, message)
 	}
 	if member, found := combined.memberOf(session); found {
