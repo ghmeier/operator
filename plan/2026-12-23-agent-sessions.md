@@ -4,7 +4,7 @@ status: draft
 tags: [agent-sessions]
 created: 2026-12-23
 updated: 2026-12-23
-next_step: Run step 1, the wake test, on a machine where Claude Code is already set up.
+next_step: Finish the hour-long wake test, then try the plugin on a real machine.
 ---
 # agent-sessions: sessions that find and message each other
 
@@ -52,17 +52,17 @@ The Claude Code column is documented. The Codex column was read in its source an
 
 ### Program
 
-One Go binary, like `opr`, so it installs without a runtime. Sessions on a device talk through a Unix socket that only
-your user can open, served by a small background process that starts on first use. Messages waiting for a session are
-kept on disk. Commands for people and agents: `who`, `send <work>`, `reply`, `watch`. For `opr`, it answers the
-existing `external` provider contract (`list`, `send`, `start`, `watch`), so `opr` needs no change to begin with.
+One Go binary. Each device runs one node, started by the first hook or command, that knows the sessions there and keeps
+their messages in one private file. Everything is a client of a node and uses the same protocol: hooks and commands
+through a Unix socket that only your user can open, and other devices' nodes through a connection of another kind. Only
+the connection differs, so local and remote delivery are one implementation. Another device's node may only list
+sessions and send; it cannot register or receive.
 
-Three choices keep other devices possible without building for them now: ids are unique across devices, a message
-names its work and its sender but never a socket or path, and delivery is confirmed by id.
+Commands: `who`, `send <work>`, `reply`, and `list`, which with `send` answers the `external` provider contract of `opr`.
 
 ### Devices and trust
 
-On one device, the socket's file permissions are the boundary: any program running as your user can already do what a
+On one device, the socket's permissions are the boundary: any program running as your user can already do what a
 session can. No keys are needed.
 
 A message reaches the agent marked with who sent it: a person, the operator, or another session. Only a person's own
