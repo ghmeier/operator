@@ -4,7 +4,7 @@ status: draft
 tags: [agent-sessions]
 created: 2026-12-23
 updated: 2026-12-23
-next_step: Approve the plan, then run the two checks in step 1.
+next_step: Approve step 1, the wake test on one device.
 ---
 # agent-sessions: sessions that find and message each other
 
@@ -22,6 +22,7 @@ session lives or what it is called. You, the operator, or another session send a
 ## Not in scope
 
 - A hosted service of our own that stores or passes on messages.
+- Anything that needs a paid service or an account with one, such as Tailscale.
 - Git as the transport.
 - Moving a running conversation between devices. Claude Code's `--teleport` does that from cloud to laptop.
 
@@ -51,59 +52,60 @@ The Claude Code column is documented. The Codex column was read in its source an
 
 ### Program
 
-One Go binary, so that it can embed a network library such as `tsnet`, with a small background process per device that
-starts on first use. Commands for people and agents: `who`, `send <work>`, `reply`, `watch`. For `opr`, it answers the
+One Go binary, like `opr`, so it installs without a runtime. Sessions on a device talk through a Unix socket that only
+your user can open, served by a small background process that starts on first use. Messages waiting for a session are
+kept on disk. Commands for people and agents: `who`, `send <work>`, `reply`, `watch`. For `opr`, it answers the
 existing `external` provider contract (`list`, `send`, `start`, `watch`), so `opr` needs no change to begin with.
+
+Three choices keep other devices possible without building for them now: ids are unique across devices, a message
+names its work and its sender but never a socket or path, and delivery is confirmed by id.
 
 ### Devices and trust
 
-A message can make an agent run commands, so sending one is close to running a command on that device.
+On one device, the socket's file permissions are the boundary: any program running as your user can already do what a
+session can. No keys are needed.
 
-- Each device has its own key. You approve a device once, and can remove one without touching the others. There is no
-  single key shared by all of them.
-- Cloud sessions use short-lived keys with fewer rights: they check in, receive, and reply, and cannot start sessions
-  or message a person's own device except to answer.
-- The receiver checks the sender's rights. The sender's claims are not trusted.
-- A message reaches the agent marked with who sent it: a person, the operator, or another session. Only a person's
-  own message counts as that person's instruction.
-- Encryption and device identity come from an existing library, not from code of our own.
+A message reaches the agent marked with who sent it: a person, the operator, or another session. Only a person's own
+message counts as that person's instruction.
+
+Across devices, sending a message is close to running a command on the other one. So each device gets its own key, is
+approved once, and can be removed alone. The receiver checks the sender's rights, and encryption comes from an
+existing library.
 
 ### Networking
 
-Undecided until step 2. Devices behind home routers cannot simply connect to each other, so a library has to solve it.
+Later, and only for step 4. Without any service, what is possible depends on where the devices are:
 
-| | For | Against |
-| --- | --- | --- |
-| Tailscale (`tsnet`) | Go library; joins by key; short-lived devices | needs an account; the company runs the service that introduces devices |
-| iroh | connects by public key, no account; relays can be self-hosted | written in Rust, so Go needs a binding or a second process |
-| go-libp2p | Go; identity from keys | not researched; more to assemble |
+| Situation | Without any service |
+| --- | --- |
+| Same network | Yes. Devices find each other by local discovery (mDNS) and connect directly. |
+| Different networks, one reachable from outside | Yes, for example over SSH or a forwarded port. |
+| Different networks, neither reachable | No. Something both can reach has to introduce them. |
+| A cloud session | Not directly: it is unreachable from outside, and its own traffic leaves through a restricted proxy. |
 
-All three can need a relay when a direct connection fails. That relay is somebody's server, although it only passes on
-encrypted traffic.
+Mullvad does not fill the gap. It hides a device's traffic, does not connect a customer's devices to each other, and
+ended port forwarding in 2023. While it is on, its local network sharing setting has to allow the first row.
+
+If the third row matters in practice, iroh is the candidate: free public relays, no account, and relays only pass on
+encrypted traffic. Until then a message waits until the devices share a network.
 
 ### Delivery
 
 A message is kept on the sending device until the receiver confirms it, for up to 7 days. Each has an id, so a
-repeated delivery is ignored. Both ends have to be awake at some point, and a cloud session that is reclaimed loses
-what it had not sent.
+repeated delivery is ignored.
 
 ## Steps
 
-1. **Prove the two uncertain parts**, with throwaway scripts:
-   - Wake: an idle Claude Code session receives a message through a waiting hook, after ten minutes and after an hour.
-     Then the same for Codex, or a finding that it cannot.
-   - Reach: a cloud session joins a private network and exchanges one message with a laptop, then does so again after
-     it has paused. Its web traffic is decrypted and re-encrypted by a proxy that allows only approved sites, so this
-     may fail. Use a separate test environment and a short-lived key.
-2. **Decide the networking** from the result, and create the repository.
-3. **One device.** Hooks, `who`, `send`, `reply`, and the `external` contract, for Claude Code and Codex. Verify: `opr`
-   lists the sessions, and a message from its board gets an answer.
-4. **Your own devices.** Pairing, removal, delivery after sleep. Verify: a message sent while the other laptop sleeps
-   arrives once when it wakes.
-5. **Cloud sessions**, if step 1 allows. Cloud sessions do not load plugins from user settings, so find how the hooks
-   get there: the repository's own settings or the environment's setup script.
-6. **Replace the code in `opr`.** Compare against the list below, make `agent-sessions` the default, then remove the
+1. **Prove the wake**, with throwaway scripts: an idle Claude Code session receives a message through a waiting hook,
+   at once, after ten minutes, and after an hour. Then the same for Codex, or a finding that it cannot.
+2. **One device.** Create the repository. Hooks, `who`, `send`, `reply`, and the `external` contract, for Claude Code
+   and Codex. Verify: two sessions exchange messages by naming work, `opr` lists both, and a message from its board
+   gets an answer.
+3. **Replace the code in `opr`.** Compare against the list below, make `agent-sessions` the default, then remove the
    `claude` and `codex` providers.
+4. **Your other devices, on the same network.** Discovery, pairing, removal, delivery after sleep. Verify: a message
+   sent while the other laptop sleeps arrives once when it wakes. Gets its own plan.
+5. **Different networks and cloud sessions**, only if step 4 leaves a gap worth closing.
 
 ### What `opr` does today that has to survive
 
@@ -112,13 +114,11 @@ the last reply as an event, starting a session in a window, and the operator's o
 
 ## Risks
 
-- **Cloud sessions may not be able to join.** Steps 3 and 4 are still useful without them.
+- **The waiting hook may not last.** If a long wait is cut off, idle sessions stop receiving. Step 1 settles this.
 - **Codex may not wake when idle.** Its messages would wait for the next turn, which is what happens today.
-- **Two operators.** Two devices running `opr` could both act on one event. Until step 4 settles who acts, run the
-  operator on one device.
 - **Hooks change.** Keep each agent's hooks in one adapter, and test against its real program.
+- **Two operators**, once there are several devices. Step 4 has to settle which one acts.
 
 ## Open questions
 
 - The final name. `agent-sessions` is taken on npm, and `@ghmeier/agent-sessions` is free.
-- Is needing a Tailscale account acceptable, if it is what works?
