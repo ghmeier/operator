@@ -119,7 +119,8 @@ type combinedProvider struct {
 	replies *replyWatcher
 	now     func() time.Time
 
-	toolServer bool
+	exchange   Exchange
+	answerLine func(sessionName string) string
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -149,7 +150,7 @@ func (combined combinedProvider) answeredSessions() (sessions []Session, everyMe
 		for _, session := range results[index] {
 			session.Provider = member.name
 			sessions = append(sessions, session)
-			if !answersThroughTool(combined.toolServer, member.provider) {
+			if !combined.asksForAnswers(member.provider) {
 				unrelayed = append(unrelayed, session)
 			}
 		}
@@ -195,7 +196,22 @@ func (combined combinedProvider) chatMemberOf(session Session) (chatProvider, bo
 	return chat, chats
 }
 
+func (combined combinedProvider) asksForAnswers(provider Provider) bool {
+	return combined.answerLine != nil && reachesToolServer(provider)
+}
+
+func (combined combinedProvider) hasJoinedExchange(session Session) bool {
+	if combined.exchange == nil {
+		return false
+	}
+	joined, err := combined.exchange.Joined()
+	return err == nil && joined[session.ID]
+}
+
 func (combined combinedProvider) Send(session Session, message string) error {
+	if combined.hasJoinedExchange(session) {
+		return combined.exchange.Send(session.ID, message)
+	}
 	if member, found := combined.memberOf(session); found {
 		return member.Send(session, message)
 	}

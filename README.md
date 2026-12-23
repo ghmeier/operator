@@ -562,6 +562,18 @@ The tool refuses a pull request outside `[pull_requests] agent_tiers`, a pull re
 session already works on, and a second start for the same pull request within 10 minutes, because a
 new session takes a while to show in the list. The last two hold for a request too.
 
+### Messages through agent-session
+
+[`agent-session`](https://github.com/ghmeier/agent-session) is a separate program that lets agent sessions message each
+other. It is optional, and there is nothing to configure: when it is on your `PATH`, `opr` uses it for messages, and
+without it everything works as described above.
+
+- A message to a session that has its plugin goes straight there, without the one-shot `claude -p`, and two sessions
+  may share a name. Any other session still gets the message the usual way.
+- A session answers with the `agent-session` command in place of the `reply` tool, so it does not need the `opr` server.
+  An answer becomes a `session_reply` event within a few seconds. One that arrives while `opr` is closed is reported at
+  the next start, as far back as 24 hours.
+
 ### Usage limits and handing off a session
 
 A Claude Code session is limited when the last thing in its transcript is a message saying it hit its usage limit,
@@ -806,7 +818,7 @@ The tools:
 | `list_workflows` | The workflows that can be started by hand in the configured repositories, with their inputs and whether agents may start them. Needs `workflows`. |
 | `read_job_log` | Why a job of a run failed: its failed steps, the log's error lines with the step each falls in, and an excerpt of the log that ends at its last error line, or at the end of the log when it has none (`lines` long, default 100, at most 1000). It reads the run's failed jobs, or the one named by `job`. Needs `workflows`. |
 | `start_workflow` | Starts a manual run of a workflow, on a branch and with inputs. It only starts the workflows listed in `[workflows] agent_workflows`, and refuses any other. Needs `workflows`. |
-| `reply` | A session's answer to a message from `opr`: it appears as a `session_reply` event. Needs `agent_sessions`. |
+| `reply` | A session's answer to a message from `opr`: it appears as a `session_reply` event. Needs `agent_sessions`, and is left out when [`agent-session`](#messages-through-agent-session) is installed. |
 
 `[pull_requests] agent_tiers` is the hard limit on what any agent may change, whichever client calls the
 tools: a tool that changes a pull request refuses one that is in none of the listed tiers, with an error
@@ -816,8 +828,9 @@ defaults to your own pull requests, and widening it is a change to this one line
 agents change nothing. `list_pull_requests` shows `tiers` and `agents_may_change` for each pull request.
 
 There is no tool to mark a pull request ready or to merge it. Those stay keys on the board. When
-`[mcp] address` is set, every message that `opr` sends to a session ends with the line `To answer,
-call the opr tool reply with session "<name>".`, so a session that has the server added can answer.
+`[mcp] address` is set and [`agent-session`](#messages-through-agent-session) is not installed, every message that
+`opr` sends to a session ends with the line `To answer, call the opr tool reply with session "<name>".`, so a session
+that has the server added can answer.
 
 ## Operator
 
@@ -845,8 +858,7 @@ kept: the first provider in the list takes over the old `operator-provider` file
 What it does on its own:
 
 - When CI fails, a merge conflict appears, or changes are requested on a pull request, it messages the
-  live session working on it, with what happened and what to look at, and asks it to answer with the
-  `reply` tool.
+  live session working on it, with what happened and what to look at, and asks it to answer.
 - When a pull request of yours is not a draft, is approved, has CI passing, its `merge_state` is `ready`, and every
   review comment has been answered, it turns on auto-merge. When a reviewer approved but left
   comments, it messages the session to address them first. A pull request that is behind needs nothing from it.
@@ -854,7 +866,7 @@ What it does on its own:
   request. It raises a to-do that names the session and when the limit resets, saying you can hand it off
   with `H`, and resolves it once the session is no longer limited. A message to a session whose provider
   only queues it is not resent, because the session sees it when it is next opened.
-- When a session answers with `reply`, it reads the answer and decides whether anything else needs doing.
+- When a session answers, it reads the answer and decides whether anything else needs doing.
 - It only acts on pull requests in its tiers, which `[operator] tiers` sets, and only reads the rest.
 
 What it never does: mark a pull request ready for review, merge one, turn off auto-merge, or request
@@ -928,7 +940,8 @@ in the input.
 | `x` | Mark the to-do under the cursor done |
 | `C` | Message the operator agent about the to-do under the cursor, in your editor |
 
-A session can only answer when the `opr` server is added to it, as described in "Tools for agents".
+A session can only answer when `agent-session` is installed, or when the `opr` server is added to it, as described in
+"Tools for agents".
 Without it the agent still messages the session, but the session cannot reply.
 
 ## Events

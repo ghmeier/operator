@@ -18,6 +18,7 @@ import (
 	_ "github.com/ghmeier/operator/plugins/agentplans/apl"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
 	_ "github.com/ghmeier/operator/plugins/agentsessions"
+	_ "github.com/ghmeier/operator/plugins/agentsessions/agentsession"
 	_ "github.com/ghmeier/operator/plugins/agentsessions/claude"
 	_ "github.com/ghmeier/operator/plugins/agentsessions/codex"
 	_ "github.com/ghmeier/operator/plugins/agentsessions/external"
