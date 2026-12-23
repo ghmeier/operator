@@ -1,10 +1,10 @@
 ---
 title: Claude cloud sessions (experiment)
-status: draft
+status: archived
 tags: [agent-sessions]
 created: 2026-12-22
-updated: 2026-12-22
-next_step: On hold; waiting for a go-ahead on step 1.
+updated: 2026-12-23
+next_step: Replaced by plan/2026-12-23-agent-sessions.md.
 ---
 # Claude cloud sessions (experiment)
 
