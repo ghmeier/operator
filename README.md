@@ -115,7 +115,8 @@ can turn on auto-merge.
 The `operator` plugin wakes an agent when something happens on your boards. When CI fails, a conflict appears, or changes
 are requested, it messages the session working on that pull request. It turns on auto-merge for your approved pull
 requests once CI passes and comments are answered, and raises a to-do when it needs you. Any connected session can write to
-it and get an answer, whether or not it is linked to a pull request, plan, or request.
+it and get an answer, whether or not it is linked to a pull request, plan, or request. A session that stops to wait for
+you becomes a to-do.
 
 In its tab, press `enter` to chat with it, `p` on the to-dos to pause it, and `x` to mark a to-do done.
 `[operator] tiers` sets which pull requests it acts on.

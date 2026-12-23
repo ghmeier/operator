@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
@@ -24,6 +25,32 @@ func TestTheSessionsBoardListsAndMessagesASessionLinkedToNothing(t *testing.T) {
 	}
 	if len(provider.sent) != 1 || provider.sent[0].session.ID != unlinked.ID || provider.sent[0].text != message {
 		t.Fatalf("sent = %+v", provider.sent)
+	}
+}
+
+func TestASessionReportsOnceThatItWaitsForTheUser(t *testing.T) {
+	row := func(status Status) plugin.Row {
+		return Row{Session: Session{ID: "one", Name: "billing-1", Status: status}}
+	}
+	tests := []struct {
+		name              string
+		previous, current plugin.Row
+		reported          bool
+	}{
+		{"starts to wait", row(StatusBusy), row(StatusBlocked), true},
+		{"appears already waiting", nil, row(StatusBlocked), true},
+		{"still waits", row(StatusBlocked), row(StatusBlocked), false},
+		{"continues", row(StatusBlocked), row(StatusBusy), false},
+		{"ends", row(StatusBlocked), nil, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			events := sessionsBoard(&fakeProvider{}, plugin.Display{}).Changes(test.previous, test.current)
+
+			if reported := len(events) == 1 && events[0].Kind == EventSessionBlocked; reported != test.reported {
+				t.Fatalf("events = %+v", events)
+			}
+		})
 	}
 }
 
