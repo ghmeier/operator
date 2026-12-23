@@ -4,12 +4,12 @@ status: draft
 tags: [agent-sessions]
 created: 2026-12-23
 updated: 2026-12-23
-next_step: Approve step 1, the wake test on one device.
+next_step: Run step 1, the wake test, on a machine where Claude Code is already set up.
 ---
 # agent-sessions: sessions that find and message each other
 
 `agent-sessions` is a working name for a separate tool, a sibling of `agent-plan`. Replaces
-`plan/2026-12-22-cloud-sessions.md`. The tool gets its own repository; this plan moves there once that exists.
+`plan/2026-12-22-cloud-sessions.md`. Its repository is `ghmeier/agent-session`; this plan moves there with the first code.
 
 ## Goal
 
@@ -22,7 +22,7 @@ session lives or what it is called. You, the operator, or another session send a
 ## Not in scope
 
 - A hosted service of our own that stores or passes on messages.
-- Anything that needs a paid service or an account with one, such as Tailscale.
+- Anything that needs a paid service or an account with one, such as Tailscale. A relay you run yourself is fine.
 - Git as the transport.
 - Moving a running conversation between devices. Claude Code's `--teleport` does that from cloud to laptop.
 
@@ -83,11 +83,13 @@ Later, and only for step 4. Without any service, what is possible depends on whe
 | Different networks, neither reachable | No. Something both can reach has to introduce them. |
 | A cloud session | Not directly: it is unreachable from outside, and its own traffic leaves through a restricted proxy. |
 
-Mullvad does not fill the gap. It hides a device's traffic, does not connect a customer's devices to each other, and
-ended port forwarding in 2023. While it is on, its local network sharing setting has to allow the first row.
+A privacy VPN does not fill the gap, because it does not connect a customer's devices to each other. While one is on,
+its local network sharing setting may have to allow the first row.
 
-If the third row matters in practice, iroh is the candidate: free public relays, no account, and relays only pass on
-encrypted traffic. Until then a message waits until the devices share a network.
+For the third row, and for cloud sessions if their proxy allows it, the choice is iroh with a relay you run yourself.
+It connects devices by public key, and the relay only passes on encrypted traffic: it stores no messages, so a message
+still waits on its sender until a receiver is awake. iroh is written in Rust. The rest stays in Go, and the network
+part is a small separate program next to it, unless step 4 finds a good Go binding.
 
 ### Delivery
 
@@ -98,14 +100,14 @@ repeated delivery is ignored.
 
 1. **Prove the wake**, with throwaway scripts: an idle Claude Code session receives a message through a waiting hook,
    at once, after ten minutes, and after an hour. Then the same for Codex, or a finding that it cannot.
-2. **One device.** Create the repository. Hooks, `who`, `send`, `reply`, and the `external` contract, for Claude Code
+2. **One device.** In `ghmeier/agent-session`: hooks, `who`, `send`, `reply`, and the `external` contract, for Claude Code
    and Codex. Verify: two sessions exchange messages by naming work, `opr` lists both, and a message from its board
    gets an answer.
 3. **Replace the code in `opr`.** Compare against the list below, make `agent-sessions` the default, then remove the
    `claude` and `codex` providers.
 4. **Your other devices, on the same network.** Discovery, pairing, removal, delivery after sleep. Verify: a message
    sent while the other laptop sleeps arrives once when it wakes. Gets its own plan.
-5. **Different networks and cloud sessions**, only if step 4 leaves a gap worth closing.
+5. **Different networks and cloud sessions**, through iroh and a relay you run.
 
 ### What `opr` does today that has to survive
 
@@ -121,4 +123,4 @@ the last reply as an event, starting a session in a window, and the operator's o
 
 ## Open questions
 
-- The final name. `agent-sessions` is taken on npm, and `@ghmeier/agent-sessions` is free.
+- The final name: the repository is `agent-session`, this plan says `agent-sessions`, and only `@ghmeier/agent-sessions` was checked on npm (free).
