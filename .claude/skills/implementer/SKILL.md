@@ -51,8 +51,7 @@ Rules that are easy to break:
 - Only a provider package runs external commands for its service or knows that service's
   vocabulary. The plugin that consumes it uses neutral types.
 - No compiled-in personal preference. A repository, organization, team, username, editor, or
-  path is a setting with a neutral default, documented in the starter configuration and the
-  README.
+  path is a setting with a neutral default, documented in the starter configuration.
 - No credentials in configuration or code.
 - `Load` functions and fetches run in goroutines, and `Cell` functions run on the update
   loop. Do not share mutable state between them without a lock; put what a cell needs on the

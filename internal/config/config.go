@@ -333,8 +333,10 @@ command = "code"
 # command = ["code", "--reuse-window"]
 # Where comments, reviews, and descriptions are written. Leave it out to hand the terminal to $VISUAL or
 # $EDITOR. A command runs beside operator instead, with the file's path added at the end; operator stays
-# usable and reads the file when the command exits. For a kitty split (needs remote control on a socket
-# in kitty.conf; see the README):
+# usable and reads the file when the command exits. For a kitty split, which needs these lines in kitty.conf
+# and works in kitty's Splits layout:
+#   allow_remote_control socket-only
+#   listen_on unix:/tmp/kitty
 # text_command = ["kitty", "@", "launch", "--type=window", "--location=vsplit", "--cwd=current", "--wait-for-child-to-exit", "nvim"]
 
 [pull_requests]
@@ -415,8 +417,9 @@ repositories = ["your-organization/your-repository"]
 # directory, and a relative path is from the directory of this file.
 # repositories = ["~/git/your-repository"]
 # Where documents come from: "apl", which runs apl, or "external", which runs command. Default "apl".
-# With "external" the repositories need no .apl directory, and the README describes what the program
-# named by command must do. command is required with "external" and not allowed with "apl".
+# With "external" the repositories need no .apl directory, and docs/connecting-an-agent.md in operator's
+# repository describes what the program named by command must do. command is required with "external"
+# and not allowed with "apl".
 # documents = "external"
 # command = ["~/bin/agents", "docs"]
 # Where account names come from. Commit authors on the docs branch are turned into the accounts
@@ -436,7 +439,8 @@ repositories = ["your-organization/your-repository"]
 # but cannot be set together with providers.
 # providers = ["claude", "codex"]
 # A third provider, "external", is a program of your own that lists sessions, sends them messages, and
-# starts them; the README describes what it must do. Setting command adds it to the default providers.
+# starts them; docs/connecting-an-agent.md in operator's repository describes what it must do. Setting
+# command adds it to the default providers.
 # command = ["~/bin/agents"]
 # Model that relays each message to a session. A small model keeps a send to a few seconds.
 # relay_model = "haiku"
@@ -444,11 +448,11 @@ repositories = ["your-organization/your-repository"]
 # operator adds the session's command line at the end and replaces {directory} in any argument with the
 # session's checkout. The command must return once the window or tab is open, not run until the
 # session ends; operator stops it after two minutes. Leave it out to turn start_session off. For a kitty
-# tab (needs remote control on in kitty.conf; see the README):
+# tab (needs the kitty.conf lines under [editor] above; use your own shell in place of /bin/zsh):
 # window_command = ["kitty", "@", "launch", "--type=tab", "--cwd={directory}", "/bin/zsh", "-lic", "exec \"$@\"", "zsh"]
 # Make "c" open a live chat with a session, in place of your editor, for sessions of a provider that
-# can follow a conversation; today that is "external", and the README describes its watch command.
-# Sessions of other providers still open your editor. Default false.
+# can follow a conversation; today that is "external", and docs/connecting-an-agent.md describes its
+# watch command. Sessions of other providers still open your editor. Default false.
 # chat = false
 # What marks a pull request, document, or request that has a session. Empty leaves only the ⚡ of a busy session and
 # the ❗ of one that waits for you. Default "🤖".
@@ -481,6 +485,10 @@ repositories = ["your-organization/your-repository"]
 # board, because anyone can open an issue on a public repository. Setting it replaces the default, and
 # an empty list ignores nothing. The operator agent's to-dos report operator_todo,
 # operator_todo_resolved, and operator_todo_done, and only operator_todo_done wakes it.
+# The pull_requests board reports opened, left, merged, closed, ci_failed, ci_passed, approved,
+# changes_requested, conflict, conflict_resolved, ready_for_review, converted_to_draft,
+# review_requested, auto_merge_enabled, auto_merge_disabled, commented, reviewed, and pushed. The
+# workflows board reports run_started, run_succeeded, run_failed, and run_cancelled.
 # ignored_events = [
 #   { board = "pull_requests", kind = "opened" },
 #   { board = "pull_requests", kind = "left" },

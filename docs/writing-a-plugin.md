@@ -722,8 +722,7 @@ conventions tests follow.
 ## Checklist before opening a pull request
 
 - No personal preference is compiled in: no repository, organization, team, username, editor,
-  or path. Each is a setting with a neutral default, documented in the README and the starter
-  configuration.
+  or path. Each is a setting with a neutral default, documented in the starter configuration.
 - No credential is in the code or the configuration file.
 - Configuration is read with `host.Section`, so unknown keys are errors. Every setting has a
   default, a validation error that names the table and key, and tests for the accepted and
