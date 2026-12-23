@@ -7,8 +7,8 @@ your agent show next to those of the other providers.
 The program is the only part that knows the agent: how to sign in, where its sessions are, and how to deliver
 a message. `opr` runs it, reads the JSON it prints, and draws the boards.
 
-The README lists the exact arguments and JSON for [sessions](../README.md#sessions-from-another-agent). This guide
-explains how to put a program together.
+This guide explains how to put a program together. The exact arguments and JSON are under
+[Sessions reference](#sessions-reference) and [Documents reference](#documents-reference).
 
 ## Try the example
 
@@ -46,7 +46,7 @@ Each step is useful without the next:
 With `chat = true`, `c` opens a chat that runs `watch <id>` and draws each line it prints. Print the recent
 messages first, then each new one as it happens, flushing after every line, and keep running until `opr` stops you.
 Each line is one JSON object, either `{"message": {"from": ..., "text": ..., "at": ...}}` or
-`{"status": ..., "detail": ...}`; the README lists what `from` may be.
+`{"status": ..., "detail": ...}`; the [reference](#sessions-reference) lists what `from` may be.
 
 [`example-agents.py`](example-agents.py) prints the conversation and exits when it has run out of messages, which is
 enough to see the chat fill in. A real agent keeps going. When `opr` is killed, nothing stops your program, so end it
@@ -110,3 +110,107 @@ test never reaches a real agent. `opr --once` then prints the boards and exits.
 
 Keep credentials out of `opr`'s configuration. The program should use a login that already exists, such as the one
 of the agent's own command-line tool.
+
+## Sessions reference
+
+Setting `command` in `[agent_sessions]` adds `external` to the default providers. With an explicit `providers` list,
+name `"external"` in it as well. A leading `~` is your home directory, and a path with a `/` is relative to the
+directory of the configuration file.
+
+`opr` adds one of these to the end of the command:
+
+| Arguments | What the program does |
+| --- | --- |
+| `list` | Prints the sessions as JSON. |
+| `send <id>` | Sends the message on its standard input to the session. |
+| `start <name> <prompt>` | Runs a new session in the window that `window_command` opened. Needed only when you set `window_command`, and only when `external` is the first provider or the one an `H` hands a session to. |
+| `watch <id>` | Prints the session's conversation as it happens, until `opr` stops it. Needed only when you set `chat`. |
+
+`list` prints an object like this one. Only `id` is required:
+
+```json
+{"sessions": [{
+  "id": "41",
+  "name": "Sign-in form",
+  "repository": "acme/storefront",
+  "branch": "feature/sign-in",
+  "status": "busy",
+  "last_active": "2026-11-25T09:00:00Z",
+  "pull_requests": [{"repository": "acme/storefront", "number": 1}],
+  "documents": [{"file": "plan/sign-in.md"}, {"repository": "acme/billing", "file": "plan/invoices.md"}],
+  "url": "https://agents.example.com/41",
+  "last_reply": {"text": "Rebased it. CI is green.", "at": "2026-11-25T08:59:00Z"},
+  "limited": true,
+  "resets_at": "2026-11-25T14:00:00Z"
+}]}
+```
+
+`limited` is true while the agent has stopped at its usage limit, and `resets_at` is an RFC 3339 time when it
+resumes; leave `resets_at` out when it is not known. Both are optional.
+
+`status` is `idle`, `busy`, or `blocked`, and anything else counts as unknown. Every `repository` is
+`owner/name`, but a session's can be the name alone when the program only knows a local checkout. A document's
+`file` is its path within `.apl`, and it needs a `repository` only when that is not the session's. `url` is the
+session's page, and `s` on the pull request board and `o` on the plans board open it. A `last_reply` that is
+newer than the start of `opr` becomes a `session_reply` event, once, the next time a board refreshes.
+A session matches a pull request it lists, or one on its `branch` in its `repository`. When the program exits
+with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
+answer with the `reply` tool, because a session may run on another machine.
+
+Set `chat = true` in `[agent_sessions]` to make `c` open a chat with a session that `external` provides, in place
+of your editor. It shows the conversation as it happens, with what the agent is doing at the top. `enter` sends
+what you typed, `ctrl+e` writes a longer message in your editor, and `esc` goes back. From a pull request, the
+first message you type starts with `[PR #123]`, because one session can have several. A session from a provider
+that cannot follow a conversation, such as Claude Code or Codex, still opens your editor. `opr` runs `watch` only
+while the chat is open. It prints one JSON object per line, first for the recent messages and then for each new one:
+
+```json
+{"message": {"from": "you", "text": "Please rebase.", "at": "2026-11-25T09:00:00Z"}}
+{"status": "busy", "detail": "Resolving a conflict in the form"}
+{"message": {"from": "agent", "text": "Rebased it. CI is green.", "at": "2026-11-25T09:04:00Z"}}
+```
+
+A message is from `you`, the `agent`, or anyone else by name, such as `Parent agent`. The chat already shows what
+you send from it, and replaces that with the conversation's own copy when `watch` prints one. `detail` is optional.
+If `opr` is killed, nothing stops the program, so it should end by itself when its parent process is gone.
+
+## Documents reference
+
+If your documents are not kept by `apl`, name a program that lists them:
+
+```toml
+[agent_plans]
+repositories = ["~/git/storefront"]
+documents = "external"
+command = ["~/bin/agents", "docs"]
+```
+
+`opr` runs the program in each of `repositories`, which then need no `.apl` directory, with the arguments it
+gives `apl`:
+
+| Arguments | What the program does |
+| --- | --- |
+| `ls --json` | Prints the repository's documents. |
+| `types --json` | Prints the statuses each type of document can have. |
+| `log <file> --json -n <count>` | Prints the newest notes about a document. |
+| `set <file> --status <status>` | Changes a document's status. |
+
+`ls` prints an object like this one. Each entry is what `apl` prints, plus `path`, the absolute path where `opr`
+reads the text, and `author`, which is shown in place of the one git records. `"pinned": true` in `meta` keeps the
+document first and marks its title with 📌:
+
+```json
+{"files": [{
+  "file": "plan/sign-in.md",
+  "path": "/home/alice/.cache/agents/sign-in.md",
+  "type": "plan",
+  "meta": {"title": "Plan the sign-in form", "status": "active", "tags": ["auth"], "updated": "2026-12-11", "author": "Sign-in agent"},
+  "links": [{"branch": "feature/sign-in", "commit": "4f2a9c1"}]
+}]}
+```
+
+`types` prints `{"types": [{"name": "plan", "statuses": ["draft", "active"]}]}`, and `log` prints
+`{"entries": [{"hash": "1", "date": "2026-12-11T09:00:00Z", "author": "Sign-in agent", "doc": "plan/sign-in.md", "text": "Started."}]}`.
+Without a `path`, `opr` reads a document at its `file` within the repository. Authors are not looked up in git, because
+there is no documents directory to read. A program that cannot change a status can exit with an error on
+`set`, and `opr` then says so. When the program exits with an error, `opr` shows what it printed to standard error.

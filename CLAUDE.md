@@ -63,7 +63,7 @@ through `host.Section`. An unknown key or table is an error that names the file 
 
 - Never compile in a personal preference: a repository, organization, team, username,
   editor, or path. Add a setting, give it a neutral default, and document it in the starter
-  file in `internal/config` and in the README.
+  file in `internal/config`, which `opr --reference` prints. The README covers only setup and everyday use.
 - Credentials never go in the file or the code. Providers use the login of the tool they
   call, such as `gh`.
 - A new setting gets a validation error in plain language that names the table and key, and
