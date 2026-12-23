@@ -14,10 +14,11 @@ const EventSessionReply = "session_reply"
 
 type replyLineProvider struct {
 	Provider
+	line func(sessionName string) string
 }
 
 func (provider replyLineProvider) Send(session Session, message string) error {
-	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+answerLine(session.Name))
+	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+provider.line(session.Name))
 }
 
 func (provider replyLineProvider) QueuesMessages() bool {
@@ -36,7 +37,7 @@ func answerLine(sessionName string) string {
 		"If you do not have the opr reply tool, tell the user your answer instead.", sessionName)
 }
 
-func tools(host *plugin.Host, provider Provider) []plugin.Tool {
+func tools(provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
@@ -55,13 +56,16 @@ func tools(host *plugin.Host, provider Provider) []plugin.Tool {
 				return plugin.ToolResult{Command: func() (any, error) { return messageSession(provider, input) }}
 			},
 		},
-		{
-			Name:        "reply",
-			Description: "Answers a message that opr sent to this session. It shows the answer in opr, where the person and any watching agent see it.",
-			Input:       replyInput{},
-			Run: func(call plugin.ToolCall) plugin.ToolResult {
-				return publishReply(host, call.Arguments.(replyInput))
-			},
+	}
+}
+
+func replyTool(host *plugin.Host) plugin.Tool {
+	return plugin.Tool{
+		Name:        "reply",
+		Description: "Answers a message that opr sent to this session. It shows the answer in opr, where the person and any watching agent see it.",
+		Input:       replyInput{},
+		Run: func(call plugin.ToolCall) plugin.ToolResult {
+			return publishReply(host, call.Arguments.(replyInput))
 		},
 	}
 }

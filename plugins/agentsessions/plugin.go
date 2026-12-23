@@ -53,18 +53,26 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, exchange: availableExchange()}
+	switch {
+	case provider.exchange != nil:
+		provider.answerLine = func(sessionName string) string { return exchangeAnswerLine(provider.exchange, sessionName) }
+		host.AddFeed(answerFeed(provider.exchange, provider))
+	case host.ToolServerURL() != "":
+		provider.answerLine = answerLine
+		host.AddTool(replyTool(host))
+	}
 	for index, member := range members {
 		host.AddChecksOf(member.provider)
-		if answersThroughTool(host.ToolServerURL() != "", member.provider) {
-			members[index].provider = replyLineProvider{Provider: member.provider}
+		if provider.asksForAnswers(member.provider) {
+			members[index].provider = replyLineProvider{Provider: member.provider, line: provider.answerLine}
 		}
 	}
 	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
 		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, toolServer: host.ToolServerURL() != ""}
 	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
-	for _, tool := range tools(host, provider) {
+	for _, tool := range tools(provider) {
 		host.AddTool(tool)
 	}
 	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {

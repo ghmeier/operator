@@ -243,9 +243,9 @@ func (starter *sessionStarter) startCommand(providerName, sessionName, prompt st
 	return member.provider.StartCommand(sessionName, prompt)
 }
 
-func (starter *sessionStarter) answersByTool(providerName string) bool {
+func (starter *sessionStarter) asksForAnswers(providerName string) bool {
 	member, found := starter.member(providerName)
-	return found && answersThroughTool(starter.provider.toolServer, member.provider)
+	return found && starter.provider.asksForAnswers(member.provider)
 }
 
 func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent bool) {
@@ -284,8 +284,8 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 		prompt += "\n\n" + target.details
 	}
 	fullPrompt := fmt.Sprintf("%s\n\nThis session was started by opr %s.", prompt, target.introduction)
-	if starter.answersByTool(target.provider) {
-		fullPrompt += " " + answerLine(target.sessionName)
+	if starter.asksForAnswers(target.provider) {
+		fullPrompt += " " + starter.provider.answerLine(target.sessionName)
 	}
 	fullPrompt = strings.ReplaceAll(fullPrompt, "\x00", "")
 	commandLine := make([]string, 0, len(starter.windowCommand)+4)
