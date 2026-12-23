@@ -1,10 +1,10 @@
 ---
 title: "agent-sessions: sessions that find and message each other"
-status: draft
+status: archived
 tags: [agent-sessions]
 created: 2026-12-23
 updated: 2026-12-23
-next_step: Finish the hour-long wake test, then try the plugin on a real machine.
+next_step: Moved to ghmeier/agent-session, plan/sessions/first-version.md.
 ---
 # agent-sessions: sessions that find and message each other
 
