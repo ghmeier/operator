@@ -158,6 +158,7 @@ func (combined combinedProvider) answeredSessions() (sessions []Session, everyMe
 	if len(errs) == len(combined.members) {
 		return nil, false, errors.Join(errs...)
 	}
+	sessions = append(sessions, combined.sessionsOnlyInExchange(sessions)...)
 	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
 		combined.replies.publishNewReplies(unrelayed)
@@ -204,8 +205,27 @@ func (combined combinedProvider) hasJoinedExchange(session Session) bool {
 	if combined.exchange == nil {
 		return false
 	}
-	joined, err := combined.exchange.Joined()
-	return err == nil && joined[session.ID]
+	joined, err := combined.exchange.Sessions()
+	return err == nil && slices.ContainsFunc(joined, withID(session.ID))
+}
+
+func (combined combinedProvider) sessionsOnlyInExchange(listed []Session) []Session {
+	if combined.exchange == nil {
+		return nil
+	}
+	joined, err := combined.exchange.Sessions()
+	if err != nil {
+		return nil
+	}
+	others := slices.DeleteFunc(slices.Clone(joined), func(session Session) bool { return slices.ContainsFunc(listed, withID(session.ID)) })
+	for index := range others {
+		others[index].Provider = exchangeName
+	}
+	return others
+}
+
+func withID(id string) func(Session) bool {
+	return func(session Session) bool { return session.ID == id }
 }
 
 func (combined combinedProvider) Send(session Session, message string) error {

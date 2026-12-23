@@ -25,20 +25,40 @@ func (exchange) Available() bool {
 	return err == nil
 }
 
-func (exchange) Joined() (map[string]bool, error) {
+func (exchange) Sessions() ([]agentsessions.Session, error) {
 	var listed struct {
 		Sessions []struct {
-			ID string `json:"id"`
+			ID         string    `json:"id"`
+			Name       string    `json:"name"`
+			Repository string    `json:"repository"`
+			Branch     string    `json:"branch"`
+			Status     string    `json:"status"`
+			LastActive time.Time `json:"last_active"`
+			LastReply  struct {
+				Text string    `json:"text"`
+				At   time.Time `json:"at"`
+			} `json:"last_reply"`
 		} `json:"sessions"`
 	}
 	if err := read(&listed, "list"); err != nil {
 		return nil, err
 	}
-	joined := make(map[string]bool, len(listed.Sessions))
-	for _, session := range listed.Sessions {
-		joined[session.ID] = true
+	sessions := make([]agentsessions.Session, len(listed.Sessions))
+	for index, session := range listed.Sessions {
+		sessions[index] = agentsessions.Session{
+			ID: session.ID, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
+			Status: statusOf(session.Status), LastActive: session.LastActive, LastReply: agentsessions.Reply(session.LastReply),
+		}
 	}
-	return joined, nil
+	return sessions, nil
+}
+
+func statusOf(status string) agentsessions.Status {
+	switch known := agentsessions.Status(status); known {
+	case agentsessions.StatusIdle, agentsessions.StatusBusy, agentsessions.StatusBlocked:
+		return known
+	}
+	return agentsessions.StatusUnknown
 }
 
 func (exchange) Send(sessionID, message string) error {
