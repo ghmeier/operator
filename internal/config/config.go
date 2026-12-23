@@ -492,7 +492,8 @@ repositories = ["your-organization/your-repository"]
 # The pull_requests board reports opened, left, merged, closed, ci_failed, ci_passed, approved,
 # changes_requested, conflict, conflict_resolved, ready_for_review, converted_to_draft,
 # review_requested, auto_merge_enabled, auto_merge_disabled, commented, reviewed, and pushed. The
-# workflows board reports run_started, run_succeeded, run_failed, and run_cancelled.
+# workflows board reports run_started, run_succeeded, run_failed, and run_cancelled. The agent_sessions
+# board reports session_reply, and session_blocked when a session stops to wait for you.
 # ignored_events = [
 #   { board = "pull_requests", kind = "opened" },
 #   { board = "pull_requests", kind = "left" },

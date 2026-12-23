@@ -10,7 +10,10 @@ import (
 	"github.com/ghmeier/operator/internal/ui"
 )
 
-const EventSessionReply = "session_reply"
+const (
+	EventSessionReply   = "session_reply"
+	EventSessionBlocked = "session_blocked"
+)
 
 type replyLineProvider struct {
 	Provider

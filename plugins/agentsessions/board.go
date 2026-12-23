@@ -39,6 +39,7 @@ func sessionsBoard(provider Provider, display plugin.Display) plugin.Board {
 		Display:         display,
 		Load:            func() ([]plugin.Row, error) { return sessionRows(provider) },
 		Restore:         plugin.RestoreRows[Row],
+		Changes:         sessionChanges,
 		Columns: []plugin.Column{
 			plugin.TextColumn(columnHeader, 45, false, func(row plugin.Row) string { return row.(Row).Session.Name }),
 			plugin.TextColumn("Status", 0, false, func(row plugin.Row) string { return fullStatus(row.(Row).Session) }),
@@ -66,6 +67,20 @@ func sessionRows(provider Provider) ([]plugin.Row, error) {
 		rows[index] = Row{Session: session}
 	}
 	return rows, nil
+}
+
+func sessionChanges(previous, current plugin.Row) []plugin.Event {
+	row, listed := current.(Row)
+	if !listed || row.Session.Status != StatusBlocked {
+		return nil
+	}
+	if before, known := previous.(Row); known && before.Session.Status == StatusBlocked {
+		return nil
+	}
+	return []plugin.Event{{
+		RowKey: row.Key(), Row: row, Kind: EventSessionBlocked,
+		Summary: row.Session.Name + ": waits for the user", Detail: "Session ID: " + row.Session.ID,
+	}}
 }
 
 func sortByLastActive(sessions []Session) {
