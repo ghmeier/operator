@@ -25,7 +25,7 @@ type agentSessionsPlugin struct {
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
 func (*agentSessionsPlugin) Description() string {
-	return "shows the agent session working on each pull request, plan, and request, and sends it messages; needs the session provider's program on the PATH."
+	return "lists your live agent sessions, marks the pull requests, plans, and requests they work on, and sends them messages; needs the session provider's program on the PATH."
 }
 
 var adviceSources plugin.AdviceSources
@@ -75,6 +75,10 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	for _, tool := range tools(provider) {
 		host.AddTool(tool)
 	}
+	host.AddBoard(sessionsBoard(provider, settings.display))
+	host.AddAction(BoardName, messageAction(provider, sessionTopic, settings.chat))
+	host.AddAction(BoardName, handoffAction(provider, starter, sessionHandoff))
+	host.AddAction(BoardName, openAction("s"))
 	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {
 		if len(settings.windowCommand) > 0 {
 			host.AddCheck(windowCommandCheck(settings.windowCommand))

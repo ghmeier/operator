@@ -162,9 +162,9 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 		providerSetting = "providers = [\"fake\", \"second\"]\n"
 	}
 	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source, Open: []pullrequests.PullRequest{fixture.signIn, fixture.tidy}}
-	enabled := []string{fmt.Sprintf("%q", pluginName)}
+	var enabled []string
 	if !fixture.noPullRequests {
-		enabled = append([]string{fmt.Sprintf("%q", pullrequests.BoardName)}, enabled...)
+		enabled = append(enabled, fmt.Sprintf("%q", pullrequests.BoardName))
 	}
 	if fixture.planSettings != "" {
 		enabled = append(enabled, fmt.Sprintf("%q", agentplans.BoardName))
@@ -172,6 +172,7 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	if len(fixture.requests) > 0 {
 		enabled = append(enabled, fmt.Sprintf("%q", requests.BoardName))
 	}
+	enabled = append(enabled, fmt.Sprintf("%q", pluginName))
 	for _, other := range others {
 		enabled = append(enabled, fmt.Sprintf("%q", other.Name()))
 	}

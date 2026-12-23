@@ -11,6 +11,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/agentplans"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
 )
@@ -100,6 +101,11 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	if host.Enabled(agentplans.BoardName) {
 		host.AddAction(agentplans.BoardName, messageAction(loop, func(row plugin.Row) string {
 			return row.(agentplans.Row).MessagePrefill()
+		}))
+	}
+	if host.Enabled(agentsessions.BoardName) {
+		host.AddAction(agentsessions.BoardName, messageAction(loop, func(row plugin.Row) string {
+			return row.(agentsessions.Row).MessagePrefill()
 		}))
 	}
 	if host.Enabled(requests.BoardName) {

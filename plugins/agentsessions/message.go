@@ -27,6 +27,9 @@ func messageAction(provider Provider, topicOf func(row plugin.Row) topic, chatti
 }
 
 func sessionsOf(selection plugin.Selection) matchedSessions {
+	if row, isSession := selection.Row.(Row); isSession {
+		return matchedSessions{row.Session}
+	}
 	sessions, _ := selection.Data(columnHeader).(matchedSessions)
 	return sessions
 }

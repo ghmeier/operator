@@ -101,11 +101,14 @@ func TestAnAnswerBecomesAReplyEventThatNamesTheSessionOnce(t *testing.T) {
 		name    string
 		answer  Answer
 		summary string
+		detail  string
 	}{
-		{"from a listed session", Answer{ID: "m1", SessionID: session.ID, Text: "Rebased it.\nCI is green.", At: at}, "storefront-1: Rebased it."},
-		{"that already names it", Answer{ID: "m2", SessionID: session.ID, Text: "storefront-1: Rebased it.", At: at}, "storefront-1: Rebased it."},
-		{"from a session no provider lists", Answer{ID: "m3", SessionID: "other", From: "codex in billing", Text: "Rebased it.", At: at}, "codex in billing: Rebased it."},
-		{"from outside a session", Answer{ID: "m4", Text: "billing-2: Rebased it.", At: at}, "billing-2: Rebased it."},
+		{"from a listed session", Answer{ID: "m1", SessionID: session.ID, Text: "Rebased it.\nCI is green.", At: at}, "storefront-1: Rebased it.", "Rebased it.\nCI is green."},
+		{"that already names it", Answer{ID: "m2", SessionID: session.ID, Text: "storefront-1: Rebased it.", At: at}, "storefront-1: Rebased it.", "storefront-1: Rebased it."},
+		{"from a session no provider lists", Answer{ID: "m3", SessionID: "other", From: "codex in billing", Text: "Rebased it.", At: at}, "codex in billing: Rebased it.", "Rebased it."},
+		{"from outside a session", Answer{ID: "m4", Text: "billing-2: Rebased it.", At: at}, "billing-2: Rebased it.", "billing-2: Rebased it."},
+		{"from a mailbox", Answer{ID: "m5", Mailbox: "@cloud@vm", From: "@cloud on vm", Text: "Rebased it.", At: at}, "@cloud on vm: Rebased it.",
+			"Rebased it.\n\nTo answer, call message_session with session_id \"@cloud@vm\"."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -115,7 +118,7 @@ func TestAnAnswerBecomesAReplyEventThatNamesTheSessionOnce(t *testing.T) {
 				t.Fatalf("events = %+v, %v", events, err)
 			}
 			event := events[0]
-			if event.Kind != EventSessionReply || event.Summary != test.summary || event.ID != test.answer.ID || event.Detail != test.answer.Text || !event.Time.Equal(at) {
+			if event.Kind != EventSessionReply || event.Summary != test.summary || event.ID != test.answer.ID || event.Detail != test.detail || !event.Time.Equal(at) {
 				t.Fatalf("event = %+v", event)
 			}
 		})
@@ -133,5 +136,19 @@ func TestTheReplyToolIsOfferedOnlyWithoutTheExchange(t *testing.T) {
 				t.Fatalf("offered = %t", offered)
 			}
 		})
+	}
+}
+
+func TestMessageSessionAnswersAMailboxOverTheExchange(t *testing.T) {
+	const mailbox, message = "@cloud@vm", "It is merged."
+	exchange := &fakeExchange{}
+	useExchange(t, exchange)
+	provider := &fakeProvider{}
+	client := newBoardFixture().serve(t, provider)
+
+	text, failed := client.Call(t, "message_session", map[string]any{"session_id": mailbox, "message": message})
+
+	if failed || exchange.sent[mailbox] != message || len(provider.sent) != 0 {
+		t.Fatalf("answer = %q, over the exchange = %v, over the provider = %+v", text, exchange.sent, provider.sent)
 	}
 }

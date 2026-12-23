@@ -77,6 +77,8 @@ func (exchange) Answers() ([]agentsessions.Answer, error) {
 			SentAt time.Time `json:"sent_at"`
 			From   struct {
 				Session     string `json:"session"`
+				Mailbox     string `json:"mailbox"`
+				Device      string `json:"device"`
 				Description string `json:"description"`
 			} `json:"from"`
 		} `json:"messages"`
@@ -86,8 +88,12 @@ func (exchange) Answers() ([]agentsessions.Answer, error) {
 	}
 	answers := make([]agentsessions.Answer, len(inbox.Messages))
 	for index, message := range inbox.Messages {
+		address := message.From.Mailbox
+		if address != "" && message.From.Device != "" {
+			address += "@" + message.From.Device
+		}
 		answers[index] = agentsessions.Answer{
-			ID: message.ID, SessionID: message.From.Session, From: message.From.Description, Text: message.Text, At: message.SentAt,
+			ID: message.ID, SessionID: message.From.Session, Mailbox: address, From: message.From.Description, Text: message.Text, At: message.SentAt,
 		}
 	}
 	return answers, nil

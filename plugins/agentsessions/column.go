@@ -1,8 +1,6 @@
 package agentsessions
 
 import (
-	"slices"
-
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/ui"
 )
@@ -69,7 +67,7 @@ func matchingSessions(provider combinedProvider, matchers map[string]matcher) (m
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(sessions, func(first, second Session) int { return second.LastActive.Compare(first.LastActive) })
+	sortByLastActive(sessions)
 	matched := map[string]any{}
 	for key, matches := range matchers {
 		var found matchedSessions

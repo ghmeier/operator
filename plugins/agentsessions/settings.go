@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const (
@@ -21,6 +22,7 @@ type configuredProviders struct {
 type settings struct {
 	chat          bool
 	command       []string
+	display       plugin.Display
 	mark          string
 	providers     configuredProviders
 	relayModel    string
@@ -29,6 +31,7 @@ type settings struct {
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		plugin.Display
 		Chat          bool      `toml:"chat"`
 		Command       []string  `toml:"command"`
 		Mark          *string   `toml:"mark"`
@@ -40,7 +43,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
-	loaded := settings{chat: section.Chat, relayModel: defaultRelayModel, mark: defaultMark}
+	loaded := settings{chat: section.Chat, display: section.Display, relayModel: defaultRelayModel, mark: defaultMark}
 	if section.Mark != nil {
 		loaded.mark = *section.Mark
 	}
