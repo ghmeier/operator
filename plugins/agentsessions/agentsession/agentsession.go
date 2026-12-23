@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	program = "agent-session"
+	program = "ase"
 	mailbox = "@opr"
 )
 

@@ -41,7 +41,7 @@ func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(sessions, expected) {
 		t.Fatalf("sessions = %+v, %v", sessions, err)
 	}
-	if !slices.Equal((*runs)[0], []string{"agent-session", "list"}) {
+	if !slices.Equal((*runs)[0], []string{"ase", "list"}) {
 		t.Fatalf("ran %q", *runs)
 	}
 }
@@ -52,7 +52,7 @@ func TestSendGivesTheMessageOnStandardInputAndNamesTheMailboxForAnswers(t *testi
 
 	err := exchange{}.Send("one", message)
 
-	if expected := []string{"agent-session", "send", "--from", "@opr", "one", message}; err != nil || !slices.Equal((*runs)[0], expected) {
+	if expected := []string{"ase", "send", "--from", "@opr", "one", message}; err != nil || !slices.Equal((*runs)[0], expected) {
 		t.Fatalf("ran %q, expected %q, %v", *runs, expected, err)
 	}
 }
@@ -67,7 +67,7 @@ func TestAnswersReadsTheMailbox(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(answers, expected) {
 		t.Fatalf("answers = %+v, %v", answers, err)
 	}
-	if !slices.Equal((*runs)[0], []string{"agent-session", "inbox", "@opr"}) {
+	if !slices.Equal((*runs)[0], []string{"ase", "inbox", "@opr"}) {
 		t.Fatalf("ran %q", *runs)
 	}
 }
