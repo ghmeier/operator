@@ -573,6 +573,9 @@ without it everything works as described above.
 - A session answers with the `agent-session` command in place of the `reply` tool, so it does not need the `opr` server.
   An answer becomes a `session_reply` event within a few seconds. One that arrives while `opr` is closed is reported at
   the next start, as far back as 24 hours.
+- Sessions on devices that you paired with `agent-session device` show up beside your local ones: on the pull request,
+  plan, or request of their branch, and in `list_sessions`. You and the operator agent can message them. The live chat,
+  opening a session's page, and handing it off work for local sessions only.
 
 ### Usage limits and handing off a session
 

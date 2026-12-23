@@ -2,6 +2,7 @@ package agentsessions
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,15 +11,15 @@ import (
 
 type fakeExchange struct {
 	missing bool
-	joined  map[string]bool
+	joined  []Session
 	sent    map[string]string
 	answers []Answer
 }
 
-func (exchange *fakeExchange) Available() bool                  { return !exchange.missing }
-func (exchange *fakeExchange) Joined() (map[string]bool, error) { return exchange.joined, nil }
-func (exchange *fakeExchange) Answers() ([]Answer, error)       { return exchange.answers, nil }
-func (exchange *fakeExchange) AnswerCommand() string            { return "exchange answer" }
+func (exchange *fakeExchange) Available() bool              { return !exchange.missing }
+func (exchange *fakeExchange) Sessions() ([]Session, error) { return exchange.joined, nil }
+func (exchange *fakeExchange) Answers() ([]Answer, error)   { return exchange.answers, nil }
+func (exchange *fakeExchange) AnswerCommand() string        { return "exchange answer" }
 func (exchange *fakeExchange) Send(sessionID, message string) error {
 	exchange.sent[sessionID] = message
 	return nil
@@ -40,7 +41,7 @@ func TestAMessageTakesTheExchangeOnlyToASessionThatJoinedIt(t *testing.T) {
 		overExchange string
 		overProvider func(exchange Exchange, sessionName string) string
 	}{
-		{"joined", &fakeExchange{joined: map[string]bool{"id-storefront-1": true}}, message, nil},
+		{"joined", &fakeExchange{joined: []Session{{ID: "id-storefront-1"}}}, message, nil},
 		{"not joined", &fakeExchange{}, "", func(exchange Exchange, name string) string {
 			return message + "\n\n" + exchangeAnswerLine(exchange, name)
 		}},
@@ -69,6 +70,26 @@ func TestAMessageTakesTheExchangeOnlyToASessionThatJoinedIt(t *testing.T) {
 				t.Fatalf("the provider sent %+v, expected %q", provider.sent, expected)
 			}
 		})
+	}
+}
+
+func TestASessionThatOnlyTheExchangeKnowsShowsOnItsPullRequestAndGetsMessages(t *testing.T) {
+	const message = "Please rebase."
+	fixture := newBoardFixture()
+	elsewhere := onBranch("claude, desktop", fixture.source.Owner+"/"+fixture.source.Name, fixture.signIn.HeadBranch)
+	here := onBranch("storefront-1", fixture.source.Name, fixture.tidy.HeadBranch)
+	exchange := &fakeExchange{joined: []Session{elsewhere, here}}
+	useExchange(t, exchange)
+	client := fixture.serve(t, &fakeProvider{sessions: []Session{here}})
+
+	listed, _ := client.Call(t, "list_sessions", map[string]any{})
+	text, failed := client.Call(t, "message_session", map[string]any{"session_id": elsewhere.ID, "message": message})
+
+	if strings.Count(listed, here.ID) != 1 || strings.Count(listed, elsewhere.ID) != 1 {
+		t.Fatalf("listed = %s", listed)
+	}
+	if failed || exchange.sent[elsewhere.ID] != message {
+		t.Fatalf("answer = %q, sent = %v", text, exchange.sent)
 	}
 }
 

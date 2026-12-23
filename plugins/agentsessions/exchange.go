@@ -9,7 +9,10 @@ import (
 	"github.com/ghmeier/operator/internal/ui"
 )
 
-const answerInterval = 5 * time.Second
+const (
+	answerInterval = 5 * time.Second
+	exchangeName   = "agent_session"
+)
 
 type Answer struct {
 	ID        string
@@ -21,7 +24,7 @@ type Answer struct {
 
 type Exchange interface {
 	Available() bool
-	Joined() (map[string]bool, error)
+	Sessions() ([]Session, error)
 	Send(sessionID, message string) error
 	Answers() ([]Answer, error)
 	AnswerCommand() string
