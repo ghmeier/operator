@@ -565,15 +565,15 @@ new session takes a while to show in the list. The last two hold for a request t
 ### Messages through agent-session
 
 [`agent-session`](https://github.com/ghmeier/agent-session) is a separate program that lets agent sessions message each
-other. It is optional, and there is nothing to configure: when it is on your `PATH`, `opr` uses it for messages, and
-without it everything works as described above.
+other. It is optional, and there is nothing to configure: when its command, `ase`, is on your `PATH`, `opr` uses it for
+messages, and without it everything works as described above.
 
 - A message to a session that has its plugin goes straight there, without the one-shot `claude -p`, and two sessions
   may share a name. Any other session still gets the message the usual way.
-- A session answers with the `agent-session` command in place of the `reply` tool, so it does not need the `opr` server.
+- A session answers with the `ase` command in place of the `reply` tool, so it does not need the `opr` server.
   An answer becomes a `session_reply` event within a few seconds. One that arrives while `opr` is closed is reported at
   the next start, as far back as 24 hours.
-- Sessions on devices that you paired with `agent-session device` show up beside your local ones: on the pull request,
+- Sessions on devices that you paired with `ase device` show up beside your local ones: on the pull request,
   plan, or request of their branch, and in `list_sessions`. You and the operator agent can message them. The live chat,
   opening a session's page, and handing it off work for local sessions only.
 
