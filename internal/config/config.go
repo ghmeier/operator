@@ -344,14 +344,14 @@ plugins = ["pull_requests"]
 # plugins = ["pull_requests", "requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
 
 # The repositories you work on, each "owner/name"; the owners may differ. The pull_requests board,
-# the workflows boards, and the GitHub issues of requests use this list unless their own table says
-# otherwise. Keep repositories and clone_root above the first [table]: TOML gives a key written
-# below a table to that table.
+# the workflows boards, the GitHub issues of requests, and the documents of agent_plans use this list
+# unless their own table says otherwise. Keep repositories and clone_root above the first [table]:
+# TOML gives a key written below a table to that table.
 repositories = ["your-organization/your-repository"]
 
-# Local clones are expected at <clone_root>/<repository name>, by the pull_requests and requests
-# boards. A leading ~ is your home directory, and a relative path is from the directory of this file.
-# Default "~/git".
+# Local clones are expected at <clone_root>/<repository name>, by the pull_requests, requests, and
+# agent_plans boards. A leading ~ is your home directory, and a relative path is from the directory of
+# this file. Default "~/git".
 clone_root = "~/git"
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
@@ -458,12 +458,14 @@ provider = "github"
 
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
-# Required. Local checkouts whose apl documents (plans, research, handoffs) are listed. Each
-# must contain a .apl directory, and no two may share a directory name. A leading ~ is your home
-# directory, and a relative path is from the directory of this file.
+# Local checkouts whose apl documents (plans, research, handoffs) are listed, in place of the
+# repositories at the top. Without it, the clone in clone_root of each repository at the top is
+# listed if it has a .apl directory, and the others are left out; opr --setup says which and why.
+# Each checkout named here must contain a .apl directory, and no two may share a directory name.
+# A leading ~ is your home directory, and a relative path is from the directory of this file.
 # repositories = ["~/git/your-repository"]
 # Where documents come from: "apl", which runs apl, or "external", which runs command. Default "apl".
-# With "external" the repositories need no .apl directory, and docs/connecting-an-agent.md in operator's
+# With "external" the checkouts need no .apl directory, and docs/connecting-an-agent.md in operator's
 # repository describes what the program named by command must do. command is required with "external"
 # and not allowed with "apl".
 # documents = "external"

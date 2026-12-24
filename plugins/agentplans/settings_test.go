@@ -28,7 +28,7 @@ func loadSettingsFor(t *testing.T, repositories ...string) (settings, error) {
 		quoted[index] = fmt.Sprintf("%q", repository)
 	}
 	text := "[agent_plans]\nrepositories = [" + strings.Join(quoted, ", ") + "]\n"
-	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
+	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, "")
 }
 
 func assertRejected(t *testing.T, err error, fragments ...string) {
@@ -81,20 +81,61 @@ func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T
 	directory := t.TempDir()
 	path := checkoutIn(t, directory, "storefront")
 
-	loaded, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepositories = [\"storefront\"]\n").Section, configtest.ResolveIn(directory))
+	loaded, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepositories = [\"storefront\"]\n").Section, configtest.ResolveIn(directory), nil, "")
 
 	if err != nil || len(loaded.checkouts) != 1 || loaded.checkouts[0].path != path {
 		t.Fatalf("checkouts = %v, error = %v, expected %q", loaded.checkouts, err, path)
 	}
 }
 
-func TestSettingsRejectAnEmptyListAndAMissingTable(t *testing.T) {
+func TestSettingsRejectAnEmptyListEvenWithSharedRepositories(t *testing.T) {
 	installFakeApl(t, false)
-	_, emptyError := loadSettingsFor(t)
-	_, missingError := loadSettings(configtest.Load(t, "").Section, configtest.ResolveIn(t.TempDir()))
+	section := configtest.Load(t, "[agent_plans]\nrepositories = []\n").Section
 
-	assertRejected(t, emptyError, "at least one")
-	assertRejected(t, missingError, "at least one")
+	_, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront"}, t.TempDir())
+
+	assertRejected(t, err, "at least one", "top-level repositories")
+}
+
+func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *testing.T) {
+	installFakeApl(t, false)
+	cloneRoot := t.TempDir()
+	cloned := checkoutIn(t, cloneRoot, "storefront")
+	listed := checkoutIn(t, t.TempDir(), "warehouse")
+	if err := os.Mkdir(filepath.Join(cloneRoot, "billing"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	own := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\n", listed)
+	shared := []string{"acme/storefront"}
+	for name, example := range map[string]struct {
+		table    string
+		shared   []string
+		expected []string
+	}{
+		"own":                         {own, nil, []string{listed}},
+		"shared":                      {"", []string{"acme/billing", "acme/missing", "acme/storefront"}, []string{cloned}},
+		"own in place of shared":      {own, shared, []string{listed}},
+		"one name under two owners":   {"", []string{"acme/storefront", "other/storefront"}, []string{cloned}},
+		"neither is reported as such": {"", nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			section := configtest.Load(t, example.table).Section
+
+			loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), example.shared, cloneRoot)
+
+			if example.expected == nil {
+				assertRejected(t, err, "top of the file")
+				return
+			}
+			var paths []string
+			for _, loadedCheckout := range loaded.checkouts {
+				paths = append(paths, loadedCheckout.path)
+			}
+			if err != nil || !slices.Equal(paths, example.expected) {
+				t.Fatalf("checkouts = %q, error = %v, expected %q", paths, err, example.expected)
+			}
+		})
+	}
 }
 
 func TestSettingsRejectAPathThatDoesNotExistAndADirectoryWithoutAnAplDirectory(t *testing.T) {
@@ -142,7 +183,7 @@ func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
 	installFakeApl(t, false)
 
 	defaulted, defaultError := loadSettingsFor(t, checkout)
-	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()))
+	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()), nil, "")
 
 	if defaultError != nil || configuredError != nil {
 		t.Fatalf("errors = %v and %v", defaultError, configuredError)
@@ -192,12 +233,30 @@ func TestSettingsBuildTheNamedDocumentsProviderFromTheResolvedCommandAndNeedNoDi
 	t.Cleanup(func() { documentsProviders.Unregister("external") })
 	text := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\ndocuments = \"external\"\ncommand = [\"~/bin/agents\", \"docs\"]\n", checkout)
 
-	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
+	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, "")
 
 	if err != nil || len(loaded.checkouts) != 1 {
 		t.Fatalf("checkouts = %v, error = %v", loaded.checkouts, err)
 	}
 	if expected := []string{filepath.Join(home, "bin", "agents"), "docs"}; !slices.Equal(received.Command, expected) {
 		t.Fatalf("command = %q, expected %q", received.Command, expected)
+	}
+}
+
+func TestASharedRepositoryNeedsOnlyItsDirectoryWhenTheDocumentsProviderHasNone(t *testing.T) {
+	apl := installFakeApl(t, false)
+	documentsProviders.Register("external", func(DocumentsSettings) (Documents, error) { return documentsWithoutDirectory{apl}, nil })
+	t.Cleanup(func() { documentsProviders.Unregister("external") })
+	cloneRoot := t.TempDir()
+	bare := filepath.Join(cloneRoot, "storefront")
+	if err := os.Mkdir(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	section := configtest.Load(t, "[agent_plans]\ndocuments = \"external\"\n").Section
+
+	loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront", "acme/missing"}, cloneRoot)
+
+	if err != nil || len(loaded.checkouts) != 1 || loaded.checkouts[0].path != bare {
+		t.Fatalf("checkouts = %v, error = %v, expected %q", loaded.checkouts, err, bare)
 	}
 }

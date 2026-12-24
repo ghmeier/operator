@@ -189,6 +189,8 @@ func (apl *fakeApl) Path(checkout string, doc Doc) string {
 
 func (apl *fakeApl) Directory() string { return ".apl" }
 
+func (apl *fakeApl) InitCommand() string { return "apl init" }
+
 func (apl *fakeApl) Checks() []plugin.Check { return nil }
 
 func hostFor(t *testing.T, paths ...string) *plugin.Host {
@@ -414,6 +416,60 @@ func (apl *fakeApl) callsWithin(path string) []call {
 		}
 	}
 	return within
+}
+
+func sharedConfiguration(cloneRoot string, repositories ...string) string {
+	quoted := make([]string, len(repositories))
+	for index, repository := range repositories {
+		quoted[index] = fmt.Sprintf("%q", repository)
+	}
+	return fmt.Sprintf("plugins = [\"agent_plans\"]\nrepositories = [%s]\nclone_root = %q\n[editor]\nname = \"Test Editor\"\ncommand = [\"test-editor\"]\n", strings.Join(quoted, ", "), cloneRoot)
+}
+
+func TestSetupNamesTheCheckoutsItUsesAndWhyItLeavesOutTheOthers(t *testing.T) {
+	installFakeApl(t, false)
+	cloneRoot := t.TempDir()
+	used := checkoutIn(t, cloneRoot, "storefront")
+	bare, missing := filepath.Join(cloneRoot, "warehouse"), filepath.Join(cloneRoot, "billing")
+	if err := os.Mkdir(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(sharedConfiguration(cloneRoot, "acme/storefront", "acme/warehouse", "acme/billing")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var report strings.Builder
+
+	problems := plugin.WriteSetup(&report, path, []plugin.Plugin{&agentPlansPlugin{}})
+
+	for _, expected := range []string{
+		"lists the documents of " + used + ".",
+		"no checkout at " + missing + ",",
+		"no .apl in " + bare + ",",
+		"Run `apl init` there.",
+	} {
+		if !strings.Contains(report.String(), expected) {
+			t.Errorf("the report does not say %q:\n%s", expected, report.String())
+		}
+	}
+	if problems {
+		t.Errorf("a repository that is left out was reported as a problem:\n%s", report.String())
+	}
+}
+
+func TestTheBoardIsEmptyWithoutAnErrorWhenNoSharedRepositoryHasDocuments(t *testing.T) {
+	installFakeApl(t, false)
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, sharedConfiguration(t.TempDir(), "acme/storefront")), []plugin.Plugin{&agentPlansPlugin{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var printed strings.Builder
+
+	err = host.PrintOnce(&printed, 120)
+
+	if err != nil || !strings.Contains(printed.String(), "Title") {
+		t.Fatalf("printed = %q, error = %v", printed.String(), err)
+	}
 }
 
 func TestParseAuthorsCreditsTheOldestCommitThatAddedAFile(t *testing.T) {
