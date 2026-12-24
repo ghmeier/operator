@@ -21,6 +21,14 @@ const commandSetting = "[agent_plans] command"
 func init() {
 	agentplans.RegisterDocuments("apl", newApl)
 	agentplans.RegisterDocuments("external", newExternal)
+	plugin.RegisterSetupProgram(plugin.SetupProgram{
+		Name:           "apl",
+		Install:        "brew install --cask ghmeier/tap/apl",
+		Update:         "brew upgrade --cask ghmeier/tap/apl, or the way you installed it",
+		CheckCommand:   []string{"apl", "setup", "--check"},
+		SetupCommand:   []string{"apl", "setup"},
+		UnknownCommand: "unknown command 'setup'",
+	})
 }
 
 type commandDocuments struct {

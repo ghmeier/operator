@@ -1,7 +1,11 @@
 package apl
 
 import (
+	"context"
 	"errors"
+	"io"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,5 +108,39 @@ func TestChecksWarnInsteadOfFailingWhenTheVersionCannotBeRead(t *testing.T) {
 				t.Errorf("findings = %+v", findings)
 			}
 		})
+	}
+}
+
+func TestSetupRunsAplSetupCommandsAndRecognizesAnAplTooOldForThem(t *testing.T) {
+	originalLookPath, originalCombined, originalAttached := shell.LookPath, shell.RunCombined, shell.RunAttached
+	t.Cleanup(func() {
+		shell.LookPath, shell.RunCombined, shell.RunAttached = originalLookPath, originalCombined, originalAttached
+	})
+	shell.LookPath = func(program string) (string, error) { return "/bin/" + program, nil }
+	var runs []string
+	shell.RunAttached = func(_ io.Reader, _, _ io.Writer, arguments ...string) error {
+		runs = append(runs, strings.Join(arguments, " "))
+		return nil
+	}
+	answers := []struct {
+		output string
+		err    error
+	}{
+		{"a step is missing", &exec.ExitError{}},
+		{`error: unknown command 'setup'`, &exec.ExitError{}},
+	}
+	var output strings.Builder
+
+	for _, answer := range answers {
+		shell.RunCombined = func(_ context.Context, arguments ...string) ([]byte, error) {
+			runs = append(runs, strings.Join(arguments, " "))
+			return []byte(answer.output), answer.err
+		}
+		plugin.SetUpPrograms(plugin.SetupStreams{Input: strings.NewReader("y\n"), Output: &output, Interactive: true})
+	}
+
+	expected := []string{"apl setup --check", "apl setup", "apl setup --check"}
+	if !slices.Equal(runs, expected) || !strings.Contains(output.String(), "too old") {
+		t.Fatalf("ran %q, expected %q, printed %q", runs, expected, output.String())
 	}
 }
