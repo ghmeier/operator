@@ -134,6 +134,16 @@ func TestRequestsOfASourceReadForTheFirstTimeAfterFailingAreNotReportedAsOpened(
 	}
 }
 
+func TestALoadThatNothingAnsweredReturnsNilRows(t *testing.T) {
+	board := &requestsBoard{providers: []*configuredProvider{{name: "first", provider: &fakeProvider{listings: []Listing{failed("no access")}}, lastListed: map[int][]Request{}}}}
+
+	rows, err := board.load()
+
+	if rows != nil || err == nil {
+		t.Fatalf("rows = %#v, error = %v", rows, err)
+	}
+}
+
 func TestARequestFoundByTwoSourcesIsListedOnceFromTheFirstEvenWhileItFails(t *testing.T) {
 	elsewhere := retries
 	elsewhere.Repository = "acme/billing"

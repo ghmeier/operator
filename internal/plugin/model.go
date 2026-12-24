@@ -645,7 +645,7 @@ func (m *Model) applyLoaded(message loadedMessage) []tea.Cmd {
 	if message.generation < board.rowsGeneration {
 		return nil
 	}
-	if message.err != nil && len(message.rows) == 0 {
+	if message.err != nil && message.rows == nil {
 		board.notice = "Refresh failed: " + ui.FirstLine(message.err)
 		return nil
 	}

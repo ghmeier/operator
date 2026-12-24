@@ -151,3 +151,18 @@ func TestPrintOnceShowsTheRowsALoadReturnedWithItsFailure(t *testing.T) {
 		t.Fatalf("output:\n%s", output)
 	}
 }
+
+func TestPrintOncePrintsTheLaterBoardsAfterAnAnsweredBoardWithNoRowsAndAFailure(t *testing.T) {
+	rows := groceries()
+	empty := newRowSource([]Row{}...)
+	empty.fail(errorForTests)
+
+	output, err := printOnce(t, 100, twoBoards(empty, newRowSource(rows...))...)
+
+	if err == nil || !strings.Contains(err.Error(), errorForTests.Error()) {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(output, "Pantry") || !strings.Contains(output, rows[0].(fakeRow).name) {
+		t.Fatalf("output:\n%s", output)
+	}
+}

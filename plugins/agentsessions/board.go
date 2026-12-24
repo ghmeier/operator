@@ -57,16 +57,17 @@ func sessionsBoard(provider combinedProvider, display plugin.Display) plugin.Boa
 }
 
 func sessionRows(provider combinedProvider) ([]plugin.Row, error) {
-	sessions, unanswered, err := provider.answeredSessions()
+	answer, err := provider.answeredSessions()
 	if err != nil {
 		return nil, err
 	}
+	sessions := answer.sessions
 	sortByLastActive(sessions)
 	rows := make([]plugin.Row, len(sessions))
 	for index, session := range sessions {
 		rows[index] = Row{Session: session}
 	}
-	return rows, unanswered
+	return rows, answer.failures
 }
 
 func sessionChanges(previous, current plugin.Row) []plugin.Event {

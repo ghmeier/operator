@@ -53,7 +53,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, exchange: availableExchange()}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, memory: &sessionMemory{}, exchange: availableExchange()}
 	switch {
 	case provider.exchange != nil:
 		provider.answerLine = func(sessionName string) string { return exchangeAnswerLine(provider.exchange, sessionName) }

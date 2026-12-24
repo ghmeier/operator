@@ -24,7 +24,7 @@ func (host *Host) PrintOnce(out io.Writer, width int) error {
 			if len(model.boards) > 1 {
 				err = fmt.Errorf("%s: %w", board.spec.displayTitle(), err)
 			}
-			if len(rows) == 0 {
+			if rows == nil {
 				return err
 			}
 			failures = append(failures, err)

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
@@ -64,34 +65,50 @@ func TestSessionMarkLeavesARowOnceItsSessionIsGone(t *testing.T) {
 	}
 }
 
-func TestSessionMarkStaysWhileTheSourceOfItsSessionFails(t *testing.T) {
+func TestMarksFollowTheSourcesThatAnswerAndRememberTheOneThatFails(t *testing.T) {
 	fixture, _ := requestFixture(t)
-	session := onBranch("payments", fixture.source.Name, retryRequest.Key)
+	answering := onBranch("payments", fixture.source.Name, retryRequest.Key)
+	failing := onBranch("export", fixture.source.Name, exportRequest.Key)
 	failure := errors.New("cannot list")
 	tests := []struct {
 		name  string
-		start func(t *testing.T) (model *plugin.Model, breakSource func())
+		start func(t *testing.T, fixture boardFixture, provider *fakeProvider) (model *plugin.Model, breakSource func())
 	}{
-		{"a session provider", func(t *testing.T) (*plugin.Model, func()) {
-			fixture := fixture
-			fixture.second = &fakeProvider{sessions: []Session{session}}
-			return startOnRequests(t, fixture, &fakeProvider{}), func() { fixture.second.listErr = failure }
+		{"a session provider", func(t *testing.T, fixture boardFixture, provider *fakeProvider) (*plugin.Model, func()) {
+			fixture.second = &fakeProvider{sessions: []Session{failing}}
+			return startOnRequests(t, fixture, provider), func() { fixture.second.listErr = failure }
 		}},
-		{"the exchange", func(t *testing.T) (*plugin.Model, func()) {
-			exchange := &fakeExchange{joined: []Session{session}}
+		{"the exchange", func(t *testing.T, fixture boardFixture, provider *fakeProvider) (*plugin.Model, func()) {
+			exchange := &fakeExchange{joined: []Session{failing}}
 			useExchange(t, exchange)
-			return startOnRequests(t, fixture, &fakeProvider{}), func() { exchange.listErr = failure }
+			return startOnRequests(t, fixture, provider), func() { exchange.listErr = failure }
 		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			model, breakSource := test.start(t)
+			clock := newMovableClock()
+			fixture := fixture
+			fixture.now = clock.now
+			provider := &fakeProvider{sessions: []Session{answering}}
+			model, breakSource := test.start(t, fixture, provider)
 			breakSource()
+			provider.sessions = nil
 
+			clock.advance(rememberedSessionsLifetime)
 			plugintest.Press(t, model, "r")
 
-			if line := lineWith(model, retryRequest.Title); !strings.Contains(line, defaultMark) {
-				t.Fatalf("line = %q, expected the mark", line)
+			if line := lineWith(model, retryRequest.Title); line == "" || strings.Contains(line, defaultMark) {
+				t.Fatalf("line = %q, expected no mark for the ended session", line)
+			}
+			if line := lineWith(model, exportRequest.Title); !strings.Contains(line, defaultMark) {
+				t.Fatalf("line = %q, expected the mark of the failing source", line)
+			}
+
+			clock.advance(time.Second)
+			plugintest.Press(t, model, "r")
+
+			if line := lineWith(model, exportRequest.Title); line == "" || strings.Contains(line, defaultMark) {
+				t.Fatalf("line = %q, expected the mark to be gone", line)
 			}
 		})
 	}

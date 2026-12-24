@@ -269,6 +269,12 @@ A board is a `plugin.Board`. Its rows implement `plugin.Row`, whose one method `
 return a stable identity, such as an id or a URL. The cursor and any loaded column data follow
 the key across refreshes, so a key that changes on every load makes the cursor jump.
 
+`Load` returns the rows and an error, and nil rows are not the same as none. Nil rows with an
+error mean that nothing answered: the host keeps the rows it has and shows the error. Rows that
+are not nil, even an empty slice, with an error mean that the load was answered but something is
+missing: the host shows these rows in place of the old ones, together with the error. A `Load`
+that fails altogether must therefore return nil rows.
+
 Each column has a `Header` and a `Cell` function that draws one row as styled segments. At
 most one column may be `Flexible`; it shrinks when the terminal is narrow. A column's
 `MaxWidth` caps how wide it is drawn, and longer cells end in `…`. A column with a

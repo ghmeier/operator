@@ -63,6 +63,19 @@ func TestBoardShowsTheRowsAFailedLoadReturnedAndSaysTheRefreshFailed(t *testing.
 	}
 }
 
+func TestBoardEmptiesAndShowsTheFailureWhenARefreshIsAnsweredWithNoRows(t *testing.T) {
+	source := newRowSource(groceries()...)
+	model := modelForBoard(t, groceryBoard(source))
+	source.set([]Row{}...)
+	source.fail(errorForTests)
+
+	plugintest.Press(t, model, "r")
+
+	if view := screenText(model); len(visibleNames(model)) != 0 || !strings.Contains(view, "Refresh failed: "+errorForTests.Error()) {
+		t.Fatalf("view:\n%s", view)
+	}
+}
+
 func TestBoardReplacesItsRowsWithTheRowsAFailedRefreshReturned(t *testing.T) {
 	source := newRowSource(groceries()...)
 	model := modelForBoard(t, groceryBoard(source))

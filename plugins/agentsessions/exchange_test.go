@@ -61,6 +61,26 @@ func TestTheSessionsBoardShowsTheWorkingSessionsAndTheExchangesFailure(t *testin
 	}
 }
 
+func TestARememberedSessionOfTheExchangeThatIsAlsoListedLocallyIsMatchedOnce(t *testing.T) {
+	shared := onBranch("payments", "storefront", "main")
+	exchange := &fakeExchange{joined: []Session{shared}}
+	combined := combinedProvider{
+		members:  []namedProvider{{name: "fake", provider: &fakeProvider{sessions: []Session{shared}}}},
+		memory:   &sessionMemory{},
+		exchange: exchange,
+	}
+	if _, err := combined.matchableSessions(); err != nil {
+		t.Fatal(err)
+	}
+	exchange.listErr = errors.New("the exchange is broken")
+
+	sessions, err := combined.matchableSessions()
+
+	if err != nil || len(sessions) != 1 || sessions[0].Provider != "fake" {
+		t.Fatalf("sessions = %+v, error = %v", sessions, err)
+	}
+}
+
 func TestSetupRunsTheChecksOfAnExchangeWhoseProgramIsMissing(t *testing.T) {
 	finding := plugin.Finding{Severity: plugin.Suggestion, Text: "the exchange program is missing"}
 	useExchange(t, &fakeExchange{missing: true, checks: []plugin.Check{{Title: "exchange", Run: func() []plugin.Finding { return []plugin.Finding{finding} }}}})
