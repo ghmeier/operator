@@ -206,7 +206,7 @@ func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) 
 		}
 	}
 	if err != nil {
-		writeFindings(out, []Finding{{Severity: Problem, Text: err.Error()}})
+		writeFindings(out, problemFindings(err))
 		problems = true
 	} else {
 		problems = host.writeReport(out)
@@ -214,6 +214,23 @@ func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) 
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, referenceLine)
 	return problems
+}
+
+func problemFindings(err error) []Finding {
+	messages := []string{err.Error()}
+	var setup setupError
+	if errors.As(err, &setup) {
+		commandLine, configuration := setup.messages()
+		messages = commandLine
+		for _, message := range configuration {
+			messages = append(messages, setup.path+": "+message)
+		}
+	}
+	findings := make([]Finding, len(messages))
+	for index, message := range messages {
+		findings[index] = Finding{Severity: Problem, Text: message}
+	}
+	return findings
 }
 
 func writeStarterIfMissing(path string) (created bool, err error) {

@@ -302,3 +302,20 @@ func assertInOrder(t *testing.T, output string, parts []string) {
 		rest = rest[index+len(part):]
 	}
 }
+
+func TestSetupListsEachPluginsFailureAsItsOwnProblem(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(`plugins = ["first", "second"]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := failingPlugin("first", errors.New("[first] is wrong\n  on two lines"))
+	second := failingPlugin("second", errors.New("[second] is wrong"))
+	var output bytes.Buffer
+
+	problems := WriteSetup(&output, path, []Plugin{first, second})
+
+	expected := "Problems\n  " + path + ": [first] is wrong\n  on two lines\n  " + path + ": [second] is wrong\n"
+	if !problems || !strings.Contains(output.String(), expected) {
+		t.Fatalf("problems = %v, output:\n%s\nexpected it to contain %q", problems, output.String(), expected)
+	}
+}

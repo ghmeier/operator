@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"flag"
 	"reflect"
 	"slices"
@@ -179,6 +180,62 @@ func TestNewHostDoesNotNameTheFileForAMistakeOnTheCommandLine(t *testing.T) {
 
 	if err == nil || err.Error() != errorForTests.Error() {
 		t.Fatalf("error = %v, expected the plugin's message alone", err)
+	}
+}
+
+func failingPlugin(name string, failure error) fakePlugin {
+	return fakePlugin{name: name, setup: func(*Host) error { return failure }}
+}
+
+func TestNewHostReportsTheFailureOfEveryPluginAndNamesTheFileOnce(t *testing.T) {
+	first := failingPlugin("first", errors.New("[first] is wrong"))
+	working := fakePlugin{name: "working"}
+	second := failingPlugin("second", errors.New("[second] is wrong"))
+
+	_, err := buildHost(t, `plugins = ["first", "missing", "working", "working", "second"]`, first, working, second)
+
+	assertRejectedNamingTheFileOnce(t, err, "[first] is wrong", `unknown plugin "missing"`, `"working" more than once`, "[second] is wrong")
+}
+
+func TestNewHostReportsAnUnknownPluginListedTwiceAsUnknownOnce(t *testing.T) {
+	_, err := buildHost(t, `plugins = ["missing", "missing"]`)
+
+	if err == nil || strings.Count(err.Error(), "unknown plugin") != 1 || !strings.Contains(err.Error(), `"missing" more than once`) {
+		t.Fatalf("error = %v, expected one unknown plugin and one repeated name", err)
+	}
+}
+
+func TestNewHostListsSeveralFailuresUnderTheNameOfTheFile(t *testing.T) {
+	first := failingPlugin("first", errors.New("[first] is wrong"))
+	second := failingPlugin("second", errors.New("[second] is wrong"))
+
+	_, err := buildHost(t, `plugins = ["first", "second"]`, first, second)
+
+	expected := "config.toml:\n  [first] is wrong\n  [second] is wrong"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error = %v, expected %q", err, expected)
+	}
+}
+
+func TestNewHostDoesNotReportAnUnknownTableWhenAPluginFailed(t *testing.T) {
+	failing := failingPlugin("failing", errorForTests)
+
+	_, err := buildHost(t, "plugins = [\"failing\"]\n[provider_of_failing]\n", failing)
+
+	if err == nil || strings.Contains(err.Error(), "provider_of_failing") {
+		t.Fatalf("error = %v, expected the plugin's failure alone", err)
+	}
+}
+
+func TestNewHostKeepsAMistakeOnTheCommandLineApartFromTheFilesMistakes(t *testing.T) {
+	configured := failingPlugin("configured", errors.New("[configured] is wrong"))
+	flagged := failingPlugin("flagged", UsageError(errorForTests))
+
+	_, err := buildHost(t, `plugins = ["configured", "flagged"]`, configured, flagged)
+
+	expected := errorForTests.Error() + "\nconfig.toml: [configured] is wrong"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error = %v, expected %q", err, expected)
 	}
 }
 
