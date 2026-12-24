@@ -104,10 +104,10 @@ type Host struct {
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
 	host := &Host{path: path, file: file, events: newEventHub(), available: available, gallery: images.New()}
 	failures := host.readRepositories(file.Repositories)
-	if len(file.Repositories) > 0 && len(host.repositories) == 0 {
-		return nil, setupError{path: path, failures: failures}
-	}
 	if failures = append(failures, host.setUp(file, available)...); len(failures) > 0 {
+		if len(file.Repositories) > 0 && len(host.repositories) == 0 {
+			failures = host.withUnusableRepositories(failures)
+		}
 		return nil, setupError{path: path, failures: failures}
 	}
 	host.addOwnChecks()

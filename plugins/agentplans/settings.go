@@ -55,7 +55,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	case section.Repositories != nil && len(section.Repositories) == 0:
 		return settings{}, fmt.Errorf("[%s] repositories must list at least one local checkout, or be left out to use the top-level repositories", pluginName)
 	case section.Repositories == nil && len(sharedRepositories) == 0:
-		return settings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file to the directories of your clones, or [%s] repositories, each one a local checkout`, pluginName, pluginName)
+		return settings{}, plugin.NoRepositories(fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file to the directories of your clones, or [%s] repositories, each one a local checkout`, pluginName, pluginName))
 	}
 	command, err := config.ResolveCommand(section.Command, resolvePath)
 	if err != nil {
@@ -122,6 +122,15 @@ func (settings *settings) addSharedCheckouts(repositories []string, checkouts pl
 func repositoryName(repository string) string {
 	_, name, _ := strings.Cut(repository, "/")
 	return name
+}
+
+func (settings settings) repositoryAt(directory string) string {
+	for _, checkout := range settings.checkouts {
+		if checkout.path == directory {
+			return checkout.repository
+		}
+	}
+	return ""
 }
 
 func (checkout checkout) fullestName() string {

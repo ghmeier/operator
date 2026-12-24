@@ -22,7 +22,10 @@ type provider struct{}
 
 var remoteAddress = regexp.MustCompile(`^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^/@]+@)?github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$`)
 
-func repositoryOf(directory string) (string, error) {
+func repositoryOf(directory, known string) (string, error) {
+	if known != "" {
+		return known, nil
+	}
 	output, err := shell.RunIn(directory, "git", "remote", "get-url", "origin")
 	if err != nil {
 		return "", fmt.Errorf("cannot read the origin remote: %w", err)
@@ -41,8 +44,8 @@ func isNoSuchCommit(err error) bool {
 	return strings.Contains(message, "HTTP 404") || strings.Contains(message, "HTTP 422")
 }
 
-func (provider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
-	repository, err := repositoryOf(directory)
+func (provider) Logins(directory, known string, commitByEmail map[string]string) (map[string]string, error) {
+	repository, err := repositoryOf(directory, known)
 	if err != nil {
 		return nil, err
 	}

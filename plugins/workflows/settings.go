@@ -152,7 +152,7 @@ func loadSettings(decodeSection func(name string, target any) error, sharedRepos
 		return boardSettings{}, err
 	}
 	if len(pluginRepositories) == 0 {
-		return boardSettings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, or [%s] repositories, each one as "owner/name"`, pluginName, pluginName)
+		return boardSettings{}, plugin.NoRepositories(fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, or [%s] repositories, each one as "owner/name"`, pluginName, pluginName))
 	}
 	refreshInterval, err := parseRefreshInterval(raw.RefreshInterval)
 	if err != nil {

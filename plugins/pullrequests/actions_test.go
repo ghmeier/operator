@@ -1,6 +1,7 @@
 package pullrequests
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -382,4 +383,27 @@ func TestEditorKeyOpensTheListedDirectoryOfTheRepository(t *testing.T) {
 		"wt", "-C", directory, "switch", "pr:3",
 		"--no-cd", "-x", testEditorCommand[0], "--", testEditorCommand[1], ".",
 	}, provider.changedFiles...))
+}
+
+func TestEditorKeyStopsWhenTheRepositoryHasNoClone(t *testing.T) {
+	provider, cloneRoot := newFakeProvider(), t.TempDir()
+	commands := recordShell(t)
+	pr := provider.pullRequest(3)
+	directory := filepath.Join(cloneRoot, pr.Repository.Name)
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	board := &pullRequestBoard{
+		provider:  provider,
+		settings:  boardSettings{CloneRoot: cloneRoot},
+		editor:    config.Editor{Command: testEditorCommand},
+		checkouts: plugin.Checkouts{"zeta/" + strings.ToLower(pr.Repository.Name): directory},
+	}
+
+	err := board.runEditor(pr)
+
+	if err == nil || !strings.Contains(err.Error(), pr.Repository.FullName()+" has no clone") {
+		t.Fatalf("error = %v", err)
+	}
+	assertCommands(t, commands)
 }

@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,7 +20,10 @@ import (
 
 const DefaultCloneRoot = "~/git"
 
-const remoteTimeLimit = 5 * time.Second
+var (
+	remoteTimeLimit = 5 * time.Second
+	statDirectory   = os.Stat
+)
 
 var preferredRemotes = []string{"upstream", "origin"}
 
@@ -32,7 +34,20 @@ func (checkouts Checkouts) Listed(repository string) string {
 }
 
 func (checkouts Checkouts) Directory(repository, cloneRoot string) string {
-	return cmp.Or(checkouts.Listed(repository), filepath.Join(cloneRoot, path.Base(repository)))
+	if listed := checkouts.Listed(repository); listed != "" {
+		return listed
+	}
+	assumed := filepath.Join(cloneRoot, path.Base(repository))
+	found, err := os.Stat(assumed)
+	if err != nil {
+		return assumed
+	}
+	for _, listed := range checkouts {
+		if other, err := os.Stat(listed); err == nil && os.SameFile(found, other) {
+			return ""
+		}
+	}
+	return assumed
 }
 
 type sharedRepository struct {
@@ -46,6 +61,19 @@ type leftOutDirectory struct {
 	directory string
 	reason    string
 	fix       string
+}
+
+type noRepositoriesError struct{ error }
+
+func (missing noRepositoriesError) Unwrap() error { return missing.error }
+
+// NoRepositories marks an error that only says a list of repositories is empty.
+func NoRepositories(err error) error {
+	return noRepositoriesError{err}
+}
+
+func NoClone(repository string) error {
+	return fmt.Errorf("%s has no clone; list its directory in repositories", repository)
 }
 
 func (host *Host) Repositories() []string {
@@ -94,13 +122,21 @@ func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
 		}
 		host.repositories = append(host.repositories, repository)
 	}
-	if len(entries) > 0 && len(host.repositories) == 0 {
-		failures = append(failures, errors.New("repositories has no entry that can be used"))
-		for _, directory := range host.leftOut {
-			failures = append(failures, fmt.Errorf("%s %s", directory.describe(), directory.fix))
+	return failures
+}
+
+func (host *Host) withUnusableRepositories(failures []error) []error {
+	reasons := []error{errors.New("repositories has no entry that can be used")}
+	for _, directory := range host.leftOut {
+		reasons = append(reasons, fmt.Errorf("%s %s", directory.describe(), directory.fix))
+	}
+	for _, failure := range failures {
+		var missing noRepositoriesError
+		if !errors.As(failure, &missing) {
+			reasons = append(reasons, failure)
 		}
 	}
-	return failures
+	return reasons
 }
 
 func (directory leftOutDirectory) describe() string {
@@ -112,10 +148,33 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 	if err != nil {
 		return sharedRepository{}, &leftOutDirectory{directory: entry.Directory, reason: err.Error(), fix: "Write the full path of a clone."}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeLimit)
+	defer cancel()
+	type inspection struct {
+		repository sharedRepository
+		leftOut    *leftOutDirectory
+	}
+	inspected := make(chan inspection, 1)
+	go func() {
+		repository, leftOut := inspectDirectory(ctx, directory, entry)
+		inspected <- inspection{repository, leftOut}
+	}()
+	// A directory on a mount that stopped answering blocks even os.Stat, which no context can stop.
+	select {
+	case found := <-inspected:
+		if ctx.Err() == nil {
+			return found.repository, found.leftOut
+		}
+	case <-ctx.Done():
+	}
+	return sharedRepository{}, &leftOutDirectory{directory: directory, reason: fmt.Sprintf("it did not answer within %s", remoteTimeLimit), fix: "Check that its disk or network mount answers, or take it out of the list."}
+}
+
+func inspectDirectory(ctx context.Context, directory string, entry config.RepositoryEntry) (sharedRepository, *leftOutDirectory) {
 	leftOut := func(reason, fix string) (sharedRepository, *leftOutDirectory) {
 		return sharedRepository{}, &leftOutDirectory{directory: directory, reason: reason, fix: fix}
 	}
-	switch info, err := os.Stat(directory); {
+	switch info, err := statDirectory(directory); {
 	case errors.Is(err, fs.ErrNotExist):
 		return leftOut("there is no such directory", "Clone there, or take it out of the list.")
 	case err != nil:
@@ -128,8 +187,6 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 		return leftOut("it is not a git checkout", "List the root directory of a clone, or take it out of the list.")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeLimit)
-	defer cancel()
 	git := func(arguments ...string) (string, error) {
 		output, err := shell.RunInWithInputContext(ctx, directory, "", append([]string{"git", "remote"}, arguments...)...)
 		return strings.TrimSpace(string(output)), err
@@ -142,7 +199,8 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 	if err != nil {
 		return cannotRead()
 	}
-	remotes := strings.Fields(listed)
+	// git can use an address as a remote's name, and an address can hold a token.
+	remotes := slices.DeleteFunc(strings.Fields(listed), func(name string) bool { return strings.ContainsAny(name, ":@") })
 	wanted := preferredRemotes
 	if entry.Remote != "" {
 		wanted = []string{entry.Remote}

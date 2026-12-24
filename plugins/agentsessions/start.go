@@ -46,6 +46,7 @@ type startSessionInput struct {
 
 type startTarget struct {
 	provider     string
+	repository   string
 	checkout     string
 	sessionName  string
 	subject      string
@@ -138,6 +139,7 @@ func pullRequestTarget(call plugin.ToolCall, url string) (startTarget, error) {
 		}
 		pullRequest := row.PullRequest
 		return startTarget{
+			repository:   pullRequest.Repository.FullName(),
 			checkout:     row.Checkout,
 			sessionName:  fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
 			subject:      url,
@@ -158,6 +160,7 @@ func documentTarget(call plugin.ToolCall, repository, file string) (startTarget,
 		}
 		subject := row.Location + " in " + repository
 		return startTarget{
+			repository:   repository,
 			checkout:     row.Checkout,
 			sessionName:  path.Base(repository) + "-" + strings.TrimSuffix(filepath.Base(file), ".md"),
 			subject:      subject,
@@ -170,36 +173,64 @@ func documentTarget(call plugin.ToolCall, repository, file string) (startTarget,
 	return startTarget{}, fmt.Errorf("%s in %s is not on the agent plans board", file, repository)
 }
 
-func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository, prompt string) (startTarget, error) {
-	checkout := ""
+func checkoutOfRepository(call plugin.ToolCall, repository string) (string, error) {
 	known := map[string]bool{}
-	for _, toolRow := range call.Rows(pullrequests.BoardName) {
-		row := toolRow.Row.(pullrequests.Row)
-		known[row.PullRequest.Repository.Name] = true
-		if strings.EqualFold(row.PullRequest.Repository.Name, repository) && checkout == "" {
-			checkout = row.Checkout
+	var matched []string
+	checkouts := map[string]string{}
+	consider := func(fullName, shortName, checkout string) {
+		known[shortName] = true
+		if !strings.EqualFold(fullName, repository) && !strings.EqualFold(shortName, repository) {
+			return
+		}
+		key := strings.ToLower(fullName)
+		if _, seen := checkouts[key]; !seen {
+			matched = append(matched, fullName)
+			checkouts[key] = checkout
 		}
 	}
+	for _, toolRow := range call.Rows(pullrequests.BoardName) {
+		row := toolRow.Row.(pullrequests.Row)
+		consider(row.PullRequest.Repository.FullName(), row.PullRequest.Repository.Name, row.Checkout)
+	}
+	heldByPullRequests := len(matched) > 0
+	planCheckout := ""
 	for _, toolRow := range call.Rows(agentplans.BoardName) {
 		row := toolRow.Row.(agentplans.Row)
 		known[row.Repository] = true
-		if strings.EqualFold(row.Repository, repository) && checkout == "" {
-			checkout = row.Checkout
+		if planCheckout == "" && strings.EqualFold(row.Repository, repository) {
+			planCheckout = row.Checkout
 		}
 	}
 	for _, toolRow := range call.Rows(requests.BoardName) {
 		row := toolRow.Row.(requests.Row)
-		name := path.Base(row.Request.Repository)
-		known[name] = true
-		if strings.EqualFold(name, repository) && checkout == "" {
-			checkout = row.Checkout
-		}
+		consider(row.Request.Repository, path.Base(row.Request.Repository), row.Checkout)
 	}
-	if checkout == "" {
-		names := slices.Sorted(maps.Keys(known))
-		return startTarget{}, fmt.Errorf("no board has the repository %s; the repositories on the boards are %s", repository, strings.Join(names, ", "))
+	distinct := map[string]bool{}
+	for _, checkout := range checkouts {
+		distinct[checkout] = true
+	}
+	switch {
+	case len(distinct) > 1:
+		slices.Sort(matched)
+		return "", fmt.Errorf("more than one repository is named %s; say which: %s", repository, strings.Join(matched, ", "))
+	case !heldByPullRequests && planCheckout != "":
+		return planCheckout, nil
+	case len(matched) > 0 && checkouts[strings.ToLower(matched[0])] == "":
+		return "", fmt.Errorf("%w; no session was started", plugin.NoClone(matched[0]))
+	case len(matched) > 0:
+		return checkouts[strings.ToLower(matched[0])], nil
+	}
+	names := slices.Sorted(maps.Keys(known))
+	return "", fmt.Errorf("no board has the repository %s; the repositories on the boards are %s", repository, strings.Join(names, ", "))
+}
+
+func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository, prompt string) (startTarget, error) {
+	checkout, err := checkoutOfRepository(call, repository)
+	if err != nil {
+		return startTarget{}, err
 	}
 	return startTarget{
+		repository:   repository,
 		checkout:     checkout,
 		sessionName:  path.Base(repository) + "-" + starter.now().Format("0102-1504"),
 		subject:      repository,
@@ -276,6 +307,9 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 				return nil, fmt.Errorf("session %s (%s) already works on %s; use message_session with its id; no session was started", session.ID, session.Name, target.subject)
 			}
 		}
+	}
+	if target.checkout == "" {
+		return nil, fmt.Errorf("%w; no session was started", plugin.NoClone(target.repository))
 	}
 	if info, err := os.Stat(target.checkout); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("the checkout %s does not exist; no session was started", target.checkout)

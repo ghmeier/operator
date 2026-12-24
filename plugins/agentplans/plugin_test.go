@@ -55,12 +55,14 @@ type fakeProvider struct {
 
 	pullRequestsByLink map[Link][]pullrequests.PullRequest
 	linksAsked         [][]Link
+	repositoriesAsked  []string
 }
 
-func (provider *fakeProvider) PullRequests(directory string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
+func (provider *fakeProvider) PullRequests(directory, repository string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	provider.linksAsked = append(provider.linksAsked, links)
+	provider.repositoriesAsked = append(provider.repositoriesAsked, repository)
 	found := map[Link][]pullrequests.PullRequest{}
 	for _, link := range links {
 		found[link] = provider.pullRequestsByLink[link]
@@ -68,11 +70,12 @@ func (provider *fakeProvider) PullRequests(directory string, links []Link) (map[
 	return found, nil
 }
 
-func (provider *fakeProvider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
+func (provider *fakeProvider) Logins(directory, repository string, commitByEmail map[string]string) (map[string]string, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	emails := slices.Sorted(maps.Keys(commitByEmail))
 	provider.asked = append(provider.asked, emails)
+	provider.repositoriesAsked = append(provider.repositoriesAsked, repository)
 	found := map[string]string{}
 	for _, email := range emails {
 		if login, matched := provider.loginByEmail[email]; matched {

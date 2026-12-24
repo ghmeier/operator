@@ -136,8 +136,12 @@ func (board *pullRequestBoard) openInEditor(selection plugin.Selection) plugin.E
 }
 
 func (board *pullRequestBoard) runEditor(pr PullRequest) error {
+	checkout := board.checkoutOf(pr.Repository)
+	if checkout == "" {
+		return plugin.NoClone(pr.Repository.FullName())
+	}
 	files, _ := board.provider.ChangedFiles(pr)
-	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, board.checkoutOf(pr.Repository), files)...)
+	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, checkout, files)...)
 	if errors.Is(err, exec.ErrNotFound) {
 		return errWorktrunkMissing
 	}

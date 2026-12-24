@@ -1,6 +1,7 @@
 package pullrequests
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"slices"
@@ -39,7 +40,7 @@ func (board *pullRequestBoard) checkClones() []plugin.Finding {
 	for _, repository := range unlisted {
 		clone := board.checkoutOf(repository)
 		if info, err := os.Stat(clone); err != nil || !info.IsDir() {
-			missing = append(missing, clone)
+			missing = append(missing, cmp.Or(clone, repository.FullName()+" (no clone)"))
 		}
 	}
 	if len(missing) > 0 {

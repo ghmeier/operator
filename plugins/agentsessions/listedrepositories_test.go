@@ -1,6 +1,8 @@
 package agentsessions
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,13 +16,13 @@ import (
 
 func replaceCommonDirectories(t *testing.T, commonByDirectory map[string]string) {
 	t.Helper()
-	original := shell.RunIn
-	t.Cleanup(func() { shell.RunIn = original })
-	shell.RunIn = func(directory string, arguments ...string) ([]byte, error) {
+	original := shell.RunInWithInputContext
+	t.Cleanup(func() { shell.RunInWithInputContext = original })
+	shell.RunInWithInputContext = func(ctx context.Context, directory, input string, arguments ...string) ([]byte, error) {
 		if common, known := commonByDirectory[directory]; known && arguments[len(arguments)-1] == "--git-common-dir" {
 			return []byte(common + "\n"), nil
 		}
-		return original(directory, arguments...)
+		return original(ctx, directory, input, arguments...)
 	}
 }
 
@@ -84,5 +86,24 @@ func TestAPullRequestASessionListsIsItsOwnWhateverTheCaseOfTheRepository(t *test
 
 	if !worked {
 		t.Fatalf("%v is not matched to %s", session.PullRequests, fixture.signIn.Repository.FullName())
+	}
+}
+
+func TestAGitFailureIsNotAskedAboutAgainOnTheNextRefresh(t *testing.T) {
+	asked := 0
+	original := shell.RunInWithInputContext
+	t.Cleanup(func() { shell.RunInWithInputContext = original })
+	shell.RunInWithInputContext = func(context.Context, string, string, ...string) ([]byte, error) {
+		asked++
+		return nil, errors.New("fatal: not a git repository")
+	}
+	listed := newListedRepositories([]string{"acme/storefront"}, plugin.Checkouts{"acme/storefront": t.TempDir()})
+	directory := t.TempDir()
+
+	listed.repositoryAt(directory)
+	listed.repositoryAt(directory)
+
+	if asked != 1 {
+		t.Fatalf("git was asked %d times", asked)
 	}
 }

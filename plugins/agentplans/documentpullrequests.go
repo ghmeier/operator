@@ -33,7 +33,7 @@ func newPullRequestLookup(provider Provider) *pullRequestLookup {
 	return &pullRequestLookup{provider: provider, merged: map[lookupKey][]pullrequests.PullRequest{}}
 }
 
-func (lookup *pullRequestLookup) pullRequests(directory string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
+func (lookup *pullRequestLookup) pullRequests(directory, repository string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
 	found := map[Link][]pullrequests.PullRequest{}
 	var unknown []Link
 	lookup.mutex.Lock()
@@ -49,7 +49,7 @@ func (lookup *pullRequestLookup) pullRequests(directory string, links []Link) (m
 		return found, nil
 	}
 
-	asked, err := lookup.provider.PullRequests(directory, unknown)
+	asked, err := lookup.provider.PullRequests(directory, repository, unknown)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (settings settings) fetchDocumentPullRequests(directory string, rows []Row)
 				}
 			}
 		}
-		found, err := settings.pullRequests.pullRequests(directory, links)
+		found, err := settings.pullRequests.pullRequests(directory, settings.repositoryAt(directory), links)
 		if err != nil {
 			return nil, err
 		}

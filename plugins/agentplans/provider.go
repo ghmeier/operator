@@ -6,8 +6,8 @@ import (
 )
 
 type Provider interface {
-	Logins(directory string, commitByEmail map[string]string) (map[string]string, error)
-	PullRequests(directory string, links []Link) (map[Link][]pullrequests.PullRequest, error)
+	Logins(directory, repository string, commitByEmail map[string]string) (map[string]string, error)
+	PullRequests(directory, repository string, links []Link) (map[Link][]pullrequests.PullRequest, error)
 }
 
 type ProviderFactory func() (Provider, error)

@@ -12,6 +12,7 @@ const handoffReplyLimit = 1500
 
 type handoffSubject struct {
 	sessionName string
+	repository  string
 	checkout    string
 	branch      string
 	pullRequest string
@@ -61,6 +62,7 @@ func (starter *sessionStarter) handOff(limited Session, providerName string, sub
 	}
 	target := startTarget{
 		provider:     providerName,
+		repository:   subject.repository,
 		checkout:     checkoutOfHandoff(limited, subject),
 		sessionName:  subject.sessionName + "-" + providerName,
 		subject:      limited.Name,

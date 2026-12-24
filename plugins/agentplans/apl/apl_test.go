@@ -260,11 +260,11 @@ func TestTheDocumentsSettingsAreRejectedWhenTheCommandDoesNotFitTheProvider(t *t
 
 type noAccounts struct{}
 
-func (noAccounts) Logins(string, map[string]string) (map[string]string, error) {
+func (noAccounts) Logins(string, string, map[string]string) (map[string]string, error) {
 	return map[string]string{}, nil
 }
 
-func (noAccounts) PullRequests(string, []agentplans.Link) (map[agentplans.Link][]pullrequests.PullRequest, error) {
+func (noAccounts) PullRequests(string, string, []agentplans.Link) (map[agentplans.Link][]pullrequests.PullRequest, error) {
 	return map[agentplans.Link][]pullrequests.PullRequest{}, nil
 }
 

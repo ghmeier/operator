@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/requests"
 )
@@ -55,7 +56,7 @@ func newProvider(decodeSection requests.SectionDecoder, sharedRepositories []str
 
 func providerOfRepositories(repositories []string) (*provider, error) {
 	if len(repositories) == 0 {
-		return nil, fmt.Errorf("[%s] has no repositories to list; set repositories at the top of the file, or add at least one [[%s.sources]] with a repository", providerName, providerName)
+		return nil, plugin.NoRepositories(fmt.Errorf("[%s] has no repositories to list; set repositories at the top of the file, or add at least one [[%s.sources]] with a repository", providerName, providerName))
 	}
 	sources := make([]requests.Source, len(repositories))
 	for index, repository := range repositories {

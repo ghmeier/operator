@@ -179,7 +179,7 @@ func (checkout checkout) rows(resolver *loginResolver) ([]Row, error) {
 	statuses := checkout.cachedStatusesByType()
 	authors := checkout.authors()
 	directory := checkout.documents.Directory()
-	logins := resolver.logins(filepath.Join(checkout.path, directory), commitsByEmail(docs, authors))
+	logins := resolver.logins(filepath.Join(checkout.path, directory), checkout.repository, commitsByEmail(docs, authors))
 	rows := make([]Row, len(docs))
 	for index, doc := range docs {
 		author := authors[doc.File]

@@ -31,6 +31,7 @@ func pullRequestHandoff(row plugin.Row, limited Session) handoffSubject {
 	pullRequest := pullRequestRow.PullRequest
 	return handoffSubject{
 		sessionName: fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
+		repository:  pullRequest.Repository.FullName(),
 		checkout:    pullRequestRow.Checkout,
 		branch:      pullRequest.HeadBranch,
 		pullRequest: pullRequest.URL,

@@ -158,7 +158,9 @@ type needsRepositories struct{ plugin.Plugin }
 
 func (needsRepositories) Name() string { return "needs_repositories" }
 
-func (needsRepositories) Setup(*plugin.Host) error { return fmt.Errorf("has no repositories") }
+func (needsRepositories) Setup(*plugin.Host) error {
+	return plugin.NoRepositories(errors.New("has no repositories"))
+}
 
 func TestAListWithNothingUsableReportsWhyInPlaceOfThePluginsErrors(t *testing.T) {
 	first, second := filepath.Join(t.TempDir(), "first"), filepath.Join(t.TempDir(), "second")
@@ -179,11 +181,24 @@ func TestAListWithNothingUsableReportsWhyInPlaceOfThePluginsErrors(t *testing.T)
 	}
 }
 
+func TestAHostStartsWhenNothingInTheListCanBeUsedAndNoPluginNeedsIt(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+
+	host, err := hostWith(t, fmt.Sprintf("%q", missing))
+
+	if err != nil || len(host.Repositories()) != 0 {
+		t.Fatalf("error = %v, expected the host to start", err)
+	}
+}
+
 func TestSetupDoesNotPrintARemotesAddressNorWhatGitSaysAboutIt(t *testing.T) {
 	const token = "secret-token"
 	cases := map[string]func(t *testing.T, directory string){
 		"an unreadable address": func(t *testing.T, directory string) {
 			plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"origin": "https://" + token + "@example.test/storefront"}})
+		},
+		"an address as a remote's name": func(t *testing.T, directory string) {
+			plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"https://" + token + "@example.test/storefront": "https://example.test/acme/storefront"}})
 		},
 		"a git error": func(t *testing.T, _ string) {
 			original := shell.RunInWithInputContext
@@ -206,5 +221,20 @@ func TestSetupDoesNotPrintARemotesAddressNorWhatGitSaysAboutIt(t *testing.T) {
 				t.Fatalf("report:\n%s", report)
 			}
 		})
+	}
+}
+
+func TestARepositoryWhosePlaceInTheCloneRootIsAnothersListedDirectoryHasNoClone(t *testing.T) {
+	cloneRoot := t.TempDir()
+	listed := plugintest.Clone(t, filepath.Join(t.TempDir(), "elsewhere"))
+	if err := os.Symlink(listed, filepath.Join(cloneRoot, "storefront")); err != nil {
+		t.Fatal(err)
+	}
+	checkouts := plugin.Checkouts{"acme/storefront": listed}
+
+	directory := checkouts.Directory("other/storefront", cloneRoot)
+
+	if directory != "" {
+		t.Fatalf("directory = %q, which holds acme/storefront", directory)
 	}
 }
