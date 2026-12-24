@@ -177,8 +177,9 @@ func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 			errs = append(errs, err)
 			silentSources = append(silentSources, exchangeName)
 		} else {
-			combined.memory.remember(exchangeName, joined, listedAt)
-			sessions = append(sessions, sessionsOnlyInExchange(joined, sessions)...)
+			onlyInExchange := sessionsOnlyInExchange(joined, sessions)
+			combined.memory.remember(exchangeName, onlyInExchange, listedAt)
+			sessions = append(sessions, onlyInExchange...)
 		}
 	}
 	combined.clearPassedLimits(sessions)

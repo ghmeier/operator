@@ -61,23 +61,41 @@ func TestTheSessionsBoardShowsTheWorkingSessionsAndTheExchangesFailure(t *testin
 	}
 }
 
-func TestARememberedSessionOfTheExchangeThatIsAlsoListedLocallyIsMatchedOnce(t *testing.T) {
-	shared := onBranch("payments", "storefront", "main")
-	exchange := &fakeExchange{joined: []Session{shared}}
-	combined := combinedProvider{
-		members:  []namedProvider{{name: "fake", provider: &fakeProvider{sessions: []Session{shared}}}},
-		memory:   &sessionMemory{},
-		exchange: exchange,
-	}
+func TestAnEndedLocalSessionThatJoinedTheExchangeIsNotMatchedWhileTheExchangeFails(t *testing.T) {
+	joined := onBranch("payments", "storefront", "main")
+	local := &fakeProvider{sessions: []Session{joined}}
+	exchange := &fakeExchange{joined: []Session{joined}}
+	combined := combinedProvider{members: []namedProvider{{name: "fake", provider: local}}, memory: &sessionMemory{}, exchange: exchange}
 	if _, err := combined.matchableSessions(); err != nil {
 		t.Fatal(err)
 	}
+	local.sessions = nil
 	exchange.listErr = errors.New("the exchange is broken")
 
 	sessions, err := combined.matchableSessions()
 
-	if err != nil || len(sessions) != 1 || sessions[0].Provider != "fake" {
-		t.Fatalf("sessions = %+v, error = %v", sessions, err)
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("sessions = %+v, error = %v, expected none", sessions, err)
+	}
+}
+
+func TestASessionOfAFailingProviderThatTheExchangeStillListsIsMatchedOnce(t *testing.T) {
+	joined := onBranch("payments", "storefront", "main")
+	failing := &fakeProvider{sessions: []Session{joined}}
+	combined := combinedProvider{
+		members:  []namedProvider{{name: "failing", provider: failing}, {name: "working", provider: &fakeProvider{}}},
+		memory:   &sessionMemory{},
+		exchange: &fakeExchange{joined: []Session{joined}},
+	}
+	if _, err := combined.matchableSessions(); err != nil {
+		t.Fatal(err)
+	}
+	failing.listErr = errors.New("the provider is broken")
+
+	sessions, err := combined.matchableSessions()
+
+	if err != nil || len(sessions) != 1 || sessions[0].Provider != "failing" {
+		t.Fatalf("sessions = %+v, error = %v, expected the one session once", sessions, err)
 	}
 }
 
