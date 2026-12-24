@@ -2,7 +2,6 @@ package agentsessions
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -22,12 +21,6 @@ type Answer struct {
 	From      string
 	Text      string
 	At        time.Time
-	UserWords UserWords
-}
-
-type UserWords struct {
-	Text  string
-	After string
 }
 
 type Exchange interface {
@@ -71,23 +64,6 @@ func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 	}}
 }
 
-var blockTag = regexp.MustCompile(`(?i)<(\s*/?\s*(?:user_words|agent_words))`)
-
-func quotedUserWords(words UserWords) string {
-	if words.Text == "" {
-		return ""
-	}
-	quoted := "\n\nWhat the user last typed in that session:\n" + inBlock("user_words", words.Text)
-	if words.After != "" {
-		quoted += "\nThey answered this text of the agent there:\n" + inBlock("agent_words", words.After)
-	}
-	return quoted
-}
-
-func inBlock(tag, text string) string {
-	return "<" + tag + ">\n" + blockTag.ReplaceAllString(text, `<\$1`) + "\n</" + tag + ">"
-}
-
 func answerEvent(answer Answer, sessionName string) plugin.Event {
 	summary := ui.FirstLineOfText(answer.Text)
 	switch {
@@ -96,7 +72,7 @@ func answerEvent(answer Answer, sessionName string) plugin.Event {
 	case answer.SessionID != "" || answer.Mailbox != "":
 		summary = answer.From + ": " + summary
 	}
-	detail := blockTag.ReplaceAllString(answer.Text, `<\$1`) + quotedUserWords(answer.UserWords)
+	detail := answer.Text
 	if answer.Mailbox != "" {
 		detail += fmt.Sprintf("\n\nTo answer, call message_session with session_id %q.", answer.Mailbox)
 	}

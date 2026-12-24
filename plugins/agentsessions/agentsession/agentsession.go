@@ -81,10 +81,6 @@ func (exchange) Answers() ([]agentsessions.Answer, error) {
 				Device      string `json:"device"`
 				Description string `json:"description"`
 			} `json:"from"`
-			UserWords struct {
-				Text  string `json:"text"`
-				After string `json:"after"`
-			} `json:"user_words"`
 		} `json:"messages"`
 	}
 	if err := read(&inbox, "inbox", mailbox); err != nil {
@@ -98,7 +94,6 @@ func (exchange) Answers() ([]agentsessions.Answer, error) {
 		}
 		answers[index] = agentsessions.Answer{
 			ID: message.ID, SessionID: message.From.Session, Mailbox: address, From: message.From.Description, Text: message.Text, At: message.SentAt,
-			UserWords: agentsessions.UserWords(message.UserWords),
 		}
 	}
 	return answers, nil
