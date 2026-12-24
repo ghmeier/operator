@@ -1,9 +1,9 @@
 ---
 title: Message Claude sessions from pull requests and plans
-status: draft
+status: completed
 tags: [plugins, agent-sessions]
 created: 2026-11-25
-updated: 2026-12-18
+updated: 2026-12-24
 next_step: Step 3, the Session mark and message action on the agent plans board, from main.
 ---
 # Message Claude sessions from pull requests and plans
