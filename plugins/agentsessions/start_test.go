@@ -430,8 +430,8 @@ func TestStartSessionRefusesARepositoryWhosePlaceInTheCloneRootIsAnothersListedD
 	forPullRequest, pullRequestFailed := startSession(t, client, fixture.signIn.URL)
 	forRepository, repositoryFailed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
 
-	refusal := fixture.source.FullName() + " has no clone"
-	if !pullRequestFailed || !repositoryFailed || !strings.Contains(forPullRequest, refusal) || !strings.Contains(forRepository, refusal) || len(commands.all()) != 0 {
+	refusal := fixture.source.FullName() + " has no clone; list its directory in repositories; no session was started"
+	if !pullRequestFailed || !repositoryFailed || forPullRequest != refusal || forRepository != refusal || len(commands.all()) != 0 {
 		t.Fatalf("results = %q and %q, ran = %q", forPullRequest, forRepository, commands.all())
 	}
 }

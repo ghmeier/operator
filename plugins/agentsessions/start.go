@@ -216,7 +216,7 @@ func checkoutOfRepository(call plugin.ToolCall, repository string) (string, erro
 	case !heldByPullRequests && planCheckout != "":
 		return planCheckout, nil
 	case len(matched) > 0 && checkouts[strings.ToLower(matched[0])] == "":
-		return "", fmt.Errorf("%w; no session was started", plugin.NoClone(matched[0]))
+		return "", plugin.NoClone(matched[0])
 	case len(matched) > 0:
 		return checkouts[strings.ToLower(matched[0])], nil
 	}
@@ -307,6 +307,9 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 				return nil, fmt.Errorf("session %s (%s) already works on %s; use message_session with its id; no session was started", session.ID, session.Name, target.subject)
 			}
 		}
+	}
+	if target.checkout == "" && target.repository == "" {
+		return nil, fmt.Errorf("the directory of %s is not known; no session was started", target.subject)
 	}
 	if target.checkout == "" {
 		return nil, fmt.Errorf("%w; no session was started", plugin.NoClone(target.repository))
