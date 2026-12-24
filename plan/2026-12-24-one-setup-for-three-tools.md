@@ -1,10 +1,10 @@
 ---
 title: One setup for opr, ase, and apl
-status: draft
+status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: The user decides whether opr --setup runs the setup of the other two tools; then step 1.
+next_step: Step 1, apl starts by itself where the remote has the apl branch, in agent-plan.
 ---
 
 # One setup for opr, ase, and apl
