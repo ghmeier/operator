@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: The user pushes the tags (agent-plan v0.13.0, agent-session v0.3.0, then opr once Casks/apl.rb is in the tap). Then replace the cloud setup script with the one line and check a new session.
+next_step: Land plan/2026-12-24-companions-by-choice.md first, then release all three tools from main together.
 ---
 
 # One setup for opr, ase, and apl
