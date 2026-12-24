@@ -272,7 +272,7 @@ func validateMCPAddress(address string) error {
 	return nil
 }
 
-func checkRepositories(repositories []string) error {
+func validateRepositories(repositories []string) error {
 	for index, repository := range repositories {
 		if !repositoryPattern.MatchString(repository) {
 			return fmt.Errorf(`repositories entry %q must be written as "owner/name"`, repository)
@@ -296,7 +296,7 @@ func validate(raw rawFile) (*File, error) {
 	if err := validateMCPAddress(raw.MCP.Address); err != nil {
 		return nil, err
 	}
-	if err := checkRepositories(raw.Repositories); err != nil {
+	if err := validateRepositories(raw.Repositories); err != nil {
 		return nil, err
 	}
 	images := cmp.Or(raw.Images, ImagesAuto)

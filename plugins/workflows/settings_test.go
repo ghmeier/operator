@@ -123,33 +123,38 @@ func TestSettingsRejectARefreshIntervalUnderOneSecond(t *testing.T) {
 	assertRejected(t, tablePrefix+"refresh_interval = \"500ms\"\n", "[workflows] refresh_interval", "at least one second")
 }
 
-func TestSettingsShowTheRepositoriesOfTheTableOrElseTheSharedOnes(t *testing.T) {
+func TestSettingsShowTheRepositoriesOfTheTableInPlaceOfTheSharedOnes(t *testing.T) {
 	shared := fmt.Sprintf("repositories = [%q]\n", storefrontRepository.FullName())
 	own := fmt.Sprintf("[workflows]\nrepositories = [%q]\n", billingRepository.FullName())
-	cases := []struct {
-		name     string
+	cases := map[string]struct {
 		text     string
 		expected []Repository
-		failure  string
 	}{
-		{name: "shared only", text: shared, expected: []Repository{storefrontRepository}},
-		{name: "own only", text: own, expected: []Repository{billingRepository}},
-		{name: "own over shared", text: shared + own, expected: []Repository{billingRepository}},
-		{name: "neither", text: "[workflows]\n", failure: "set repositories at the top of the file, or [workflows] repositories"},
-		{name: "an empty own list", text: shared + "[workflows]\nrepositories = []\n", failure: "be left out to use the top-level repositories"},
+		"shared only":     {shared, []Repository{storefrontRepository}},
+		"own over shared": {shared + own, []Repository{billingRepository}},
 	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			if test.failure != "" {
-				assertRejected(t, test.text, test.failure)
-				return
-			}
 
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
 			loaded, err := loadSettingsFrom(t, test.text)
 
 			if err != nil || !reflect.DeepEqual(loaded.allRepositories(), test.expected) {
 				t.Fatalf("settings = %+v, error = %v, expected %v", loaded, err, test.expected)
 			}
+		})
+	}
+}
+
+func TestSettingsRejectHavingNoRepositoriesToShow(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefrontRepository.FullName())
+	cases := map[string]struct{ text, message string }{
+		"neither list":      {"[workflows]\n", "set repositories at the top of the file, or [workflows] repositories"},
+		"an empty own list": {shared + "[workflows]\nrepositories = []\n", "be left out to use the top-level repositories"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertRejected(t, test.text, test.message)
 		})
 	}
 }

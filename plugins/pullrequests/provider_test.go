@@ -20,7 +20,6 @@ func TestNewProviderBuildsTheRegisteredProviderWithTheSectionDecoderAndTheShared
 		return expected, nil
 	})
 	decode := func(string, any) error { return nil }
-
 	shared := []string{"acme/storefront"}
 
 	provider, err := NewProvider("fake", decode, shared)

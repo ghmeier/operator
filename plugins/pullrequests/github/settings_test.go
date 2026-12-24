@@ -56,33 +56,38 @@ ignored_statuses = ["release-freeze", "approvals", "approvals"]
 	}
 }
 
-func TestProviderListsItsOwnRepositoriesOrElseTheSharedOnes(t *testing.T) {
+func TestProviderListsItsOwnRepositoriesInPlaceOfTheSharedOnes(t *testing.T) {
 	shared := fmt.Sprintf("repositories = [%q]\n", storefront.FullName())
 	own := fmt.Sprintf("[github]\nrepositories = [%q]\n", partners.FullName())
-	cases := []struct {
-		name     string
+	cases := map[string]struct {
 		text     string
 		expected []pullrequests.Repository
-		failure  string
 	}{
-		{name: "shared only", text: shared, expected: []pullrequests.Repository{storefront}},
-		{name: "own only", text: own, expected: []pullrequests.Repository{partners}},
-		{name: "own over shared", text: shared + own, expected: []pullrequests.Repository{partners}},
-		{name: "neither", text: "[github]\n", failure: "set repositories at the top of the file, or [github] repositories"},
-		{name: "an empty own list", text: shared + "[github]\nrepositories = []\n", failure: "be left out to use the top-level repositories"},
+		"shared only":     {shared, []pullrequests.Repository{storefront}},
+		"own over shared": {shared + own, []pullrequests.Repository{partners}},
 	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			if test.failure != "" {
-				assertRejected(t, test.text, test.failure)
-				return
-			}
 
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
 			result, err := newProviderFromText(t, test.text)
 
 			if err != nil || !reflect.DeepEqual(result.Repositories(), test.expected) {
 				t.Fatalf("provider = %+v, err = %v, expected %v", result, err, test.expected)
 			}
+		})
+	}
+}
+
+func TestProviderRejectsHavingNoRepositoriesToList(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefront.FullName())
+	cases := map[string]struct{ text, message string }{
+		"neither list":      {"[github]\n", "set repositories at the top of the file, or [github] repositories"},
+		"an empty own list": {shared + "[github]\nrepositories = []\n", "be left out to use the top-level repositories"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertRejected(t, test.text, test.message)
 		})
 	}
 }

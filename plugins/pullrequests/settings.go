@@ -45,10 +45,10 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 	}
 	providerName := cmp.Or(section.Provider, defaultProviderName)
 	if section.Repositories != nil {
-		return boardSettings{}, movedKeyError("repositories", providerName)
+		return boardSettings{}, movedKeyError("repositories", "at the top of the file, or under ["+providerName+"]")
 	}
 	if section.ReviewTeam != nil {
-		return boardSettings{}, movedKeyError("review_team", providerName)
+		return boardSettings{}, movedKeyError("review_team", "under ["+providerName+"]")
 	}
 	cloneRootSetting := "clone_root"
 	if section.CloneRoot != "" {
@@ -94,9 +94,6 @@ func parseTiers(key string, names []string) ([]tier, error) {
 	return tiers, nil
 }
 
-func movedKeyError(key, providerName string) error {
-	if key == "repositories" {
-		return fmt.Errorf("[%s] %s now belongs at the top of the file, or under [%s], the table named after the provider", pluginName, key, providerName)
-	}
-	return fmt.Errorf("[%s] %s now belongs under [%s], the table named after the provider", pluginName, key, providerName)
+func movedKeyError(key, destination string) error {
+	return fmt.Errorf("[%s] %s now belongs %s, the table named after the provider", pluginName, key, destination)
 }

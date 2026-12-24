@@ -1,6 +1,7 @@
 package pullrequests
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,10 +51,12 @@ func TestSettingsExpandsALeadingTildeInCloneRoot(t *testing.T) {
 }
 
 func TestSettingsTakeTheCloneRootOfTheTableBeforeTheSharedOne(t *testing.T) {
-	const shared = "clone_root = \"/shared\"\n"
+	sharedCloneRoot, ownCloneRoot := t.TempDir(), t.TempDir()
+	shared := fmt.Sprintf("clone_root = %q\n", sharedCloneRoot)
+	own := fmt.Sprintf("[pull_requests]\nclone_root = %q\n", ownCloneRoot)
 	cases := map[string]struct{ text, expected string }{
-		"shared only":     {shared, "/shared"},
-		"own over shared": {shared + "[pull_requests]\nclone_root = \"/own\"\n", "/own"},
+		"shared only":     {shared, sharedCloneRoot},
+		"own over shared": {shared + own, ownCloneRoot},
 	}
 
 	for name, test := range cases {

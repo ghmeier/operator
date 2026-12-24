@@ -14,9 +14,6 @@ import (
 const (
 	providerName = "github_issues"
 	listingLimit = "200"
-
-	ownSourcesSetting         = "[github_issues] sources"
-	sharedRepositoriesSetting = "repositories"
 )
 
 func init() {
@@ -26,8 +23,15 @@ func init() {
 }
 
 type provider struct {
-	sources        []requests.Source
-	sourcesSetting string
+	sources                []requests.Source
+	fromSharedRepositories bool
+}
+
+func (provider *provider) settingName() string {
+	if provider.fromSharedRepositories {
+		return "repositories"
+	}
+	return "[" + providerName + "] sources"
 }
 
 func newProvider(decodeSection requests.SectionDecoder, sharedRepositories []string) (*provider, error) {
@@ -46,7 +50,7 @@ func newProvider(decodeSection requests.SectionDecoder, sharedRepositories []str
 	if err := requests.CheckSources(providerName, section.Sources); err != nil {
 		return nil, err
 	}
-	return &provider{sources: section.Sources, sourcesSetting: ownSourcesSetting}, nil
+	return &provider{sources: section.Sources}, nil
 }
 
 func providerOfRepositories(repositories []string) (*provider, error) {
@@ -57,12 +61,12 @@ func providerOfRepositories(repositories []string) (*provider, error) {
 	for index, repository := range repositories {
 		sources[index] = requests.Source{Repository: repository}
 	}
-	return &provider{sources: sources, sourcesSetting: sharedRepositoriesSetting}, nil
+	return &provider{sources: sources, fromSharedRepositories: true}, nil
 }
 
 func (provider *provider) issuesTurnedOff(err error) bool {
 	// gh reports this only in the text of its message.
-	return err != nil && provider.sourcesSetting == sharedRepositoriesSetting && strings.Contains(err.Error(), "has disabled issues")
+	return err != nil && provider.fromSharedRepositories && strings.Contains(err.Error(), "has disabled issues")
 }
 
 type issue struct {
