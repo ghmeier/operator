@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -13,27 +14,48 @@ import (
 
 const PlaceholderRepository = "your-organization/your-repository"
 
+const byteOrderMark = "\ufeff"
+
+type Replacement struct{ From, To string }
+
 type Changes struct {
 	Plugins      []string
 	Repositories []string
+	Replacements []Replacement
 	MCPAddress   string
 }
 
 func (changes Changes) Lines() string {
 	var lines []string
 	if changes.Plugins != nil {
-		lines = append(lines, "plugins = "+tomlValue(changes.Plugins))
+		lines = append(lines, "Above the first [table], make plugins read: plugins = "+tomlValue(changes.Plugins))
+	}
+	for _, replacement := range changes.Replacements {
+		lines = append(lines, fmt.Sprintf("In repositories, replace %s with %s.", tomlValue(replacement.From), tomlValue(replacement.To)))
 	}
 	if len(changes.Repositories) > 0 {
-		lines = append(lines, "# Add these to the entries repositories already has:", "repositories = "+tomlValue(changes.Repositories))
+		added := strings.Join(quotedValues(changes.Repositories), ", ")
+		lines = append(lines, fmt.Sprintf("Add %s to the list in repositories, above the first [table]; write that line if there is none.", added))
 	}
 	if changes.MCPAddress != "" {
-		lines = append(lines, "[mcp]", "address = "+tomlValue(changes.MCPAddress))
+		lines = append(lines, fmt.Sprintf("Under [mcp], set address = %s; add [mcp] at the end of the file if it is not there.", tomlValue(changes.MCPAddress)))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func Edit(text string, changes Changes) (string, error) {
+	unmarked, marked := strings.CutPrefix(text, byteOrderMark)
+	edited, err := editUnmarked(unmarked, changes)
+	if err != nil {
+		return "", err
+	}
+	if marked {
+		edited = byteOrderMark + edited
+	}
+	return edited, nil
+}
+
+func editUnmarked(text string, changes Changes) (string, error) {
 	expected, err := decodeTables(text)
 	if err != nil {
 		return "", err
@@ -41,12 +63,17 @@ func Edit(text string, changes Changes) (string, error) {
 	edited := text
 	listed := asList(expected["repositories"])
 	placeholderOnly := len(listed) == 1 && listed[0] == PlaceholderRepository
-	if len(changes.Repositories) > 0 || placeholderOnly {
-		if edited, err = addRepositories(edited, changes.Repositories, placeholderOnly); err != nil {
+	if len(changes.Repositories) > 0 || len(changes.Replacements) > 0 || placeholderOnly {
+		if edited, err = editRepositories(edited, changes, placeholderOnly); err != nil {
 			return "", err
 		}
 		if placeholderOnly {
 			listed = nil
+		}
+		for _, replacement := range changes.Replacements {
+			if index := slices.Index(listed, any(replacement.From)); index >= 0 {
+				listed[index] = replacement.To
+			}
 		}
 		expected["repositories"] = append(anyList(changes.Repositories), listed...)
 	}
@@ -57,9 +84,7 @@ func Edit(text string, changes Changes) (string, error) {
 		expected["plugins"] = anyList(changes.Plugins)
 	}
 	if changes.MCPAddress != "" {
-		if edited, err = setMCPAddress(edited, changes.MCPAddress); err != nil {
-			return "", err
-		}
+		edited = setMCPAddress(edited, changes.MCPAddress)
 		table, present := expected["mcp"].(map[string]any)
 		if !present {
 			table = map[string]any{}
@@ -105,6 +130,14 @@ func anyList[Element any](elements []Element) []any {
 	return list
 }
 
+func quotedValues(values []string) []string {
+	quoted := make([]string, len(values))
+	for index, value := range values {
+		quoted[index] = tomlValue(value)
+	}
+	return quoted
+}
+
 func tomlValue(value any) string {
 	var encoded bytes.Buffer
 	_ = toml.NewEncoder(&encoded).Encode(map[string]any{"value": value})
@@ -113,20 +146,29 @@ func tomlValue(value any) string {
 
 type span struct{ start, end int }
 
+type listEntry struct {
+	span
+	comma int
+}
+
+type assignedValue struct {
+	span
+	entries []listEntry
+}
+
 type outline struct {
-	values    map[string]span
+	values    map[string]assignedValue
 	tableEnds map[string]int
 }
 
 var (
 	headerPattern     = regexp.MustCompile(`^[ \t]*(\[\[?)([^\]]*)\]`)
 	assignmentPattern = regexp.MustCompile(`^[ \t]*([^=#\[\s][^=]*?)[ \t]*=[ \t]*`)
-	stringPattern     = regexp.MustCompile(`"(?:\\.|[^"\\])*"|'[^']*'`)
 	keyDecoration     = strings.NewReplacer(`"`, "", `'`, "", " ", "", "\t", "")
 )
 
-func outlineOf(text string) (outline, error) {
-	found := outline{values: map[string]span{}, tableEnds: map[string]int{}}
+func outlineOf(text string) outline {
+	found := outline{values: map[string]assignedValue{}, tableEnds: map[string]int{}}
 	table := ""
 	for offset := 0; offset < len(text); {
 		lineEnd := endOfLine(text, offset)
@@ -142,17 +184,89 @@ func outlineOf(text string) (outline, error) {
 			if table != "" {
 				name = table + "." + name
 			}
-			value, next, ended := valueAt(text, offset+assignment[1])
-			if !ended {
-				return outline{}, fmt.Errorf("cannot tell where the value of %s ends", name)
-			}
+			value := scanValue(text, offset+assignment[1])
 			found.values[name] = value
-			offset = next
+			offset = endOfLine(text, value.end)
 			continue
 		}
 		offset = lineEnd
 	}
-	return found, nil
+	return found
+}
+
+func scanValue(text string, start int) assignedValue {
+	found := assignedValue{span: span{start, start}}
+	depth := 0
+	unread := listEntry{span: span{-1, -1}, comma: -1}
+	entry := unread
+	keep := func(comma int) {
+		if entry.start >= 0 {
+			entry.comma = comma
+			found.entries = append(found.entries, entry)
+		}
+		entry = unread
+	}
+	for offset := start; offset < len(text); {
+		next := offset + 1
+		switch character := text[offset]; character {
+		case ' ', '\t', '\r':
+		case '\n':
+			if depth == 0 {
+				return found
+			}
+		case '#':
+			if depth == 0 {
+				return found
+			}
+			next = endOfLine(text, offset)
+		default:
+			if character == '"' || character == '\'' {
+				next = endOfString(text, offset)
+			}
+			if character == ']' || character == '}' {
+				depth--
+				if depth == 0 {
+					keep(-1)
+				}
+			}
+			switch {
+			case depth == 1 && character == ',':
+				keep(offset)
+			case depth >= 1:
+				if entry.start < 0 {
+					entry.start = offset
+				}
+				entry.end = next
+			}
+			if character == '[' || character == '{' {
+				depth++
+			}
+			found.end = next
+		}
+		offset = next
+	}
+	return found
+}
+
+func endOfString(text string, start int) int {
+	quote := text[start]
+	delimiter := text[start : start+1]
+	if triple := strings.Repeat(delimiter, 3); strings.HasPrefix(text[start:], triple) {
+		delimiter = triple
+	}
+	for offset := start + len(delimiter); offset < len(text); offset++ {
+		switch {
+		case quote == '"' && text[offset] == '\\':
+			offset++
+		case strings.HasPrefix(text[offset:], delimiter):
+			end := offset + len(delimiter)
+			for len(delimiter) == 3 && end < len(text) && text[end] == quote {
+				end++
+			}
+			return end
+		}
+	}
+	return len(text)
 }
 
 func endOfLine(text string, offset int) int {
@@ -162,88 +276,178 @@ func endOfLine(text string, offset int) int {
 	return len(text)
 }
 
-func valueAt(text string, start int) (value span, next int, ended bool) {
-	for end := start; end <= len(text); end++ {
-		next = endOfLine(text, end)
-		rest := strings.TrimLeft(text[end:next], " \t\r\n")
-		if rest != "" && !strings.HasPrefix(rest, "#") {
-			continue
-		}
-		if _, err := decodeTables("value = " + text[start:end]); err == nil {
-			return span{start, start + len(strings.TrimRight(text[start:end], " \t\r\n"))}, next, true
-		}
+func startOfLine(text string, offset int) int {
+	return strings.LastIndexByte(text[:offset], '\n') + 1
+}
+
+func isBlank(text string) bool {
+	return strings.Trim(text, " \t") == ""
+}
+
+func lineBreakOf(text string) string {
+	if strings.Contains(text, "\r\n") {
+		return "\r\n"
 	}
-	return span{}, 0, false
+	return "\n"
 }
 
 func replace(text string, replaced span, with string) string {
 	return text[:replaced.start] + with + text[replaced.end:]
 }
 
+func insert(text string, position int, added string) string {
+	return replace(text, span{position, position}, added)
+}
+
 func prependAssignment(text, key string, value []string) string {
-	return key + " = " + tomlValue(value) + "\n" + text
+	return key + " = " + tomlValue(value) + lineBreakOf(text) + text
+}
+
+func listNamed(text, key string) (list assignedValue, present bool, err error) {
+	list, present = outlineOf(text).values[key]
+	if present && !strings.HasPrefix(text[list.start:], "[") {
+		return list, true, fmt.Errorf("%s is not written as a list in brackets", key)
+	}
+	return list, present, nil
+}
+
+func entryValue(text string, entry listEntry) any {
+	// The entry is a piece of a list that has already been decoded.
+	decoded, _ := decodeTables("value = " + text[entry.start:entry.end])
+	return decoded["value"]
 }
 
 func setPlugins(text string, plugins []string) (string, error) {
-	found, err := outlineOf(text)
-	if err != nil {
+	list, present, err := listNamed(text, "plugins")
+	switch {
+	case err != nil:
 		return "", err
-	}
-	value, present := found.values["plugins"]
-	if !present {
+	case !present:
 		return prependAssignment(text, "plugins", plugins), nil
 	}
-	if strings.Contains(stringPattern.ReplaceAllString(text[value.start:value.end], ""), "#") {
-		return "", errors.New("the plugins list has a comment in it, which rewriting it would lose")
+	turnedOff := func(entry listEntry) bool {
+		name, _ := entryValue(text, entry).(string)
+		return !slices.Contains(plugins, name)
 	}
-	return replace(text, value, tomlValue(plugins)), nil
+	for index := slices.IndexFunc(list.entries, turnedOff); index >= 0; index = slices.IndexFunc(list.entries, turnedOff) {
+		text = removeEntry(text, list, index)
+		list = outlineOf(text).values["plugins"]
+	}
+	var kept []any
+	for _, entry := range list.entries {
+		kept = append(kept, entryValue(text, entry))
+	}
+	for _, name := range plugins {
+		if !slices.Contains(kept, any(name)) {
+			text = appendEntry(text, outlineOf(text).values["plugins"], tomlValue(name))
+		}
+	}
+	return text, nil
 }
 
-func addRepositories(text string, repositories []string, replaceAll bool) (string, error) {
-	found, err := outlineOf(text)
-	if err != nil {
-		return "", err
-	}
-	value, present := found.values["repositories"]
+func editRepositories(text string, changes Changes, placeholderOnly bool) (string, error) {
+	list, present, err := listNamed(text, "repositories")
 	switch {
+	case err != nil:
+		return "", err
 	case !present:
-		return prependAssignment(text, "repositories", repositories), nil
-	case replaceAll:
-		return replace(text, value, tomlValue(append([]string{}, repositories...))), nil
+		return prependAssignment(text, "repositories", changes.Repositories), nil
 	}
-	listed := text[value.start:value.end]
-	if !strings.HasPrefix(listed, "[") {
-		return "", errors.New("repositories is not written as a list in brackets")
+	for _, replacement := range changes.Replacements {
+		list = outlineOf(text).values["repositories"]
+		for _, entry := range list.entries {
+			if entryValue(text, entry) == replacement.From {
+				text = replace(text, entry.span, tomlValue(replacement.To))
+				break
+			}
+		}
 	}
-	quoted := make([]string, len(repositories))
-	for index, repository := range repositories {
-		quoted[index] = tomlValue(repository)
+	list = outlineOf(text).values["repositories"]
+	added := quotedValues(changes.Repositories)
+	switch {
+	case placeholderOnly && len(added) == 0:
+		return removeEntry(text, list, 0), nil
+	case placeholderOnly:
+		text = replace(text, list.entries[0].span, added[0])
+		for _, repository := range added[1:] {
+			text = appendEntry(text, outlineOf(text).values["repositories"], repository)
+		}
+		return text, nil
+	case len(added) > 0:
+		return prependEntries(text, list, added), nil
 	}
+	return text, nil
+}
+
+func removeEntry(text string, list assignedValue, index int) string {
+	entry := list.entries[index]
+	removed := entry.span
+	if entry.comma >= 0 {
+		removed.end = entry.comma + 1
+	}
+	removed.end = len(text) - len(strings.TrimLeft(text[removed.end:], " \t"))
+	lineStart, lineEnd := startOfLine(text, removed.start), endOfLine(text, removed.end)
+	switch {
+	case isBlank(text[lineStart:removed.start]) && strings.TrimRight(text[removed.end:lineEnd], "\r\n") == "":
+		removed = span{lineStart, lineEnd}
+	case entry.comma < 0 && index > 0 && isBlank(text[list.entries[index-1].comma+1:entry.start]):
+		removed = span{list.entries[index-1].comma, entry.end}
+	}
+	return replace(text, removed, "")
+}
+
+func appendEntry(text string, list assignedValue, added string) string {
+	if len(list.entries) == 0 {
+		return prependEntries(text, list, []string{added})
+	}
+	last := list.entries[len(list.entries)-1]
+	listed := text[list.start:list.end]
 	if !strings.Contains(listed, "\n") {
-		entries := strings.Join(quoted, ", ")
-		if strings.TrimSpace(listed[1:len(listed)-1]) != "" {
+		return insert(text, last.end, ", "+added)
+	}
+	indentation := text[startOfLine(text, last.start):last.start]
+	if !isBlank(indentation) {
+		indentation = entryIndentation(listed)
+	}
+	line := lineBreakOf(text) + indentation + added
+	after := last.comma + 1
+	if last.comma < 0 {
+		text = insert(text, last.end, ",")
+		after = last.end + 1
+	} else {
+		line += ","
+	}
+	rest := text[after:endOfLine(text, after)]
+	if trimmed := strings.TrimSpace(rest); trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		after += len(strings.TrimRight(rest, "\r\n"))
+	}
+	return insert(text, after, line)
+}
+
+func prependEntries(text string, list assignedValue, added []string) string {
+	listed := text[list.start:list.end]
+	if !strings.Contains(listed, "\n") {
+		entries := strings.Join(added, ", ")
+		if len(list.entries) > 0 {
 			entries += ", "
 		}
-		return replace(text, span{value.start + 1, value.start + 1}, entries), nil
+		return insert(text, list.start+1, entries)
 	}
 
-	lineBreak := "\n"
-	if strings.Contains(listed, "\r\n") {
-		lineBreak = "\r\n"
-	}
+	lineBreak := lineBreakOf(text)
 	indentation := entryIndentation(listed)
-	var added strings.Builder
-	for _, entry := range quoted {
-		added.WriteString(lineBreak + indentation + entry + ",")
+	var lines strings.Builder
+	for _, entry := range added {
+		lines.WriteString(lineBreak + indentation + entry + ",")
 	}
-	position := value.start + 1
+	position := list.start + 1
 	bracketLine := text[position:endOfLine(text, position)]
 	if rest := strings.TrimSpace(bracketLine); rest == "" || strings.HasPrefix(rest, "#") {
 		position += len(strings.TrimRight(bracketLine, "\r\n"))
 	} else {
-		added.WriteString(lineBreak + indentation)
+		lines.WriteString(lineBreak + indentation)
 	}
-	return replace(text, span{position, position}, added.String()), nil
+	return insert(text, position, lines.String())
 }
 
 func entryIndentation(list string) string {
@@ -256,21 +460,19 @@ func entryIndentation(list string) string {
 	return "  "
 }
 
-func setMCPAddress(text, address string) (string, error) {
-	found, err := outlineOf(text)
-	if err != nil {
-		return "", err
-	}
+func setMCPAddress(text, address string) string {
+	found := outlineOf(text)
 	if value, present := found.values["mcp.address"]; present {
-		return replace(text, value, tomlValue(address)), nil
+		return replace(text, value.span, tomlValue(address))
 	}
-	line := "address = " + tomlValue(address) + "\n"
+	lineBreak := lineBreakOf(text)
+	line := "address = " + tomlValue(address) + lineBreak
 	position, present := found.tableEnds["mcp"]
 	if !present {
-		position, line = len(text), "\n[mcp]\n"+line
+		position, line = len(text), lineBreak+"[mcp]"+lineBreak+line
 	}
 	if position > 0 && text[position-1] != '\n' {
-		line = "\n" + line
+		line = lineBreak + line
 	}
-	return replace(text, span{position, position}, line), nil
+	return insert(text, position, line)
 }

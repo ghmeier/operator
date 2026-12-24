@@ -22,6 +22,7 @@ type offeredPlugin struct {
 
 func (offered offeredPlugin) Name() string                    { return offered.name }
 func (offered offeredPlugin) Flags(*flag.FlagSet)             {}
+func (offered offeredPlugin) ProviderTables() []string        { return offered.tables }
 func (offered offeredPlugin) Description() plugin.Description { return offered.description }
 
 func (offered offeredPlugin) Setup(host *plugin.Host) error {
@@ -168,16 +169,15 @@ func TestSetupQuestionsKeepTheOrderOfThePluginsAndLeaveOnOnesTheyDoNotOffer(t *t
 }
 
 func TestSetupQuestionsDoNotAddARepositoryThatCannotBeUsedOrIsListed(t *testing.T) {
-	_, directory := cloneInHome(t, "copy", "Acme/Storefront")
 	missing := filepath.Join(t.TempDir(), "missing")
 	cases := map[string]struct {
 		typed    string
 		expected string
 	}{
-		"no such directory":              {missing, "there is no such directory. Clone there"},
-		"neither a name nor a directory": {"storefront", `must be written as "owner/name"`},
+		"no such directory":              {missing, "there is no such directory. Type the directory of a clone"},
+		"neither a name nor a directory": {"storefront", "Type owner/name, or a directory"},
 		"listed under another spelling":  {"ACME/STOREFRONT", "is listed already"},
-		"listed, typed as its directory": {directory, "Acme/Storefront is listed already"},
+		"a page inside a repository":     {"https://example.test/acme/reports/pull/5", "does not name a repository"},
 	}
 
 	for name, test := range cases {
@@ -208,6 +208,9 @@ func TestSetupQuestionsReadARelativeDirectoryFromTheWorkingDirectory(t *testing.
 
 func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 	target := existingConfiguration(t, existingText)
+	if err := os.Chmod(target, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
@@ -217,7 +220,7 @@ func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 
 	pointed, linkErr := os.Readlink(link)
 	info, err := os.Stat(target)
-	if linkErr != nil || err != nil || pointed != target || info.Mode().Perm() != 0o600 || !strings.Contains(textOf(t, target), "acme/reports") {
+	if linkErr != nil || err != nil || pointed != target || info.Mode().Perm() != 0o640 || !strings.Contains(textOf(t, target), "acme/reports") {
 		t.Fatalf("link = %q (%v), mode = %v (%v), file:\n%s", pointed, linkErr, info.Mode(), err, textOf(t, target))
 	}
 }
@@ -249,14 +252,152 @@ func TestSetupQuestionsLeaveAFileThatChangedWhileTheyWereAsked(t *testing.T) {
 	}
 }
 
-func TestSetupQuestionsShowWhatToPasteWhenTheFileCannotBeEdited(t *testing.T) {
-	const text = "plugins = [\n  \"pull_requests\", # keep\n]\n"
+func TestSetupQuestionsSayWhatToChangeByHandWhenTheFileCannotBeEdited(t *testing.T) {
+	const text = "mcp = {}\n"
 	path := existingConfiguration(t, text)
 
 	output, _ := answer(t, path, typedAnswers("2", "", ""), starterPlugin, vegetables)
 
-	if textOf(t, path) != text || !strings.Contains(output, "Could not edit "+path+" safely") || !strings.Contains(output, `  plugins = ["pull_requests", "vegetables"]`) {
+	if textOf(t, path) != text || !strings.Contains(output, "Could not edit "+path+" safely") || !strings.Contains(output, `make plugins read: plugins = ["pull_requests", "vegetables"]`) {
 		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+	}
+}
+
+func TestSetupQuestionsDoNotReplaceAReadOnlyFileAndNameIt(t *testing.T) {
+	target := existingConfiguration(t, existingText)
+	if err := os.Chmod(target, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	output, _ := answer(t, link, typedAnswers("", "acme/reports", "", "y"), starterPlugin)
+
+	resolved, err := filepath.EvalSymlinks(target)
+	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `Add "acme/reports"`) {
+		t.Fatalf("error = %v, file:\n%s\noutput:\n%s", err, textOf(t, target), output)
+	}
+}
+
+func TestSetupNamesTheTargetOfALinkToAFileThatDoesNotExist(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "dotfiles", "config.toml")
+	link := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	output, problems := answer(t, link, typedAnswers(""), starterPlugin)
+
+	if !problems || !strings.Contains(output, "is a link to "+target+", which does not exist") {
+		t.Fatalf("problems = %v, output:\n%s", problems, output)
+	}
+}
+
+func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(home)
+	spaced := plugintest.Clone(t, filepath.Join(home, "my store"))
+	relative := plugintest.Clone(t, filepath.Join(home, "git", "fork"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{
+		spaced:   {"origin": "git@example.test:acme/spaced"},
+		relative: {"origin": "git@example.test:acme/fork"},
+	})
+	cases := map[string]struct {
+		typed    string
+		expected string
+	}{
+		"in quotes":                      {"'" + spaced + "'", "~/my store"},
+		"with a trailing slash":          {relative + "/", "~/git/fork"},
+		"with an escaped space":          {home + `/my\ store `, "~/my store"},
+		"a web address":                  {"https://example.test/acme/reports/", "acme/reports"},
+		"an ssh address":                 {"git@example.test:acme/reports.git", "acme/reports"},
+		"a relative clone like a name":   {"git/fork", "~/git/fork"},
+		"a name that is not a directory": {"git/other", "git/other"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, "repositories = []\n")
+
+			output, _ := answer(t, path, typedAnswers("", test.typed, "", "y"), starterPlugin)
+
+			if !slices.Equal(writtenRepositories(loaded(t, path)), []string{test.expected}) {
+				t.Fatalf("repositories = %v, expected %q, output:\n%s", writtenRepositories(loaded(t, path)), test.expected, output)
+			}
+		})
+	}
+}
+
+func TestSetupQuestionsReplaceAListedNameByItsClone(t *testing.T) {
+	_, directory := cloneInHome(t, "copy", "Acme/Storefront")
+	cases := map[string]struct {
+		text    string
+		answers []string
+	}{
+		"listed in the file":   {existingText, []string{"", directory, "", "y"}},
+		"added just before it": {"repositories = []\n", []string{"", "acme/storefront", directory, "", "y"}},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
+
+			output, _ := answer(t, path, typedAnswers(test.answers...), starterPlugin)
+
+			if !slices.Equal(writtenRepositories(loaded(t, path)), []string{"~/copy"}) {
+				t.Fatalf("repositories = %v, output:\n%s", writtenRepositories(loaded(t, path)), output)
+			}
+		})
+	}
+}
+
+func TestSetupQuestionsGiveTheLineForACloneWithOnlyOtherRemotes(t *testing.T) {
+	directory := plugintest.Clone(t, filepath.Join(t.TempDir(), "storefront"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"company": "git@example.test:acme/storefront"}})
+	t.Setenv("HOME", t.TempDir())
+	path := existingConfiguration(t, existingText)
+
+	output, _ := answer(t, path, typedAnswers("", directory, ""), starterPlugin)
+
+	expected := `add this line to repositories in the file: { path = "` + directory + `", remote = "company" },`
+	if !strings.Contains(output, expected) || strings.Contains(output, "take it out") {
+		t.Fatalf("expected %q in:\n%s", expected, output)
+	}
+}
+
+func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testing.T) {
+	cases := map[string]struct {
+		text  string
+		noted bool
+	}{
+		"none listed":        {"plugins = []\n", true},
+		"the plugin has own": {"plugins = []\n[github]\nrepositories = [\"acme/reports\"]\n", false},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
+
+			output, _ := answer(t, path, typedAnswers("1", "", "", "n"), starterPlugin)
+
+			note := strings.Index(output, "so pull_requests has nothing to show")
+			if (note >= 0) != test.noted || note > strings.Index(output, "Write this to") {
+				t.Fatalf("output:\n%s", output)
+			}
+		})
+	}
+}
+
+func TestSetupQuestionsSayThatNothingTickedShowsNothing(t *testing.T) {
+	path := existingConfiguration(t, existingText)
+
+	output, _ := answer(t, path, typedAnswers("1", "", "n"), starterPlugin)
+
+	if !strings.Contains(output, "opr will have nothing to show") {
+		t.Fatalf("output:\n%s", output)
 	}
 }
 

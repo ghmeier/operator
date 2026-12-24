@@ -276,3 +276,29 @@ func TestMoveFromPrsUnlessReadOnlyNamesBothPathsAndLeavesTheConfigurationAloneWh
 		t.Errorf("configuration = %q, want it unchanged", got)
 	}
 }
+
+func TestTheProviderTablesOfAPluginThatIsOffStayInTheFile(t *testing.T) {
+	cases := map[string]string{
+		"pull_requests": "",
+		"requests":      "\n[[github_issues.sources]]\nrepository = \"acme/reports\"\n[[shortcut.sources]]\nrepository = \"acme/reports\"\n",
+	}
+
+	for name, tables := range cases {
+		t.Run(name, func(t *testing.T) {
+			text, err := config.Edit(config.Starter(), config.Changes{Plugins: []string{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := config.Parse("config.toml", text+tables)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = plugin.NewHost("config.toml", file, plugin.Registered())
+
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

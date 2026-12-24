@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -280,6 +281,12 @@ func problemFindings(err error) []Finding {
 func writeStarterIfMissing(path string) (created bool, err error) {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return false, nil
+	}
+	if target, err := os.Readlink(path); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		return false, fmt.Errorf("%s is a link to %s, which does not exist; create that file, or remove the link", path, target)
 	}
 	if err := config.WriteStarter(path); err != nil {
 		return false, err

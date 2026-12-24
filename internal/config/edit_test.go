@@ -53,10 +53,45 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 			changes:  Changes{Plugins: []string{"pull_requests"}, Repositories: []string{"b/two"}},
 			expected: "plugins = [\"pull_requests\"]\nrepositories = [\"b/two\"]\n# notes\n[editor]\nname = \"Editor\"\n",
 		},
-		"plugins over several lines": {
-			text:     "plugins = [\n  \"pull_requests\",\n  \"a#b\",\n] # shown\n",
-			changes:  Changes{Plugins: []string{}},
-			expected: "plugins = [] # shown\n",
+		"the placeholder with notes beside it": {
+			text:     "repositories = [\n  # mine\n  \"your-organization/your-repository\", # change me\n]\n",
+			changes:  Changes{Repositories: []string{"b/two", "b/three"}},
+			expected: "repositories = [\n  # mine\n  \"b/two\", # change me\n  \"b/three\",\n]\n",
+		},
+		"the placeholder taken out from between notes": {
+			text:     "repositories = [\n  # mine\n  \"your-organization/your-repository\", # change me\n]\n",
+			changes:  Changes{},
+			expected: "repositories = [\n  # mine\n  # change me\n]\n",
+		},
+		"an entry replaced by another": {
+			text:     "repositories = [\"a/one\", \"a/two\"] # mine\n",
+			changes:  Changes{Replacements: []Replacement{{From: "a/two", To: "~/git/two"}}},
+			expected: "repositories = [\"a/one\", \"~/git/two\"] # mine\n",
+		},
+		"a plugin added to a list with a comment": {
+			text:     "plugins = [\n  \"pull_requests\" # first\n]\n",
+			changes:  Changes{Plugins: []string{"pull_requests", "events"}},
+			expected: "plugins = [\n  \"pull_requests\", # first\n  \"events\"\n]\n",
+		},
+		"plugins taken out of a list with comments": {
+			text:     "plugins = [\n  # boards\n  \"pull_requests\",\n  \"a#b\", # odd\n  \"events\",\n] # shown\n",
+			changes:  Changes{Plugins: []string{"events"}},
+			expected: "plugins = [\n  # boards\n  # odd\n  \"events\",\n] # shown\n",
+		},
+		"the last plugin of a one line list": {
+			text:     "plugins = [\"pull_requests\", \"events\"]\n",
+			changes:  Changes{Plugins: []string{"pull_requests"}},
+			expected: "plugins = [\"pull_requests\"]\n",
+		},
+		"a file with Windows line endings": {
+			text:     "plugins = [\r\n  \"pull_requests\",\r\n]\r\n",
+			changes:  Changes{Plugins: []string{"pull_requests", "events"}, Repositories: []string{"b/two"}, MCPAddress: address},
+			expected: "repositories = [\"b/two\"]\r\nplugins = [\r\n  \"pull_requests\",\r\n  \"events\",\r\n]\r\n\r\n[mcp]\r\naddress = \"127.0.0.1:7341\"\r\n",
+		},
+		"a byte order mark": {
+			text:     "\ufeffplugins = []\n",
+			changes:  Changes{Plugins: []string{"events"}},
+			expected: "\ufeffplugins = [\"events\"]\n",
 		},
 		"a multi-line string that looks like the key": {
 			text:     "images = \"off\"\n[operator]\ninstructions = \"\"\"\nplugins = [\"x\"]\n[mcp]\n\"\"\"\n",
@@ -102,9 +137,9 @@ func TestEditRefusesAChangeItCannotMakeSafely(t *testing.T) {
 		changes Changes
 		reason  string
 	}{
-		"a plugins list with a comment": {"plugins = [\n  \"pull_requests\", # keep\n]\n", Changes{Plugins: []string{"events"}}, "comment"},
-		"an mcp table written inline":   {"mcp = {}\n", Changes{MCPAddress: "127.0.0.1:7341"}, "not be valid"},
-		"a result that does not load":   {"", Changes{Repositories: []string{"not a repository"}}, "owner/name"},
+		"a quoted table name that reads like mcp": {"[\"m cp\"]\naddress = \"x\"\n", Changes{MCPAddress: "127.0.0.1:7341"}, "more than what was asked"},
+		"an mcp table written inline":             {"mcp = {}\n", Changes{MCPAddress: "127.0.0.1:7341"}, "not be valid"},
+		"a result that does not load":             {"", Changes{Repositories: []string{"not a repository"}}, "owner/name"},
 	}
 
 	for name, test := range cases {
@@ -150,12 +185,24 @@ func TestEditOfTheStarterGivesAFileWithTheChoices(t *testing.T) {
 	}
 }
 
-func TestTheLinesOfChangesAreTOMLThatSaysThem(t *testing.T) {
-	changes := Changes{Plugins: []string{"events"}, Repositories: []string{"acme/reports"}, MCPAddress: "127.0.0.1:7341"}
+func TestTheLinesOfChangesSayWhatToPutWithoutWritingASecondTableOrList(t *testing.T) {
+	changes := Changes{
+		Plugins:      []string{"events"},
+		Repositories: []string{"acme/reports"},
+		Replacements: []Replacement{{From: "acme/storefront", To: "~/git/storefront"}},
+		MCPAddress:   "127.0.0.1:7341",
+	}
 
-	file, err := Parse("config.toml", changes.Lines())
+	lines := changes.Lines()
 
-	if err != nil || !slices.Equal(file.Plugins, changes.Plugins) || file.Repositories[0].Name != changes.Repositories[0] || file.MCP.Address != changes.MCPAddress {
-		t.Fatalf("error = %v, lines:\n%s", err, changes.Lines())
+	for _, value := range []string{changes.Plugins[0], changes.Repositories[0], changes.Replacements[0].From, changes.Replacements[0].To, changes.MCPAddress} {
+		if !strings.Contains(lines, value) {
+			t.Fatalf("expected %q in:\n%s", value, lines)
+		}
+	}
+	for _, line := range strings.Split(lines, "\n") {
+		if strings.HasPrefix(line, "repositories =") || strings.HasPrefix(line, "[mcp]") {
+			t.Fatalf("a line that would repeat a key or table:\n%s", lines)
+		}
 	}
 }
