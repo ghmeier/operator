@@ -4,7 +4,7 @@ status: active
 tags: [configuration, host]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Review and land steps 2 and 3, which are being built.
+next_step: Merge pull request 106 when CI passes, then open and land step 2 from the local branch plans-shared.
 ---
 
 # Name repositories once, and see every configuration error at once
