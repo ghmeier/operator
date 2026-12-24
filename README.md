@@ -11,8 +11,11 @@ On macOS or Linux, with [Homebrew](https://brew.sh):
 brew install --cask ghmeier/tap/opr
 ```
 
-Or download the archive for your machine from the [releases](https://github.com/ghmeier/operator/releases), put `opr`
-on your `PATH`, and install [`gh`](https://cli.github.com), which Homebrew does for you.
+That installs `opr`, [`gh`](https://cli.github.com), and the two programs some plugins use,
+[`ase`](https://github.com/ghmeier/agent-session) for agent sessions and [`apl`](https://github.com/ghmeier/agent-plan)
+for plans. Without Homebrew, download the archive for your machine from the
+[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`; add `ase` and `apl`
+if you want them.
 
 ## Set up
 
@@ -21,8 +24,13 @@ gh auth login
 opr --setup
 ```
 
-`opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to
-fix. List the directories of your clones in the file and run it again until it reports no problems:
+`opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to fix.
+It then runs `ase setup --check` and `apl setup --check`, which look at the plugins and permissions that Claude Code and
+Codex need. In a terminal it offers to run `ase setup` or `apl setup` for whichever is incomplete. If you agree, it
+installs their plugin in Claude Code and Codex, and asks before letting either run it without your permission. An
+incomplete `ase` or `apl` does not make `opr --setup` fail.
+
+List the directories of your clones in the file and run it again until it reports no problems:
 
 ```toml
 plugins = ["pull_requests"]

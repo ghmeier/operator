@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentsessions"
 )
@@ -16,6 +17,14 @@ const (
 
 func init() {
 	agentsessions.RegisterExchange(exchange{})
+	plugin.RegisterSetupProgram(plugin.SetupProgram{
+		Name:           program,
+		Install:        "brew install --cask ghmeier/tap/ase",
+		Update:         "brew upgrade --cask ghmeier/tap/ase, or the way you installed it",
+		CheckCommand:   []string{program, "setup", "--check"},
+		SetupCommand:   []string{program, "setup"},
+		UnknownCommand: `there is no command "setup"`,
+	})
 }
 
 type exchange struct{}

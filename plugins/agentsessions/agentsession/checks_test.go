@@ -1,8 +1,13 @@
 package agentsession
 
 import (
+	"context"
 	"errors"
+	"io"
+	"os/exec"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -50,5 +55,39 @@ func TestChecksReportWhetherAseIsInstalledAndCanListSessions(t *testing.T) {
 				t.Fatalf("severities = %v, ran %q", severities, *runs)
 			}
 		})
+	}
+}
+
+func TestSetupRunsAseSetupCommandsAndRecognizesAnAseTooOldForThem(t *testing.T) {
+	originalLookPath, originalCombined, originalAttached := shell.LookPath, shell.RunCombined, shell.RunAttached
+	t.Cleanup(func() {
+		shell.LookPath, shell.RunCombined, shell.RunAttached = originalLookPath, originalCombined, originalAttached
+	})
+	shell.LookPath = func(program string) (string, error) { return "/bin/" + program, nil }
+	var runs []string
+	shell.RunAttached = func(_ io.Reader, _, _ io.Writer, arguments ...string) error {
+		runs = append(runs, strings.Join(arguments, " "))
+		return nil
+	}
+	answers := []struct {
+		output string
+		err    error
+	}{
+		{"a step is missing", &exec.ExitError{}},
+		{`ase: there is no command "setup"; run ase help`, &exec.ExitError{}},
+	}
+	var output strings.Builder
+
+	for _, answer := range answers {
+		shell.RunCombined = func(_ context.Context, arguments ...string) ([]byte, error) {
+			runs = append(runs, strings.Join(arguments, " "))
+			return []byte(answer.output), answer.err
+		}
+		plugin.SetUpPrograms(plugin.SetupStreams{Input: strings.NewReader("y\n"), Output: &output, Interactive: true})
+	}
+
+	expected := []string{"ase setup --check", "ase setup", "ase setup --check"}
+	if !slices.Equal(runs, expected) || !strings.Contains(output.String(), "too old") {
+		t.Fatalf("ran %q, expected %q, printed %q", runs, expected, output.String())
 	}
 }
