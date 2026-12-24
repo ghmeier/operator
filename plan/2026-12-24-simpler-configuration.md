@@ -1,10 +1,9 @@
 ---
 title: Name repositories once, and see every configuration error at once
-status: active
+status: completed
 tags: [configuration, host]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Merge pull request 107 when CI passes, then complete this plan.
 ---
 
 # Name repositories once, and see every configuration error at once
