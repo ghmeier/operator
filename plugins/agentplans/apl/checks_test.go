@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/setupprogramtest"
 	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentplans"
 )
 
 func stubApl(t *testing.T, installed bool, version string, versionError error) {
@@ -111,6 +113,19 @@ func TestChecksWarnInsteadOfFailingWhenTheVersionCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestExternalDocumentsUseNoProgramToSetUp(t *testing.T) {
+	documents, err := newExternal(agentplans.DocumentsSettings{Command: []string{"plans"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	programs := documents.(plugin.UsingPrograms).SetupPrograms()
+
+	if len(programs) != 0 {
+		t.Fatalf("programs = %+v", programs)
+	}
+}
+
 func TestSetupRunsAplSetupCommandsAndRecognizesAnAplTooOldForThem(t *testing.T) {
 	originalLookPath, originalCombined, originalAttached := shell.LookPath, shell.RunCombined, shell.RunAttached
 	t.Cleanup(func() {
@@ -130,13 +145,18 @@ func TestSetupRunsAplSetupCommandsAndRecognizesAnAplTooOldForThem(t *testing.T) 
 		{`error: unknown command 'setup'`, &exec.ExitError{}},
 	}
 	var output strings.Builder
+	documents, err := newApl(agentplans.DocumentsSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	programs := documents.(plugin.UsingPrograms).SetupPrograms()
 
 	for _, answer := range answers {
 		shell.RunCombined = func(_ context.Context, arguments ...string) ([]byte, error) {
 			runs = append(runs, strings.Join(arguments, " "))
 			return []byte(answer.output), answer.err
 		}
-		plugin.SetUpPrograms(plugin.SetupStreams{Input: strings.NewReader("y\n"), Output: &output, Interactive: true})
+		output.WriteString(setupprogramtest.Run(t, programs, "y\n"))
 	}
 
 	expected := []string{"apl setup --check", "apl setup", "apl setup --check"}

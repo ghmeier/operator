@@ -21,7 +21,7 @@ type agentPlansPlugin struct{}
 func (*agentPlansPlugin) Name() string { return pluginName }
 
 func (*agentPlansPlugin) Description() string {
-	return "a board of the plans, research notes, and handoffs in local checkouts; needs directories in repositories at the top of the file that have documents, or [agent_plans] repositories, and the apl program or the program of a documents provider."
+	return "a board of the plans, research notes, and handoffs in local checkouts; needs directories in repositories at the top of the file that have documents, or [agent_plans] repositories, and a program that keeps the documents, which opr --setup offers to install once this is on."
 }
 
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
@@ -39,9 +39,7 @@ func (*agentPlansPlugin) Setup(host *plugin.Host) error {
 	settings.pullRequests = newPullRequestLookup(provider)
 	settings.editor = host.Editor()
 	settings.images = host.Images()
-	for _, check := range settings.documents.Checks() {
-		host.AddCheck(check)
-	}
+	host.AddChecksOf(settings.documents)
 	if len(settings.sharedPaths) > 0 {
 		host.AddCheck(settings.sharedCheckoutsCheck())
 	}

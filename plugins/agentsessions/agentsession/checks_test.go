@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/setupprogramtest"
 	"github.com/ghmeier/operator/internal/shell"
 )
 
@@ -83,7 +84,7 @@ func TestSetupRunsAseSetupCommandsAndRecognizesAnAseTooOldForThem(t *testing.T) 
 			runs = append(runs, strings.Join(arguments, " "))
 			return []byte(answer.output), answer.err
 		}
-		plugin.SetUpPrograms(plugin.SetupStreams{Input: strings.NewReader("y\n"), Output: &output, Interactive: true})
+		output.WriteString(setupprogramtest.Run(t, exchange{}.SetupPrograms(), "y\n"))
 	}
 
 	expected := []string{"ase setup --check", "ase setup", "ase setup --check"}

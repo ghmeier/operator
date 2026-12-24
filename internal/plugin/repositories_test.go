@@ -33,7 +33,7 @@ func hostWith(t *testing.T, repositories string) (*plugin.Host, error) {
 func setupReport(t *testing.T, path string) string {
 	t.Helper()
 	var report strings.Builder
-	plugin.WriteSetup(&report, path, nil)
+	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, nil)
 	return report.String()
 }
 

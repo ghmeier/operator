@@ -196,6 +196,12 @@ func (apl *fakeApl) InitCommand() string { return "apl init" }
 
 func (apl *fakeApl) Checks() []plugin.Check { return nil }
 
+var missingProgram = plugin.SetupProgram{Name: "missing-documents-program", Install: "install the documents program"}
+
+func (apl *fakeApl) SetupPrograms() []plugin.SetupProgram {
+	return []plugin.SetupProgram{missingProgram}
+}
+
 func hostFor(t *testing.T, paths ...string) *plugin.Host {
 	t.Helper()
 	return hostWithConfiguration(t, `plugins = ["agent_plans"]`+"\n", []plugin.Plugin{&agentPlansPlugin{}}, paths)
@@ -443,7 +449,7 @@ func TestSetupSaysWhichListedDirectoriesHaveNoDocumentsAndNothingAboutRepositori
 	}
 	var report strings.Builder
 
-	problems := plugin.WriteSetup(&report, path, []plugin.Plugin{&agentPlansPlugin{}})
+	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentPlansPlugin{}})
 
 	for _, expected := range []string{"no .apl in " + bare + ",", "Run `apl init` there."} {
 		if !strings.Contains(report.String(), expected) {
@@ -452,6 +458,21 @@ func TestSetupSaysWhichListedDirectoriesHaveNoDocumentsAndNothingAboutRepositori
 	}
 	if problems || strings.Contains(report.String(), "billing") {
 		t.Errorf("report:\n%s", report.String())
+	}
+}
+
+func TestSetupKnowsTheProgramThatKeepsTheDocuments(t *testing.T) {
+	installFakeApl(t, false)
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(sharedConfiguration("acme/storefront")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var report strings.Builder
+
+	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentPlansPlugin{}})
+
+	if !strings.Contains(report.String(), missingProgram.Install) {
+		t.Fatalf("report:\n%s", report.String())
 	}
 }
 

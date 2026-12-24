@@ -16,17 +16,23 @@ import (
 
 type SetupProgram struct {
 	Name           string
+	Purpose        string
 	Install        string
+	InstallCommand []string
 	Update         string
 	CheckCommand   []string
 	SetupCommand   []string
 	UnknownCommand string
+	NeedsOneOf     []string
 }
 
-var setupPrograms []SetupProgram
+type UsingPrograms interface {
+	SetupPrograms() []SetupProgram
+}
 
-func RegisterSetupProgram(program SetupProgram) {
-	setupPrograms = append(setupPrograms, program)
+type pendingSetupProgram struct {
+	plugin  string
+	program SetupProgram
 }
 
 type SetupStreams struct {
@@ -36,19 +42,26 @@ type SetupStreams struct {
 	Interactive bool
 }
 
-func SetUpPrograms(streams SetupStreams) (interrupted bool) {
-	for _, program := range setupPrograms {
-		fmt.Fprintln(streams.Output)
-		if setUpProgram(streams, program) {
+func (host *Host) setUpPrograms(streams SetupStreams) (interrupted bool) {
+	for _, added := range host.setupPrograms {
+		if setUpProgram(streams, added) {
 			return true
 		}
+		fmt.Fprintln(streams.Output)
 	}
 	return false
 }
 
-func setUpProgram(streams SetupStreams, program SetupProgram) (interrupted bool) {
-	if _, err := shell.LookPath(program.Name); err != nil {
-		fmt.Fprintf(streams.Output, "%s is not installed. To install it: %s\n", program.Name, program.Install)
+func setUpProgram(streams SetupStreams, added pendingSetupProgram) (interrupted bool) {
+	program := added.program
+	installedNow := false
+	if !onPath(program.Name) {
+		if installedNow, interrupted = offerInstall(streams, added); !installedNow {
+			return interrupted
+		}
+	}
+	if !program.canBeSetUp() {
+		fmt.Fprintf(streams.Output, "%s needs %s on the PATH to be set up.\n", program.Name, strings.Join(program.NeedsOneOf, " or "))
 		return false
 	}
 	checkLine := strings.Join(program.CheckCommand, " ")
@@ -69,6 +82,8 @@ func setUpProgram(streams SetupStreams, program SetupProgram) (interrupted bool)
 		writeIndented(streams.Output, fmt.Sprintf("%s did not finish within %s.", checkLine, checkTimeLimit))
 	case tooOld:
 		writeIndented(streams.Output, fmt.Sprintf("This %s is too old to check its setup. To update it: %s", program.Name, program.Update))
+	case errors.As(err, &exit) && installedNow:
+		return runSetup(streams, program)
 	case errors.As(err, &exit):
 		return offerSetup(streams, program)
 	case err != nil:
@@ -77,28 +92,72 @@ func setUpProgram(streams SetupStreams, program SetupProgram) (interrupted bool)
 	return false
 }
 
+func (program SetupProgram) canBeSetUp() bool {
+	return len(program.NeedsOneOf) == 0 || slices.ContainsFunc(program.NeedsOneOf, onPath)
+}
+
+func onPath(program string) bool {
+	_, err := shell.LookPath(program)
+	return err == nil
+}
+
+func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, interrupted bool) {
+	program := added.program
+	if !streams.Interactive || len(program.InstallCommand) == 0 || !onPath(program.InstallCommand[0]) {
+		fmt.Fprintf(streams.Output, "%s is not installed. To install it: %s\n", program.Name, program.Install)
+		return false, false
+	}
+	installLine := strings.Join(program.InstallCommand, " ")
+	question := fmt.Sprintf("%s can use %s, which %s. Install it with %s", added.plugin, program.Name, program.Purpose, installLine)
+	if program.canBeSetUp() {
+		question += " and set it up"
+	}
+	if !confirm(streams, question+"?") {
+		return false, false
+	}
+	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.InstallCommand...)
+	switch {
+	case errors.Is(err, shell.ErrInterrupted):
+		return false, true
+	case err != nil:
+		fmt.Fprintf(streams.Output, "%s failed: %v\n", installLine, err)
+		return false, false
+	case !onPath(program.Name):
+		fmt.Fprintf(streams.Output, "%s is installed, but it is not on the PATH.\n", program.Name)
+		return false, false
+	}
+	return true, false
+}
+
 func offerSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	if !streams.Interactive {
 		return false
 	}
-	setupLine := strings.Join(program.SetupCommand, " ")
-	fmt.Fprintf(streams.Output, "Run %s now? [y/N] ", setupLine)
-	answer, err := readLine(streams.Input)
-	if err != nil {
-		fmt.Fprintln(streams.Output)
-	}
-	if !slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer))) {
+	if !confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " "))) {
 		return false
 	}
-	err = shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.SetupCommand...)
+	return runSetup(streams, program)
+}
+
+func runSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
+	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.SetupCommand...)
 	if errors.Is(err, shell.ErrInterrupted) {
 		return true
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		writeIndented(streams.Output, fmt.Sprintf("%s could not run: %v", setupLine, err))
+		writeIndented(streams.Output, fmt.Sprintf("%s could not run: %v", strings.Join(program.SetupCommand, " "), err))
 	}
 	return false
+}
+
+func confirm(streams SetupStreams, question string) bool {
+	fmt.Fprintf(streams.Output, "%s [y/N] ", question)
+	answer, err := readLine(streams.Input)
+	if err != nil {
+		fmt.Fprintln(streams.Output)
+	}
+	return slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer)))
 }
 
 // Reading one byte at a time leaves anything typed after the answer for the program that runs next.

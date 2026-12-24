@@ -86,6 +86,11 @@ func (host *Host) AddChecksOf(value any) {
 			host.AddCheck(check)
 		}
 	}
+	if using, isUsing := value.(UsingPrograms); isUsing {
+		for _, program := range using.SetupPrograms() {
+			host.setupPrograms = append(host.setupPrograms, pendingSetupProgram{plugin: host.current, program: program})
+		}
+	}
 }
 
 func (host *Host) addOwnChecks() {
@@ -193,7 +198,8 @@ func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding,
 
 const referenceLine = "Every setting, with comments: opr --reference"
 
-func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) {
+func WriteSetup(streams SetupStreams, path string, available []Plugin) (problems, interrupted bool) {
+	out := streams.Output
 	created, err := writeStarterIfMissing(path)
 	if created {
 		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run opr --setup again)\n\n", path)
@@ -212,11 +218,14 @@ func WriteSetup(out io.Writer, path string, available []Plugin) (problems bool) 
 		writeFindings(out, problemFindings(err))
 		problems = true
 	} else {
+		if host.setUpPrograms(streams) {
+			return false, true
+		}
 		problems = host.writeReport(out)
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, referenceLine)
-	return problems
+	return problems, false
 }
 
 func problemFindings(err error) []Finding {

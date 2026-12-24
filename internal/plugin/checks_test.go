@@ -244,7 +244,7 @@ func TestSetupWritesTheStarterWhenThereIsNoFileAndSaysSo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opr", "config.toml")
 	var output bytes.Buffer
 
-	WriteSetup(&output, path, nil)
+	WriteSetup(SetupStreams{Output: &output}, path, nil)
 
 	written, err := os.ReadFile(path)
 	if err != nil || string(written) != config.Starter() {
@@ -262,7 +262,7 @@ func TestSetupLeavesAnExistingFileAsItIs(t *testing.T) {
 	}
 	var output bytes.Buffer
 
-	WriteSetup(&output, path, nil)
+	WriteSetup(SetupStreams{Output: &output}, path, nil)
 
 	written, _ := os.ReadFile(path)
 	if string(written) != text {
@@ -280,7 +280,7 @@ func TestSetupReportsAConfigurationThatDoesNotLoadAsAProblemAndSkipsTheChecks(t 
 	}
 	var output bytes.Buffer
 
-	problems := WriteSetup(&output, path, nil)
+	problems, _ := WriteSetup(SetupStreams{Output: &output}, path, nil)
 
 	if !problems {
 		t.Fatalf("report:\n%s", output.String())
@@ -312,7 +312,7 @@ func TestSetupListsEachPluginsFailureAsItsOwnProblem(t *testing.T) {
 	second := failingPlugin("second", errors.New("[second] is wrong"))
 	var output bytes.Buffer
 
-	problems := WriteSetup(&output, path, []Plugin{first, second})
+	problems, _ := WriteSetup(SetupStreams{Output: &output}, path, []Plugin{first, second})
 
 	expected := "Problems\n  " + path + ": [first] is wrong\n  on two lines\n  " + path + ": [second] is wrong\n"
 	if !problems || !strings.Contains(output.String(), expected) {

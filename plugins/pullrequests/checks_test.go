@@ -23,7 +23,7 @@ func setupReportOf(t *testing.T, provider *fakeProvider, cloneRoot string) strin
 		t.Fatal(err)
 	}
 	var report strings.Builder
-	plugin.WriteSetup(&report, path, []plugin.Plugin{&pullRequestsPlugin{}})
+	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&pullRequestsPlugin{}})
 	return report.String()
 }
 
@@ -114,7 +114,7 @@ func TestSetupSaysNothingAboutTheCloneRootWhenEveryRepositoryHasAListedDirectory
 	}
 	var report strings.Builder
 
-	plugin.WriteSetup(&report, path, []plugin.Plugin{&pullRequestsPlugin{}})
+	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&pullRequestsPlugin{}})
 
 	if strings.Contains(report.String(), cloneRoot) {
 		t.Fatalf("report:\n%s", report.String())
@@ -151,7 +151,7 @@ func TestSetupExpectsNoCloneOfARepositoryListedByNameUnlessThePluginSaysWhereClo
 			}
 			var report strings.Builder
 
-			plugin.WriteSetup(&report, path, []plugin.Plugin{&pullRequestsPlugin{}})
+			plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&pullRequestsPlugin{}})
 
 			if strings.Contains(report.String(), "clone_root") != test.warns {
 				t.Fatalf("report:\n%s", report.String())
