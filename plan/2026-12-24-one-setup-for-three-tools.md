@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Release agent-plan 0.13.0, then agent-session (user decides). Review and merge steps 3 and 4 in operator. Then replace the cloud setup script with the one line.
+next_step: Release agent-plan 0.13.0, then agent-session 0.3.0 (user decides). When the apl cask is in the tap, merge operator 109. Then replace the cloud setup script with the one line.
 ---
 
 # One setup for opr, ase, and apl
