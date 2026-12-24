@@ -120,19 +120,19 @@ func (host *Host) setUp(file *config.File, available []Plugin) []error {
 	for index, plugin := range available {
 		names[index] = plugin.Name()
 	}
-	var enabled []string
+	var listed []string
 	var failures []error
 	for _, name := range file.Plugins {
+		if slices.Contains(listed, name) {
+			failures = append(failures, fmt.Errorf("plugins lists %q more than once", name))
+			continue
+		}
+		listed = append(listed, name)
 		index := slices.Index(names, name)
 		if index < 0 {
 			failures = append(failures, fmt.Errorf("plugins contains unknown plugin %q; registered plugins: %s%s", name, strings.Join(names, ", "), config.RenamedPluginHint(name)))
 			continue
 		}
-		if slices.Contains(enabled, name) {
-			failures = append(failures, fmt.Errorf("plugins lists %q more than once", name))
-			continue
-		}
-		enabled = append(enabled, name)
 		host.current = name
 		if err := available[index].Setup(host); err != nil {
 			failures = append(failures, err)

@@ -197,6 +197,14 @@ func TestNewHostReportsTheFailureOfEveryPluginAndNamesTheFileOnce(t *testing.T) 
 	assertRejectedNamingTheFileOnce(t, err, "[first] is wrong", `unknown plugin "missing"`, `"working" more than once`, "[second] is wrong")
 }
 
+func TestNewHostReportsAnUnknownPluginListedTwiceAsUnknownOnce(t *testing.T) {
+	_, err := buildHost(t, `plugins = ["missing", "missing"]`)
+
+	if err == nil || strings.Count(err.Error(), "unknown plugin") != 1 || !strings.Contains(err.Error(), `"missing" more than once`) {
+		t.Fatalf("error = %v, expected one unknown plugin and one repeated name", err)
+	}
+}
+
 func TestNewHostListsSeveralFailuresUnderTheNameOfTheFile(t *testing.T) {
 	first := failingPlugin("first", errors.New("[first] is wrong"))
 	second := failingPlugin("second", errors.New("[second] is wrong"))
