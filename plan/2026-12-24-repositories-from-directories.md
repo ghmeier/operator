@@ -4,7 +4,7 @@ status: active
 tags: [configuration]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Build it as one pull request, before the next release of opr.
+next_step: Merge the pull request once the second review and CI pass.
 ---
 
 # List repositories by their directories
