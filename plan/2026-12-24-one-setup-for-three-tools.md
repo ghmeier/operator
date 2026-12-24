@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Finish the fixes on the agent-plan stack (claude/apl-setup), review and merge it, then merge agent-session 19. Then steps 3 and 4 in operator.
+next_step: Release agent-plan 0.13.0, then agent-session (user decides). Review and merge steps 3 and 4 in operator. Then replace the cloud setup script with the one line.
 ---
 
 # One setup for opr, ase, and apl
