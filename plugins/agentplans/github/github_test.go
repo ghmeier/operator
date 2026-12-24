@@ -85,6 +85,7 @@ func TestLoginsReadsTheOwnerAndNameFromEveryGitHubRemoteForm(t *testing.T) {
 		"git@github.com:acme/storefront",
 		"https://github.com/acme/storefront.git",
 		"https://github.com/acme/storefront",
+		"https://token@github.com/acme/storefront.git",
 		"ssh://git@github.com/acme/storefront.git",
 	}
 	for _, remote := range remotes {
@@ -99,12 +100,13 @@ func TestLoginsReadsTheOwnerAndNameFromEveryGitHubRemoteForm(t *testing.T) {
 	}
 }
 
-func TestLoginsFailsWithoutCallingGhWhenTheRemoteIsNotOnGitHub(t *testing.T) {
-	stub := stubCommands(t, "git@gitlab.example.test:acme/storefront.git", nil)
+func TestLoginsFailsWithoutCallingGhOrShowingATokenWhenTheRemoteIsNotOnGitHub(t *testing.T) {
+	const token = "secret-token"
+	stub := stubCommands(t, "https://"+token+"@gitlab.example.test/acme/storefront.git", nil)
 
 	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa"})
 
-	if err == nil || !strings.Contains(err.Error(), "gitlab.example.test") || logins != nil {
+	if err == nil || strings.Contains(err.Error(), token) || logins != nil {
 		t.Fatalf("logins = %v, error = %v", logins, err)
 	}
 	if len(stub.gh) != 0 {

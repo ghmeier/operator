@@ -20,7 +20,7 @@ func init() {
 
 type provider struct{}
 
-var remoteAddress = regexp.MustCompile(`^(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$`)
+var remoteAddress = regexp.MustCompile(`^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^/@]+@)?github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$`)
 
 func repositoryOf(directory string) (string, error) {
 	output, err := shell.RunIn(directory, "git", "remote", "get-url", "origin")
@@ -30,7 +30,7 @@ func repositoryOf(directory string) (string, error) {
 	remote := strings.TrimSpace(string(output))
 	match := remoteAddress.FindStringSubmatch(remote)
 	if match == nil {
-		return "", fmt.Errorf("the origin remote %q is not a repository on github.com", remote)
+		return "", errors.New("the origin remote is not a repository on github.com")
 	}
 	return match[1] + "/" + match[2], nil
 }
