@@ -46,8 +46,6 @@ homebrew_casks:
     description: Terminal board for pull requests and other work, built from plugins
     dependencies:
       - formula: gh
-      - cask: ghmeier/tap/ase
-      - cask: ghmeier/tap/apl
     repository:
       owner: ghmeier
       name: homebrew-tap

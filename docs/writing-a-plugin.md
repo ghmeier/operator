@@ -600,11 +600,13 @@ A plugin that can tell, while it is off, that the machine would suit it implemen
 returns findings that suggest turning it on. A plugin with providers keeps them in an
 `AdviceSources`, so each provider registers its own.
 
-A provider whose program has a setup of its own registers it from `init()` with
-`plugin.RegisterSetupProgram`, whether or not its plugin is switched on. The `SetupProgram` names the
-program, how to install and update it, the command that checks its setup, which exits non-zero when
-something is missing, the command that sets it up, and what an older version prints when it has
-neither. `opr --setup` runs the check and, in a terminal, offers to run the setup when the check fails.
+A provider whose program has a setup of its own also implements `SetupPrograms`, which
+`host.AddChecksOf` picks up, or its plugin calls `host.AddSetupProgram` in `Setup`; either way only
+the programs of plugins that are on are known. Each `SetupProgram` says what the program is for, how
+to install and update it, which commands check and set up its setup, what an older version prints when
+it has neither, and which other programs it needs one of. Before the report, `opr --setup` offers in a
+terminal to install a missing program and set it up, or to run the setup of an installed one when the
+check exits non-zero.
 
 ## Shutdown
 

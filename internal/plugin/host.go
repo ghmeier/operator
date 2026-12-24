@@ -97,6 +97,8 @@ type Host struct {
 	gallery     *images.Gallery
 	model       *Model
 
+	setupPrograms []pendingSetupProgram
+
 	repositories []sharedRepository
 	leftOut      []leftOutDirectory
 }

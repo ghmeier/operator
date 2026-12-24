@@ -443,7 +443,7 @@ func TestSetupSaysWhichListedDirectoriesHaveNoDocumentsAndNothingAboutRepositori
 	}
 	var report strings.Builder
 
-	problems := plugin.WriteSetup(&report, path, []plugin.Plugin{&agentPlansPlugin{}})
+	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentPlansPlugin{}})
 
 	for _, expected := range []string{"no .apl in " + bare + ",", "Run `apl init` there."} {
 		if !strings.Contains(report.String(), expected) {

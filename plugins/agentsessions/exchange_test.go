@@ -110,7 +110,7 @@ func TestSetupRunsTheChecksOfAnExchangeWhoseProgramIsMissing(t *testing.T) {
 	}
 	var report strings.Builder
 
-	plugin.WriteSetup(&report, path, []plugin.Plugin{&agentSessionsPlugin{now: time.Now}})
+	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentSessionsPlugin{now: time.Now}})
 
 	if !strings.Contains(report.String(), finding.Text) {
 		t.Fatalf("report:\n%s", report.String())

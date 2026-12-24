@@ -21,14 +21,18 @@ const commandSetting = "[agent_plans] command"
 func init() {
 	agentplans.RegisterDocuments("apl", newApl)
 	agentplans.RegisterDocuments("external", newExternal)
-	plugin.RegisterSetupProgram(plugin.SetupProgram{
-		Name:           "apl",
-		Install:        "brew install --cask ghmeier/tap/apl",
-		Update:         "brew upgrade --cask ghmeier/tap/apl, or the way you installed it",
-		CheckCommand:   []string{"apl", "setup", "--check"},
-		SetupCommand:   []string{"apl", "setup"},
-		UnknownCommand: "unknown command 'setup'",
-	})
+}
+
+var setupProgram = plugin.SetupProgram{
+	Name:           "apl",
+	Purpose:        "keeps the plans, research, and handoffs that the board lists",
+	Install:        "brew install --cask ghmeier/tap/apl",
+	InstallCommand: []string{"brew", "install", "--cask", "ghmeier/tap/apl"},
+	Update:         "brew upgrade --cask ghmeier/tap/apl, or the way you installed it",
+	CheckCommand:   []string{"apl", "setup", "--check"},
+	SetupCommand:   []string{"apl", "setup"},
+	UnknownCommand: "unknown command 'setup'",
+	NeedsOneOf:     []string{"claude", "codex"},
 }
 
 type commandDocuments struct {
@@ -37,6 +41,7 @@ type commandDocuments struct {
 	initCommand   string
 	statusRefusal string
 	checks        []plugin.Check
+	setupPrograms []plugin.SetupProgram
 }
 
 func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error) {
@@ -49,6 +54,7 @@ func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error)
 		initCommand:   "apl init",
 		statusRefusal: "changing a status needs apl " + minimumStatusVersion.String() + " or later",
 		checks:        aplChecks(),
+		setupPrograms: []plugin.SetupProgram{setupProgram},
 	}, nil
 }
 
@@ -201,3 +207,7 @@ func (documents commandDocuments) Directory() string   { return documents.direct
 func (documents commandDocuments) InitCommand() string { return documents.initCommand }
 
 func (documents commandDocuments) Checks() []plugin.Check { return documents.checks }
+
+func (documents commandDocuments) SetupPrograms() []plugin.SetupProgram {
+	return documents.setupPrograms
+}

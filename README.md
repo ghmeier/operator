@@ -11,11 +11,10 @@ On macOS or Linux, with [Homebrew](https://brew.sh):
 brew install --cask ghmeier/tap/opr
 ```
 
-That installs `opr`, [`gh`](https://cli.github.com), and the two programs some plugins use,
-[`ase`](https://github.com/ghmeier/agent-session) for agent sessions and [`apl`](https://github.com/ghmeier/agent-plan)
-for plans. Without Homebrew, download the archive for your machine from the
-[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`; add `ase` and `apl`
-if you want them.
+That installs `opr` and [`gh`](https://cli.github.com). If a plugin you turn on uses
+[`ase`](https://github.com/ghmeier/agent-session) (agent sessions) or [`apl`](https://github.com/ghmeier/agent-plan)
+(plans), `opr --setup` offers to install it. Without Homebrew, download the archive for your machine from the
+[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`.
 
 ## Set up
 
@@ -25,10 +24,10 @@ opr --setup
 ```
 
 `opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to fix.
-It then runs `ase setup --check` and `apl setup --check`, which look at the plugins and permissions that Claude Code and
-Codex need. In a terminal it offers to run `ase setup` or `apl setup` for whichever is incomplete. If you agree, it
-installs their plugin in Claude Code and Codex, and asks before letting either run it without your permission. An
-incomplete `ase` or `apl` does not make `opr --setup` fail.
+If a plugin you turned on uses `ase` or `apl`, it first offers, in a terminal, to install it and to run `ase setup` or
+`apl setup`, which add their plugin to Claude Code and Codex and ask before letting either run it without your
+permission. `agent_plans` needs `apl` to list anything, so setup reports a missing `apl` as a problem;
+everything else works without either.
 
 List the directories of your clones in the file and run it again until it reports no problems:
 
@@ -101,7 +100,7 @@ Add a plugin's name to `plugins` and, where it needs settings of its own, fill i
 | --- | --- | --- |
 | `pull_requests` | The pull request board. On by default. | `gh` |
 | `requests` | GitHub issues and Shortcut stories. `n` starts an agent session on one. | `gh`, or `short` for Shortcut |
-| `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan), and `apl init` in your clones |
+| `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan) |
 | `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, and `H` hands off one at its usage limit. | `claude` or `codex` |
 | `workflows` | CI runs, logs, and merge queues. `x` starts or reruns a workflow. | `gh` |
 | `events` | A searchable history of what changed on the boards. | |

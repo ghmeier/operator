@@ -17,17 +17,23 @@ const (
 
 func init() {
 	agentsessions.RegisterExchange(exchange{})
-	plugin.RegisterSetupProgram(plugin.SetupProgram{
+}
+
+type exchange struct{}
+
+func (exchange) SetupPrograms() []plugin.SetupProgram {
+	return []plugin.SetupProgram{{
 		Name:           program,
+		Purpose:        "messages your sessions, also those on your other devices",
 		Install:        "brew install --cask ghmeier/tap/ase",
+		InstallCommand: []string{"brew", "install", "--cask", "ghmeier/tap/ase"},
 		Update:         "brew upgrade --cask ghmeier/tap/ase, or the way you installed it",
 		CheckCommand:   []string{program, "setup", "--check"},
 		SetupCommand:   []string{program, "setup"},
 		UnknownCommand: `there is no command "setup"`,
-	})
+		NeedsOneOf:     []string{"claude", "codex"},
+	}}
 }
-
-type exchange struct{}
 
 func (exchange) Available() bool {
 	_, err := shell.LookPath(program)

@@ -104,13 +104,12 @@ func main() {
 	}
 	if *setup {
 		fmt.Println("opr", version)
-		problems := plugin.WriteSetup(os.Stdout, path, plugin.Registered())
-		interrupted := plugin.SetUpPrograms(plugin.SetupStreams{
+		problems, interrupted := plugin.WriteSetup(plugin.SetupStreams{
 			Input:       os.Stdin,
 			Output:      os.Stdout,
 			ErrorOutput: os.Stderr,
 			Interactive: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())),
-		})
+		}, path, plugin.Registered())
 		if interrupted {
 			os.Exit(130)
 		}
