@@ -24,10 +24,11 @@ gh auth login
 opr --setup
 ```
 
-`opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to
-fix. It then runs `ase setup --check` and `apl setup --check`, which look at the plugins and permissions that Claude Code
-and Codex need. In a terminal it offers to run `ase setup` or `apl setup` for whichever is incomplete; only those change
-anything, and they ask first. An incomplete `ase` or `apl` does not make `opr --setup` fail.
+`opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to fix.
+It then runs `ase setup --check` and `apl setup --check`, which look at the plugins and permissions that Claude Code and
+Codex need. In a terminal it offers to run `ase setup` or `apl setup` for whichever is incomplete. If you agree, it
+installs their plugin in Claude Code and Codex, and asks before letting either run it without your permission. An
+incomplete `ase` or `apl` does not make `opr --setup` fail.
 
 List the directories of your clones in the file and run it again until it reports no problems:
 

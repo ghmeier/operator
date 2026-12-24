@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/ghmeier/operator/internal/shell"
 )
 
@@ -34,27 +36,31 @@ type SetupStreams struct {
 	Interactive bool
 }
 
-func SetUpPrograms(streams SetupStreams) {
+func SetUpPrograms(streams SetupStreams) (interrupted bool) {
 	for _, program := range setupPrograms {
 		fmt.Fprintln(streams.Output)
-		setUpProgram(streams, program)
+		if setUpProgram(streams, program) {
+			return true
+		}
 	}
+	return false
 }
 
-func setUpProgram(streams SetupStreams, program SetupProgram) {
+func setUpProgram(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	if _, err := shell.LookPath(program.Name); err != nil {
 		fmt.Fprintf(streams.Output, "%s is not installed. To install it: %s\n", program.Name, program.Install)
-		return
+		return false
 	}
 	checkLine := strings.Join(program.CheckCommand, " ")
 	fmt.Fprintln(streams.Output, checkLine)
 
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeLimit)
 	defer cancel()
-	output, err := shell.RunCombined(ctx, program.CheckCommand...)
-	tooOld := err != nil && strings.Contains(string(output), program.UnknownCommand)
-	if !tooOld && len(output) > 0 {
-		writeIndented(streams.Output, string(output))
+	combined, err := shell.RunCombined(ctx, program.CheckCommand...)
+	output := ansi.Strip(string(combined))
+	tooOld := err != nil && strings.Contains(output, program.UnknownCommand)
+	if !tooOld && output != "" {
+		writeIndented(streams.Output, output)
 	}
 
 	var exit *exec.ExitError
@@ -64,15 +70,16 @@ func setUpProgram(streams SetupStreams, program SetupProgram) {
 	case tooOld:
 		writeIndented(streams.Output, fmt.Sprintf("This %s is too old to check its setup. To update it: %s", program.Name, program.Update))
 	case errors.As(err, &exit):
-		offerSetup(streams, program)
+		return offerSetup(streams, program)
 	case err != nil:
 		writeIndented(streams.Output, fmt.Sprintf("%s could not run: %v", checkLine, err))
 	}
+	return false
 }
 
-func offerSetup(streams SetupStreams, program SetupProgram) {
+func offerSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	if !streams.Interactive {
-		return
+		return false
 	}
 	setupLine := strings.Join(program.SetupCommand, " ")
 	fmt.Fprintf(streams.Output, "Run %s now? [y/N] ", setupLine)
@@ -81,13 +88,17 @@ func offerSetup(streams SetupStreams, program SetupProgram) {
 		fmt.Fprintln(streams.Output)
 	}
 	if !slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer))) {
-		return
+		return false
 	}
 	err = shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.SetupCommand...)
+	if errors.Is(err, shell.ErrInterrupted) {
+		return true
+	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		writeIndented(streams.Output, fmt.Sprintf("%s could not run: %v", setupLine, err))
 	}
+	return false
 }
 
 // Reading one byte at a time leaves anything typed after the answer for the program that runs next.

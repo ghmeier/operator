@@ -135,3 +135,35 @@ func TestSetUpProgramsOffersNothingForACompleteProgram(t *testing.T) {
 		t.Fatalf("report = %q", report)
 	}
 }
+
+func TestSetUpProgramsLetsAnInterruptedSetupFinishAndOffersNoOther(t *testing.T) {
+	useSetupPrograms(t, map[string]string{"alpha": `if [ "$2" = --check ]; then exit 1; fi
+trap 'echo cleaned up; exit 130' INT
+kill -INT $PPID
+/bin/sleep 0.2
+kill -INT $$
+echo never interrupted`, "beta": incompleteScript}, fakeAlpha, fakeBeta)
+	var output bytes.Buffer
+
+	interrupted := SetUpPrograms(SetupStreams{Input: typed(t, "y\ny\n"), Output: &output, ErrorOutput: &output, Interactive: true})
+
+	expected := "\nalpha setup --check\nRun alpha setup now? [y/N] cleaned up\n"
+	if !interrupted || output.String() != expected {
+		t.Fatalf("interrupted = %v, report = %q, expected %q", interrupted, output.String(), expected)
+	}
+}
+
+func TestSetUpProgramsReadsAndPrintsAColoredCheckWithoutItsEscapeSequences(t *testing.T) {
+	useSetupPrograms(t, map[string]string{
+		"alpha": `printf "error: unknown \033[31mcommand\033[0m 'setup'\n"; exit 1`,
+		"beta":  `printf '\033[2J\033]0;title\007\033[31mplugin missing\033[0m\n'; exit 1`,
+	}, fakeAlpha, fakeBeta)
+
+	report := programReport(typed(t, ""), false)
+
+	expected := "\nalpha setup --check\n  This alpha is too old to check its setup. To update it: " + fakeAlpha.Update +
+		"\n\nbeta setup --check\n  plugin missing\n"
+	if report != expected {
+		t.Fatalf("report = %q, expected %q", report, expected)
+	}
+}

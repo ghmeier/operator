@@ -81,6 +81,12 @@ func failedCommand(standardError *bytes.Buffer, cause error) commandError {
 	return commandError{message: message, cause: cause}
 }
 
+// A command that succeeded but left a child holding its pipes open, such as a launcher that
+// started a browser, is not a failure; the wait delay only gave up on the pipes.
+func succeededWithPipesLeftOpen(command *exec.Cmd, err error) bool {
+	return errors.Is(err, exec.ErrWaitDelay) && command.ProcessState != nil && command.ProcessState.Success()
+}
+
 func run(ctx context.Context, directory, input string, arguments []string) ([]byte, error) {
 	var standardError bytes.Buffer
 	command := exec.CommandContext(ctx, arguments[0], arguments[1:]...)
@@ -91,9 +97,7 @@ func run(ctx context.Context, directory, input string, arguments []string) ([]by
 	}
 	command.Stderr = &standardError
 	output, err := command.Output()
-	// A command that succeeded but left a child holding its pipes open, such as a launcher that
-	// started a browser, is not a failure; the wait delay only gave up on the pipes.
-	if errors.Is(err, exec.ErrWaitDelay) && command.ProcessState != nil && command.ProcessState.Success() {
+	if succeededWithPipesLeftOpen(command, err) {
 		return output, nil
 	}
 	if err != nil {
