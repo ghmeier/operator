@@ -256,7 +256,7 @@ func TestSetUpProgramsSaysWhyAnInstallDidNotHelpAndGoesOnToTheNextProgram(t *tes
 		"too old":         {`/bin/cp "${0%/*}/old" "${0%/*}/$1"`, "alpha setup --check\n  This alpha is too old to check its setup. To update it: " + fakeAlpha.Update + "\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			useScripts(t, map[string]string{"installer": test.installer, "old": "echo '" + fakeAlpha.UnknownCommand + "'; exit 1"})
+			useScripts(t, map[string]string{"installer": test.installer, "old": `echo "error: unknown command 'setup'" >&2; exit 1`})
 
 			report := programReport(t, typed(t, "y\nn\n"), true, fakeAlpha, fakeBeta)
 
