@@ -128,7 +128,7 @@ func (combined combinedProvider) Sessions() ([]Session, error) {
 	return sessions, err
 }
 
-func (combined combinedProvider) answeredSessions() (sessions []Session, everyMemberAnswered bool, err error) {
+func (combined combinedProvider) answeredSessions() (sessions []Session, unanswered error, err error) {
 	results := make([][]Session, len(combined.members))
 	failures := make([]error, len(combined.members))
 	var waiting sync.WaitGroup
@@ -156,14 +156,15 @@ func (combined combinedProvider) answeredSessions() (sessions []Session, everyMe
 		}
 	}
 	if len(errs) == len(combined.members) {
-		return nil, false, errors.Join(errs...)
+		return nil, nil, errors.Join(errs...)
 	}
-	sessions = append(sessions, combined.sessionsOnlyInExchange(sessions)...)
+	onlyInExchange, exchangeFailure := combined.sessionsOnlyInExchange(sessions)
+	sessions = append(sessions, onlyInExchange...)
 	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
 		combined.replies.publishNewReplies(unrelayed)
 	}
-	return sessions, len(errs) == 0, nil
+	return sessions, errors.Join(append(errs, exchangeFailure)...), nil
 }
 
 func (combined combinedProvider) clearPassedLimits(sessions []Session) {
@@ -209,19 +210,19 @@ func (combined combinedProvider) hasJoinedExchange(session Session) bool {
 	return err == nil && slices.ContainsFunc(joined, withID(session.ID))
 }
 
-func (combined combinedProvider) sessionsOnlyInExchange(listed []Session) []Session {
+func (combined combinedProvider) sessionsOnlyInExchange(listed []Session) ([]Session, error) {
 	if combined.exchange == nil {
-		return nil
+		return nil, nil
 	}
 	joined, err := combined.exchange.Sessions()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	others := slices.DeleteFunc(slices.Clone(joined), func(session Session) bool { return slices.ContainsFunc(listed, withID(session.ID)) })
 	for index := range others {
 		others[index].Provider = exchangeName
 	}
-	return others
+	return others, nil
 }
 
 func withID(id string) func(Session) bool {

@@ -64,16 +64,36 @@ func TestSessionMarkLeavesARowOnceItsSessionIsGone(t *testing.T) {
 	}
 }
 
-func TestSessionMarkStaysWhileTheProviderOfItsSessionFails(t *testing.T) {
+func TestSessionMarkStaysWhileTheSourceOfItsSessionFails(t *testing.T) {
 	fixture, _ := requestFixture(t)
-	fixture.second = &fakeProvider{sessions: []Session{onBranch("payments", fixture.source.Name, retryRequest.Key)}}
-	model := startOnRequests(t, fixture, &fakeProvider{})
-	fixture.second.listErr = errors.New("cannot list")
+	session := onBranch("payments", fixture.source.Name, retryRequest.Key)
+	failure := errors.New("cannot list")
+	tests := []struct {
+		name  string
+		start func(t *testing.T) (model *plugin.Model, breakSource func())
+	}{
+		{"a session provider", func(t *testing.T) (*plugin.Model, func()) {
+			fixture := fixture
+			fixture.second = &fakeProvider{sessions: []Session{session}}
+			return startOnRequests(t, fixture, &fakeProvider{}), func() { fixture.second.listErr = failure }
+		}},
+		{"the exchange", func(t *testing.T) (*plugin.Model, func()) {
+			exchange := &fakeExchange{joined: []Session{session}}
+			useExchange(t, exchange)
+			return startOnRequests(t, fixture, &fakeProvider{}), func() { exchange.listErr = failure }
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			model, breakSource := test.start(t)
+			breakSource()
 
-	plugintest.Press(t, model, "r")
+			plugintest.Press(t, model, "r")
 
-	if line := lineWith(model, retryRequest.Title); !strings.Contains(line, defaultMark) {
-		t.Fatalf("line = %q, expected the mark", line)
+			if line := lineWith(model, retryRequest.Title); !strings.Contains(line, defaultMark) {
+				t.Fatalf("line = %q, expected the mark", line)
+			}
+		})
 	}
 }
 

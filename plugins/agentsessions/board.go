@@ -30,7 +30,7 @@ func (row Row) MessagePrefill() string {
 	return text + "\n"
 }
 
-func sessionsBoard(provider Provider, display plugin.Display) plugin.Board {
+func sessionsBoard(provider combinedProvider, display plugin.Display) plugin.Board {
 	return plugin.Board{
 		Name:            BoardName,
 		Title:           "Sessions",
@@ -56,8 +56,8 @@ func sessionsBoard(provider Provider, display plugin.Display) plugin.Board {
 	}
 }
 
-func sessionRows(provider Provider) ([]plugin.Row, error) {
-	sessions, err := provider.Sessions()
+func sessionRows(provider combinedProvider) ([]plugin.Row, error) {
+	sessions, unanswered, err := provider.answeredSessions()
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func sessionRows(provider Provider) ([]plugin.Row, error) {
 	for index, session := range sessions {
 		rows[index] = Row{Session: session}
 	}
-	return rows, nil
+	return rows, unanswered
 }
 
 func sessionChanges(previous, current plugin.Row) []plugin.Event {
