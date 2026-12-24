@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Land plan/2026-12-24-companions-by-choice.md first, then release all three tools from main together.
+next_step: Release all three tools from main together, agent-plan first, when there is a group to release.
 ---
 
 # One setup for opr, ase, and apl

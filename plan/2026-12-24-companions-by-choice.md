@@ -1,10 +1,10 @@
 ---
 title: ase and apl by choice, and quick session starts
-status: active
+status: completed
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Review and land steps 1 to 3 in their repositories, then release the three tools together, agent-plan first.
+next_step: Release the three tools together when there is a group to release, agent-plan first.
 ---
 
 # ase and apl by choice, and quick session starts
@@ -22,9 +22,9 @@ that uses one of them gets it by answering yes in `opr --setup`. Neither tool ma
    `apl` only when `agent_plans` is on and reads its documents with `apl`. When the program is missing it offers to install it
    with Homebrew, then to set it up. Without Homebrew or a terminal it says how. No new setting: having installed `ase` is the choice.
    A plugin registers the program with the host in `Setup`, in place of the registry that ignores which plugins are on.
-2. **agent-plan.** The first doc of a repository without docs stays in the clone. `apl share` sends the docs to `origin` from
-   then on, and is asked for once for each repository. A repository whose `origin` has docs works by itself, as now.
-   Every fetch at session start has a short time limit, and an origin that did not answer is not asked again for a while.
+2. **agent-plan.** The first doc of a repository without docs stays in the clone. `apl init --remote origin` and `apl sync`
+   share it; the agent asks the user once. A repository whose `origin` has docs works by itself, as now.
+   The pull at session start stops after 5 seconds, and is skipped for 10 minutes after that.
 3. **agent-session.** A session starts without waiting for a mailbox. It learns about one with the first prompt or tool call
    after the mailbox is known, once. What messages may cause stays as it is.
 
@@ -44,12 +44,12 @@ that uses one of them gets it by answering yes in `opr --setup`. Neither tool ma
 
 ## Steps
 
-1. Built (5043911), in refactor and review. operator: `companions-by-choice`. Verify: host tests with fake programs, and `opr --setup` with only `pull_requests` on.
-2. agent-plan: `claude/share-by-choice`. Verify: its tests, and a session start against an origin that never answers.
-3. agent-session: `claude/no-wait-at-start`. Verify: its tests, and a timed session start with `ASE_JOIN` set and no mailbox.
+All landed on 2026-12-24.
 
-4. operator: `setup-asks`, from `companions-by-choice` after its refactor pass. Verify: tests of the edits on commented files and of the
-   conversation with typed answers, and a real terminal run on a new and an existing file.
+1. operator #110: `ase` and `apl` are offered only for the plugins that use them.
+2. agent-plan #21, and #22 for a store that git did not finish checking out. #20 did the same with ten times the code and was closed.
+3. agent-session #20: a session starts without waiting for a mailbox.
+4. operator #111: `opr --setup` asks what to show and which repositories to use.
 
 ## Risks
 
