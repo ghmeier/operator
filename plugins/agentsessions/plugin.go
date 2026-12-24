@@ -24,8 +24,11 @@ type agentSessionsPlugin struct {
 
 func (*agentSessionsPlugin) Name() string { return pluginName }
 
-func (*agentSessionsPlugin) Description() string {
-	return "lists your live agent sessions, marks the pull requests, plans, and requests they work on, and sends them messages; needs the session provider's program on the PATH."
+func (*agentSessionsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:  "your live agent sessions, marks on their work, and messages to them",
+		Needs: "the session provider's program on the PATH",
+	}
 }
 
 var adviceSources plugin.AdviceSources

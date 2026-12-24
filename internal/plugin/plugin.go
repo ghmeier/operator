@@ -17,6 +17,8 @@ type Plugin interface {
 	Setup(host *Host) error
 }
 
+type UsingProviderTables interface{ ProviderTables() []string }
+
 var registered []Plugin
 
 func Register(plugin Plugin) {

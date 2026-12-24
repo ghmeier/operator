@@ -36,12 +36,12 @@ var setupProgram = plugin.SetupProgram{
 }
 
 type commandDocuments struct {
-	command       []string
-	directory     string
-	initCommand   string
-	statusRefusal string
-	checks        []plugin.Check
-	setupPrograms []plugin.SetupProgram
+	command              []string
+	directory            string
+	firstDocumentCommand string
+	statusRefusal        string
+	checks               []plugin.Check
+	setupPrograms        []plugin.SetupProgram
 }
 
 func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error) {
@@ -49,12 +49,12 @@ func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error)
 		return nil, fmt.Errorf(`%s is only read with documents = "external"`, commandSetting)
 	}
 	return commandDocuments{
-		command:       []string{"apl"},
-		directory:     ".apl",
-		initCommand:   "apl init",
-		statusRefusal: "changing a status needs apl " + minimumStatusVersion.String() + " or later",
-		checks:        aplChecks(),
-		setupPrograms: []plugin.SetupProgram{setupProgram},
+		command:              []string{"apl"},
+		directory:            ".apl",
+		firstDocumentCommand: "apl new plan <name>",
+		statusRefusal:        "changing a status needs apl " + minimumStatusVersion.String() + " or later",
+		checks:               aplChecks(),
+		setupPrograms:        []plugin.SetupProgram{setupProgram},
 	}, nil
 }
 
@@ -203,8 +203,10 @@ func (documents commandDocuments) Path(checkout string, doc agentplans.Doc) stri
 	return filepath.Join(checkout, documents.directory, doc.File)
 }
 
-func (documents commandDocuments) Directory() string   { return documents.directory }
-func (documents commandDocuments) InitCommand() string { return documents.initCommand }
+func (documents commandDocuments) Directory() string { return documents.directory }
+func (documents commandDocuments) FirstDocumentCommand() string {
+	return documents.firstDocumentCommand
+}
 
 func (documents commandDocuments) Checks() []plugin.Check { return documents.checks }
 

@@ -145,7 +145,13 @@ func (host *Host) setUp(file *config.File, available []Plugin) []error {
 	if len(failures) > 0 {
 		return failures
 	}
-	if err := file.RejectUnknownSections(append(slices.Clone(names), host.sections...)...); err != nil {
+	known := append(slices.Clone(names), host.sections...)
+	for _, plugin := range available {
+		if using, isUsing := plugin.(UsingProviderTables); isUsing && !host.Enabled(plugin.Name()) {
+			known = append(known, using.ProviderTables()...)
+		}
+	}
+	if err := file.RejectUnknownSections(known...); err != nil {
 		return []error{err}
 	}
 	if err := host.resolveContributions(); err != nil {

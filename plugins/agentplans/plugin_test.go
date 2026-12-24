@@ -192,7 +192,7 @@ func (apl *fakeApl) Path(checkout string, doc Doc) string {
 
 func (apl *fakeApl) Directory() string { return ".apl" }
 
-func (apl *fakeApl) InitCommand() string { return "apl init" }
+func (apl *fakeApl) FirstDocumentCommand() string { return "apl new plan <name>" }
 
 func (apl *fakeApl) Checks() []plugin.Check { return nil }
 
@@ -451,7 +451,7 @@ func TestSetupSaysWhichListedDirectoriesHaveNoDocumentsAndNothingAboutRepositori
 
 	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentPlansPlugin{}})
 
-	for _, expected := range []string{"no .apl in " + bare + ",", "Run `apl init` there."} {
+	for _, expected := range []string{"no .apl in " + bare + ",", "run `apl new plan <name>` there."} {
 		if !strings.Contains(report.String(), expected) {
 			t.Errorf("the report does not say %q:\n%s", expected, report.String())
 		}

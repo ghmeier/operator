@@ -61,6 +61,7 @@ type leftOutDirectory struct {
 	directory string
 	reason    string
 	fix       string
+	instead   string
 }
 
 type noRepositoriesError struct{ error }
@@ -146,7 +147,7 @@ func (directory leftOutDirectory) describe() string {
 func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository, *leftOutDirectory) {
 	directory, err := host.ResolvePath(entry.Directory)
 	if err != nil {
-		return sharedRepository{}, &leftOutDirectory{directory: entry.Directory, reason: err.Error(), fix: "Write the full path of a clone."}
+		return sharedRepository{}, &leftOutDirectory{directory: entry.Directory, reason: err.Error(), fix: "Write the full path of a clone.", instead: "Type the full path of a clone."}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), remoteTimeLimit)
 	defer cancel()
@@ -167,24 +168,24 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 		}
 	case <-ctx.Done():
 	}
-	return sharedRepository{}, &leftOutDirectory{directory: directory, reason: fmt.Sprintf("it did not answer within %s", remoteTimeLimit), fix: "Check that its disk or network mount answers, or take it out of the list."}
+	return sharedRepository{}, &leftOutDirectory{directory: directory, reason: fmt.Sprintf("it did not answer within %s", remoteTimeLimit), fix: "Check that its disk or network mount answers, or take it out of the list.", instead: "Check that its disk or network mount answers, or type owner/name."}
 }
 
 func inspectDirectory(ctx context.Context, directory string, entry config.RepositoryEntry) (sharedRepository, *leftOutDirectory) {
-	leftOut := func(reason, fix string) (sharedRepository, *leftOutDirectory) {
-		return sharedRepository{}, &leftOutDirectory{directory: directory, reason: reason, fix: fix}
+	leftOut := func(reason, fix, instead string) (sharedRepository, *leftOutDirectory) {
+		return sharedRepository{}, &leftOutDirectory{directory: directory, reason: reason, fix: fix, instead: instead}
 	}
 	switch info, err := statDirectory(directory); {
 	case errors.Is(err, fs.ErrNotExist):
-		return leftOut("there is no such directory", "Clone there, or take it out of the list.")
+		return leftOut("there is no such directory", "Clone there, or take it out of the list.", "Type the directory of a clone, or owner/name.")
 	case err != nil:
-		return leftOut(err.Error(), "Make it readable, or take it out of the list.")
+		return leftOut(err.Error(), "Make it readable, or take it out of the list.", "Type a directory that can be read, or owner/name.")
 	case !info.IsDir():
-		return leftOut("it is not a directory", "List the directory of a clone, or take it out of the list.")
+		return leftOut("it is not a directory", "List the directory of a clone, or take it out of the list.", "Type the directory of a clone, or owner/name.")
 	}
 	// git answers for a directory inside a checkout as it does for the checkout itself.
 	if _, err := os.Stat(filepath.Join(directory, ".git")); err != nil {
-		return leftOut("it is not a git checkout", "List the root directory of a clone, or take it out of the list.")
+		return leftOut("it is not a git checkout", "List the root directory of a clone, or take it out of the list.", "Type the root directory of a clone, or owner/name.")
 	}
 
 	git := func(arguments ...string) (string, error) {
@@ -193,7 +194,7 @@ func inspectDirectory(ctx context.Context, directory string, entry config.Reposi
 	}
 	// git's own message can quote a remote's address, which can hold a token, so it is not passed on.
 	cannotRead := func() (sharedRepository, *leftOutDirectory) {
-		return leftOut("git cannot read its remotes", "Run `git remote -v` there to see why.")
+		return leftOut("git cannot read its remotes", "Run `git remote -v` there to see why.", "Run `git remote -v` there to see why, or type owner/name.")
 	}
 	listed, err := git()
 	if err != nil {
@@ -208,13 +209,16 @@ func inspectDirectory(ctx context.Context, directory string, entry config.Reposi
 	chosen := slices.IndexFunc(wanted, func(name string) bool { return slices.Contains(remotes, name) })
 	if chosen < 0 {
 		fix := "Add one with `git remote add origin <address>`, or take it out of the list."
+		instead := "Add one with `git remote add origin <address>` and type the directory again, or type owner/name."
 		if len(remotes) > 0 {
-			fix = fmt.Sprintf("Set remote to one of its remotes (%s), as in { path = %q, remote = %q }.", strings.Join(remotes, ", "), entry.Directory, remotes[0])
+			table := fmt.Sprintf("{ path = %q, remote = %q }", entry.Directory, remotes[0])
+			fix = fmt.Sprintf("Set remote to one of its remotes (%s), as in %s.", strings.Join(remotes, ", "), table)
+			instead = fmt.Sprintf("To use one of its remotes (%s), add this line to repositories in the file: %s,", strings.Join(remotes, ", "), table)
 		}
 		if entry.Remote != "" {
-			return leftOut(fmt.Sprintf("it has no remote named %q", entry.Remote), fix)
+			return leftOut(fmt.Sprintf("it has no remote named %q", entry.Remote), fix, instead)
 		}
-		return leftOut("it has no upstream or origin remote", fix)
+		return leftOut("it has no upstream or origin remote", fix, instead)
 	}
 	remote := wanted[chosen]
 	address, err := git("get-url", remote)
@@ -223,7 +227,7 @@ func inspectDirectory(ctx context.Context, directory string, entry config.Reposi
 	}
 	name, readable := repositoryname.FromRemoteAddress(address)
 	if !readable {
-		return leftOut(fmt.Sprintf("the address of the %s remote does not end in an owner and a name", remote), "Set remote to another remote, or list the repository as \"owner/name\".")
+		return leftOut(fmt.Sprintf("the address of the %s remote does not end in an owner and a name", remote), "Set remote to another remote, or list the repository as \"owner/name\".", "Type owner/name instead.")
 	}
 	return sharedRepository{written: entry.Directory, name: name, directory: directory, remote: remote}, nil
 }

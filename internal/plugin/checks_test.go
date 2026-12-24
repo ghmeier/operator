@@ -20,7 +20,7 @@ type describedPlugin struct {
 	description string
 }
 
-func (plugin describedPlugin) Description() string { return plugin.description }
+func (plugin describedPlugin) Description() Description { return Description{Adds: plugin.description} }
 
 func checkPlugin(name string, checks ...Check) fakePlugin {
 	return fakePlugin{name: name, setup: func(host *Host) error {
@@ -42,7 +42,7 @@ func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems := host.writeReport(&output)
+	problems := host.writeReport(&output, true)
 	return output.String(), problems
 }
 
@@ -122,13 +122,13 @@ func TestSetupReportWarnsNamingACheckThatExceedsTheTimeLimit(t *testing.T) {
 
 func TestSetupReportListsAPluginThatIsOffWithItsDescriptionOrItsNameAlone(t *testing.T) {
 	withMachine(t, func(string) bool { return true }, nil)
-	described := describedPlugin{fakePlugin: fakePlugin{name: "described"}, description: "boards of fruit."}
+	described := describedPlugin{fakePlugin: fakePlugin{name: "described"}, description: "boards of fruit"}
 	bare := fakePlugin{name: "bare"}
 	enabled := fakePlugin{name: "enabled"}
 
 	output, _ := setupReport(t, "plugins = [\"enabled\"]\n", enabled, described, bare)
 
-	assertInOrder(t, output, []string{"Plugins that are off\n  described: boards of fruit.\n  bare\n"})
+	assertInOrder(t, output, []string{"Plugins that are off\n  described: boards of fruit; needs nothing more.\n  bare\n"})
 	if strings.Contains(output, "  enabled") {
 		t.Fatalf("a plugin that is on is not listed as off:\n%s", output)
 	}

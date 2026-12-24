@@ -20,8 +20,12 @@ type agentPlansPlugin struct{}
 
 func (*agentPlansPlugin) Name() string { return pluginName }
 
-func (*agentPlansPlugin) Description() string {
-	return "a board of the plans, research notes, and handoffs in local checkouts; needs directories in repositories at the top of the file that have documents, or [agent_plans] repositories, and a program that keeps the documents, which opr --setup offers to install once this is on."
+func (*agentPlansPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:              "plans, research notes, and handoffs from your local checkouts",
+		Needs:             "directories in repositories at the top of the file that have documents, or [agent_plans] repositories, and a program that keeps the documents, which opr --setup offers to install once this is on",
+		ReadsRepositories: true,
+	}
 }
 
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}

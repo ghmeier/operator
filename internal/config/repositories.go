@@ -43,7 +43,7 @@ func repositoriesFrom(value any) ([]RepositoryEntry, error) {
 		var err error
 		switch typed := element.(type) {
 		case string:
-			entries[index], err = repositoryFromText(typed)
+			entries[index], err = RepositoryFromText(typed)
 		case map[string]any:
 			entries[index], err = repositoryFromTable(index+1, typed)
 		default:
@@ -56,7 +56,7 @@ func repositoriesFrom(value any) ([]RepositoryEntry, error) {
 	return entries, nil
 }
 
-func repositoryFromText(text string) (RepositoryEntry, error) {
+func RepositoryFromText(text string) (RepositoryEntry, error) {
 	if slices.ContainsFunc(directoryPrefixes, func(prefix string) bool { return strings.HasPrefix(text, prefix) }) {
 		return RepositoryEntry{Directory: text}, nil
 	}

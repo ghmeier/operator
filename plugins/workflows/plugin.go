@@ -18,8 +18,12 @@ type workflowsPlugin struct{}
 
 func (*workflowsPlugin) Name() string { return pluginName }
 
-func (*workflowsPlugin) Description() string {
-	return "boards of CI workflow runs, workflows, and the merge queue; needs repositories at the top of the file, or [workflows] repositories."
+func (*workflowsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:              "CI workflow runs, workflows, and the merge queue",
+		Needs:             "repositories at the top of the file, or [workflows] repositories",
+		ReadsRepositories: true,
+	}
 }
 
 var adviceSources plugin.AdviceSources

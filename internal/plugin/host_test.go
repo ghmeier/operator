@@ -498,3 +498,31 @@ func TestInteractiveModelRejectsAConfigurationWithoutBoardsAndNamesTheFileOnce(t
 
 	assertRejectedNamingTheFileOnce(t, err, "no enabled plugin adds a board")
 }
+
+type providingPlugin struct {
+	fakePlugin
+	tables []string
+}
+
+func (providing providingPlugin) ProviderTables() []string { return providing.tables }
+
+func TestTheTablesOfTheProvidersOfAPluginThatIsOffAreAccepted(t *testing.T) {
+	providing := providingPlugin{fakePlugin: fakePlugin{name: "off"}, tables: []string{"forge"}}
+	cases := map[string]struct {
+		table    string
+		accepted bool
+	}{
+		"its provider's": {providing.tables[0], true},
+		"a misspelling":  {"froge", false},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := buildHost(t, "plugins = []\n["+test.table+"]\nanything = 1\n", providing)
+
+			if (err == nil) != test.accepted {
+				t.Fatalf("[%s]: error = %v, expected accepted = %v", test.table, err, test.accepted)
+			}
+		})
+	}
+}

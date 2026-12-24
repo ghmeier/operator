@@ -15,8 +15,11 @@ type ticketsPlugin struct{}
 
 func (*ticketsPlugin) Name() string { return "tickets" }
 
-func (*ticketsPlugin) Description() string {
-	return "an example board of made-up tickets, from the plugin guide; needs nothing more."
+func (*ticketsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:    "an example board of made-up tickets, from the plugin guide",
+		Example: true,
+	}
 }
 
 func (*ticketsPlugin) Flags(*flag.FlagSet) {}

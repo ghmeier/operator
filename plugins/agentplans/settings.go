@@ -162,9 +162,9 @@ func (settings settings) sharedCheckoutsCheck() plugin.Check {
 			return nil
 		}
 		return []plugin.Finding{{
-			Severity: plugin.Warning,
+			Severity: plugin.Suggestion,
 			Text:     fmt.Sprintf("repositories: no %s in %s, so %s lists nothing from there.", directory, strings.Join(uninitialized, ", "), pluginName),
-			Fix:      fmt.Sprintf("Run `%s` there.", settings.documents.InitCommand()),
+			Fix:      fmt.Sprintf("Ask an agent for a plan, or run `%s` there.", settings.documents.FirstDocumentCommand()),
 		}}
 	}}
 }

@@ -26,8 +26,12 @@ type operatorPlugin struct{}
 
 func (*operatorPlugin) Name() string { return pluginName }
 
-func (*operatorPlugin) Description() string {
-	return "an agent that acts on board events, such as comments and failing checks; needs [mcp] address and claude."
+func (*operatorPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:           "an agent that acts on board events, such as failing checks",
+		Needs:          "[mcp] address and claude",
+		UsesToolServer: true,
+	}
 }
 
 var adviceSources plugin.AdviceSources
