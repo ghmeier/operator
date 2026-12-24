@@ -30,6 +30,33 @@ func UsageError(err error) error {
 	return usageError{err: err}
 }
 
+type setupError struct {
+	path     string
+	failures []error
+}
+
+func (setup setupError) Unwrap() []error { return setup.failures }
+
+func (setup setupError) Error() string {
+	commandLine, configuration := setup.messages()
+	if len(configuration) > 0 {
+		commandLine = append(commandLine, setup.path+": "+strings.Join(configuration, "\n"))
+	}
+	return strings.Join(commandLine, "\n")
+}
+
+func (setup setupError) messages() (commandLine, configuration []string) {
+	for _, failure := range setup.failures {
+		var usage usageError
+		if errors.As(failure, &usage) {
+			commandLine = append(commandLine, failure.Error())
+		} else {
+			configuration = append(configuration, failure.Error())
+		}
+	}
+	return commandLine, configuration
+}
+
 type pendingColumn struct {
 	plugin string
 	board  string
@@ -65,12 +92,8 @@ type Host struct {
 
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
 	host := &Host{path: path, file: file, events: newEventHub(), available: available, gallery: images.New()}
-	if err := host.setUp(file, available); err != nil {
-		var usage usageError
-		if errors.As(err, &usage) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if failures := host.setUp(file, available); len(failures) > 0 {
+		return nil, setupError{path: path, failures: failures}
 	}
 	host.addOwnChecks()
 	return host, nil
@@ -84,32 +107,42 @@ func (host *Host) CloneRoot() string {
 	return host.file.CloneRoot
 }
 
-func (host *Host) setUp(file *config.File, available []Plugin) error {
+func (host *Host) setUp(file *config.File, available []Plugin) []error {
 	names := make([]string, len(available))
 	for index, plugin := range available {
 		names[index] = plugin.Name()
 	}
 	var enabled []string
+	var failures []error
 	for _, name := range file.Plugins {
 		index := slices.Index(names, name)
 		if index < 0 {
-			return fmt.Errorf("plugins contains unknown plugin %q; registered plugins: %s%s", name, strings.Join(names, ", "), config.RenamedPluginHint(name))
+			failures = append(failures, fmt.Errorf("plugins contains unknown plugin %q; registered plugins: %s%s", name, strings.Join(names, ", "), config.RenamedPluginHint(name)))
+			continue
 		}
 		if slices.Contains(enabled, name) {
-			return fmt.Errorf("plugins lists %q more than once", name)
+			failures = append(failures, fmt.Errorf("plugins lists %q more than once", name))
+			continue
 		}
 		enabled = append(enabled, name)
 		host.current = name
 		if err := available[index].Setup(host); err != nil {
-			return err
+			failures = append(failures, err)
 		}
 	}
 	host.current = ""
 
-	if err := file.RejectUnknownSections(append(slices.Clone(names), host.sections...)...); err != nil {
-		return err
+	// A plugin that failed may not have asked for its tables or added its boards yet.
+	if len(failures) > 0 {
+		return failures
 	}
-	return host.resolveContributions()
+	if err := file.RejectUnknownSections(append(slices.Clone(names), host.sections...)...); err != nil {
+		return []error{err}
+	}
+	if err := host.resolveContributions(); err != nil {
+		return []error{err}
+	}
+	return nil
 }
 
 func (host *Host) resolveContributions() error {

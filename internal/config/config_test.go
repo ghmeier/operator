@@ -251,21 +251,21 @@ func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T
 }
 
 func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *testing.T) {
-	cases := map[string]struct{ text, key string }{
-		"in the table":             {"[github]\nclone_root = \"~/code\"\n", "clone_root"},
-		"after an array of tables": {"[[github.sources]]\nclone_root = \"~/code\"\n", "clone_root"},
+	cases := map[string]string{
+		"in the table":             "[github]\nclone_root = \"~/code\"\n",
+		"after an array of tables": "[[github.sources]]\nclone_root = \"~/code\"\n",
 	}
 
-	for description, example := range cases {
+	for description, text := range cases {
 		t.Run(description, func(t *testing.T) {
-			file := mustLoadText(t, example.text)
+			file := mustLoadText(t, text)
 			var target struct {
 				Sources []struct{} `toml:"sources"`
 			}
 
 			err := file.Section("github", &target)
 
-			expected := "if you mean the shared " + example.key + ", write it above the first [table]"
+			expected := "if you mean the shared clone_root, write it above the first [table]"
 			if err == nil || !strings.Contains(err.Error(), expected) {
 				t.Fatalf("error = %v, expected it to contain %q", err, expected)
 			}
