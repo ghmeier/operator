@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Step 1, apl starts by itself where the remote has the apl branch, in agent-plan.
+next_step: Review and merge step 1 in agent-plan; step 2, apl setup, is being built on top of it.
 ---
 
 # One setup for opr, ase, and apl
