@@ -29,10 +29,12 @@ repositories = [
   because in a clone of a fork the pull requests are on the original. The owner and name are the last two parts of the
   remote's address, whatever the host is, so an ssh alias works.
 - A directory that is missing, is not a git checkout, or has no such remote is left out, so one file can serve several
-  machines. `opr --setup` warns with the path and the fix. When nothing in the list can be used, that is an error.
+  machines. `opr --setup` warns with the path and the fix. When
+  nothing in the list can be used, `opr` still starts if no plugin needs the list; otherwise the reasons come first among the errors.
 - Two entries that turn out to be the same repository are an error that names both.
 - The checkout of a repository, for the `v` key, whole-file views, and new sessions, is its listed directory. Without one it is
-  `<clone_root>/<name>` with the plugin's own `clone_root`, which defaults to `~/git`, as in the last release.
+  `<clone_root>/<name>` with the plugin's own `clone_root`, which defaults to `~/git`, as in the last release. A directory listed
+  for another repository is never used that way, so two owners with one repository name do not share a clone.
 - Agent plans lists every listed directory that has a `.apl`.
 - `[github]`, `[workflows]`, and `[agent_plans]` keep their own lists in their present form. The top-level `clone_root` is removed.
 
