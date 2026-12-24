@@ -3,6 +3,7 @@ package githubissues
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,6 +60,11 @@ func providerOfRepositories(repositories []string) (*provider, error) {
 	return &provider{sources: sources, sourcesSetting: sharedRepositoriesSetting}, nil
 }
 
+func (provider *provider) issuesTurnedOff(err error) bool {
+	// gh reports this only in the text of its message.
+	return err != nil && provider.sourcesSetting == sharedRepositoriesSetting && strings.Contains(err.Error(), "has disabled issues")
+}
+
 type issue struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
@@ -76,6 +82,9 @@ func (provider *provider) Listings() []requests.Listing {
 	for index, source := range provider.sources {
 		group.Go(func() {
 			listed, err := openIssues(source)
+			if provider.issuesTurnedOff(err) {
+				listed, err = nil, nil
+			}
 			if err != nil {
 				err = fmt.Errorf("%s: %w", source.Repository, err)
 			}

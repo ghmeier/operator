@@ -47,6 +47,8 @@ const (
 
 var repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
+var sharedKeys = []string{"repositories", "clone_root"}
+
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
 func IsLoopbackHost(host string) bool {
@@ -175,6 +177,9 @@ func Load(path string) (*File, error) {
 		}
 		if slices.Equal(unknownKey[:min(len(unknownKey), 2)], []string{"editor", "command"}) {
 			continue
+		}
+		if len(unknownKey) == 2 && slices.Contains(sharedKeys, unknownKey[1]) {
+			return nil, fmt.Errorf("%s: unknown key %q; %s belongs above the first [table], not under [%s]", path, unknownKey.String(), unknownKey[1], unknownKey[0])
 		}
 		return nil, fmt.Errorf("%s: unknown key %q; check its spelling", path, unknownKey.String())
 	}

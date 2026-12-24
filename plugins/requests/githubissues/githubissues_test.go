@@ -161,3 +161,34 @@ func TestProviderListsItsOwnSourcesOrElseEverySharedRepository(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyASharedRepositoryWithIssuesTurnedOffIsNotAnError(t *testing.T) {
+	const disabled = "the 'acme/storefront' repository has disabled issues"
+	cases := []struct {
+		name    string
+		setting string
+		failure string
+		passes  bool
+	}{
+		{name: "shared, issues turned off", setting: sharedRepositoriesSetting, failure: disabled, passes: true},
+		{name: "own source, issues turned off", setting: ownSourcesSetting, failure: disabled},
+		{name: "shared, another failure", setting: sharedRepositoriesSetting, failure: "not found"},
+		{name: "own source, another failure", setting: ownSourcesSetting, failure: "not found"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			stubShell(t, func(string) ([]byte, error) { return nil, errors.New(test.failure) })
+			provider := &provider{sources: []requests.Source{{Repository: "acme/storefront"}}, sourcesSetting: test.setting}
+
+			listing := provider.Listings()[0]
+			finding := provider.Checks()[0].Run()[0]
+
+			if (listing.Err == nil) != test.passes || len(listing.Requests) != 0 {
+				t.Fatalf("listing = %+v", listing)
+			}
+			if (finding.Severity == plugin.Passed) != test.passes || !strings.Contains(finding.Text, "acme/storefront") {
+				t.Fatalf("finding = %+v", finding)
+			}
+		})
+	}
+}

@@ -237,6 +237,19 @@ func TestLoadRejectsAnUnknownKeyAndNamesIt(t *testing.T) {
 	}
 }
 
+func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T) {
+	rejected := map[string]struct{ text, message string }{
+		"repositories under editor": {"[editor]\nrepositories = [\"a/b\"]\n", "repositories belongs above the first [table], not under [editor]"},
+		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "clone_root belongs above the first [table], not under [mcp]"},
+	}
+
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			assertRejected(t, example.text, example.message)
+		})
+	}
+}
+
 func TestLoadRejectsTextThatIsNotTOML(t *testing.T) {
 	assertRejected(t, "this is not toml", "")
 }

@@ -38,6 +38,8 @@ func (provider *provider) checkRepository(repository string) plugin.Finding {
 	switch {
 	case err == nil:
 		return plugin.Finding{Severity: plugin.Passed, Text: provider.sourcesSetting + ": gh can read the issues of " + repository + "."}
+	case provider.issuesTurnedOff(err):
+		return plugin.Finding{Severity: plugin.Passed, Text: provider.sourcesSetting + ": " + repository + " has issues turned off, so none are listed."}
 	case errors.Is(err, exec.ErrNotFound):
 		return plugin.Finding{
 			Severity: plugin.Problem,
@@ -47,7 +49,7 @@ func (provider *provider) checkRepository(repository string) plugin.Finding {
 	}
 	fix := "Give each source a repository that has issues and that your gh login can read, or run: gh auth login"
 	if provider.sourcesSetting == sharedRepositoriesSetting {
-		fix = "List only repositories that your gh login can read, add [[github_issues.sources]] for just those that have issues, or run: gh auth login"
+		fix = "List only repositories that your gh login can read, or run: gh auth login"
 	}
 	return plugin.Finding{
 		Severity: plugin.Problem,
