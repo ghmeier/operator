@@ -4,7 +4,7 @@ status: active
 tags: [configuration, host]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Get the approval of the configuration shape, then start step 1.
+next_step: Step 1 is being built on a local branch from the head of pull request 103; its pull request opens after 103 merges.
 ---
 
 # Name repositories once, and see every configuration error at once
