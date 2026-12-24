@@ -99,10 +99,16 @@ func TestSettingsRejectAnEmptyListEvenWithSharedRepositories(t *testing.T) {
 
 func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *testing.T) {
 	installFakeApl(t, false)
-	cloneRoot := t.TempDir()
-	cloned := checkoutIn(t, cloneRoot, "storefront")
+	const cloneRoot = "clones"
+	directory := t.TempDir()
+	cloned := checkoutIn(t, filepath.Join(directory, cloneRoot), "storefront")
 	listed := checkoutIn(t, t.TempDir(), "warehouse")
-	if err := os.Mkdir(filepath.Join(cloneRoot, "billing"), 0o755); err != nil {
+	for _, name := range []string{"billing", "reports"} {
+		if err := os.Mkdir(filepath.Join(directory, cloneRoot, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(directory, cloneRoot, "reports", ".apl"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	own := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\n", listed)
@@ -113,7 +119,7 @@ func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *t
 		expected []string
 	}{
 		"own":                         {own, nil, []string{listed}},
-		"shared":                      {"", []string{"acme/billing", "acme/missing", "acme/storefront"}, []string{cloned}},
+		"shared":                      {"", []string{"acme/billing", "acme/reports", "acme/missing", "acme/storefront"}, []string{cloned}},
 		"own in place of shared":      {own, shared, []string{listed}},
 		"one name under two owners":   {"", []string{"acme/storefront", "other/storefront"}, []string{cloned}},
 		"neither is reported as such": {"", nil, nil},
@@ -121,7 +127,7 @@ func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *t
 		t.Run(name, func(t *testing.T) {
 			section := configtest.Load(t, example.table).Section
 
-			loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), example.shared, cloneRoot)
+			loaded, err := loadSettings(section, configtest.ResolveIn(directory), example.shared, cloneRoot)
 
 			if example.expected == nil {
 				assertRejected(t, err, "top of the file")

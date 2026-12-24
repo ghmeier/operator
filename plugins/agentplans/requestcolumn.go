@@ -46,7 +46,7 @@ func fetchDocsAbout(checkouts []checkout, listed []requests.Request, documentReq
 			})
 		}
 		group.Wait()
-		if !slices.Contains(failures, nil) {
+		if len(failures) > 0 && !slices.Contains(failures, nil) {
 			return nil, errors.Join(failures...)
 		}
 		everyCheckoutListed := errors.Join(failures...) == nil
