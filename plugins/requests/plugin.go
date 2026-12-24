@@ -21,9 +21,15 @@ type requestsPlugin struct{}
 
 func (*requestsPlugin) Name() string { return pluginName }
 
-func (*requestsPlugin) Description() string {
-	return "a board of bugs, features, and projects from your trackers, to start plans for; needs repositories at the top of the file, or the provider's sources, such as [[github_issues.sources]]."
+func (*requestsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:              "bugs, features, and projects from your trackers, to start plans for",
+		Needs:             "repositories at the top of the file, or the provider's sources, such as [[github_issues.sources]]",
+		ReadsRepositories: true,
+	}
 }
+
+func (*requestsPlugin) ProviderTables() []string { return providers.Names() }
 
 func (*requestsPlugin) Flags(*flag.FlagSet) {}
 

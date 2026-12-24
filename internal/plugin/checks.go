@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -66,8 +67,14 @@ func ProgramFinding(program string, missing Finding) Finding {
 	return Finding{Severity: Passed, Text: program + " is on the PATH."}
 }
 
-type Described interface {
-	Description() string
+type Described interface{ Description() Description }
+
+type Description struct {
+	Adds              string
+	Needs             string
+	ReadsRepositories bool
+	UsesToolServer    bool
+	Example           bool
 }
 
 var checkTimeLimit = 15 * time.Second
@@ -126,8 +133,7 @@ func mcpAddressFindings(address string) []Finding {
 		return []Finding{{
 			Severity: Suggestion,
 			Text:     "[mcp] address is not set, so agents cannot read the boards.",
-			Fix: fmt.Sprintf("Set [mcp] address = %q, then run: claude mcp add --transport http --scope user opr http://%s/mcp",
-				recommendedMCPAddress, recommendedMCPAddress),
+			Fix:      fmt.Sprintf("Set [mcp] address = %q, then run: %s", recommendedMCPAddress, claudeCodeCommand(recommendedMCPAddress)),
 		}}
 	}
 	listener, err := listen("tcp", address)
@@ -142,6 +148,10 @@ func mcpAddressFindings(address string) []Finding {
 	return []Finding{{Severity: Passed, Text: fmt.Sprintf("[mcp] address %q is free to serve on.", address)}}
 }
 
+func claudeCodeCommand(address string) string {
+	return fmt.Sprintf("claude mcp add --transport http --scope user opr http://%s/mcp", address)
+}
+
 func (host *Host) adviceChecks() []Check {
 	var checks []Check
 	for _, available := range host.available {
@@ -152,8 +162,11 @@ func (host *Host) adviceChecks() []Check {
 	return checks
 }
 
-func (host *Host) runChecks() []Finding {
-	checks := append(slices.Clone(host.checks), host.adviceChecks()...)
+func (host *Host) runChecks(suggestsPlugins bool) []Finding {
+	checks := slices.Clone(host.checks)
+	if suggestsPlugins {
+		checks = append(checks, host.adviceChecks()...)
+	}
 	results := make([]chan []Finding, len(checks))
 	for index, check := range checks {
 		results[index] = make(chan []Finding, 1)
@@ -200,11 +213,26 @@ const referenceLine = "Every setting, with comments: opr --reference"
 
 func WriteSetup(streams SetupStreams, path string, available []Plugin) (problems, interrupted bool) {
 	out := streams.Output
-	created, err := writeStarterIfMissing(path)
-	if created {
-		fmt.Fprintf(out, "Configuration: %s (written from the starter just now; edit it, then run opr --setup again)\n\n", path)
-	} else {
-		fmt.Fprintf(out, "Configuration: %s\n\n", path)
+	asked := false
+	if streams.Interactive {
+		if opened, openErr := openConfiguration(path); openErr == nil {
+			ends, failed := askSetupQuestions(streams, opened, available)
+			if ends {
+				return failed, false
+			}
+			asked = true
+		}
+	}
+
+	var err error
+	if !asked {
+		var created bool
+		created, err = writeStarterIfMissing(path)
+		note := ""
+		if created {
+			note = " (written from the starter just now; edit it, then run opr --setup again)"
+		}
+		writeConfigurationPath(out, path, note)
 	}
 
 	var host *Host
@@ -221,11 +249,15 @@ func WriteSetup(streams SetupStreams, path string, available []Plugin) (problems
 		if host.setUpPrograms(streams) {
 			return false, true
 		}
-		problems = host.writeReport(out)
+		problems = host.writeReport(out, !asked)
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, referenceLine)
 	return problems, false
+}
+
+func writeConfigurationPath(out io.Writer, path, note string) {
+	fmt.Fprintf(out, "Configuration: %s%s\n\n", path, note)
 }
 
 func problemFindings(err error) []Finding {
@@ -279,24 +311,31 @@ func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 	return slices.ContainsFunc(findings, func(finding Finding) bool { return finding.Severity == Problem })
 }
 
-func (host *Host) writeReport(out io.Writer) (problems bool) {
-	problems = writeFindings(out, host.runChecks())
+func (host *Host) writeReport(out io.Writer, suggestsPlugins bool) (problems bool) {
+	problems = writeFindings(out, host.runChecks(suggestsPlugins))
+	if suggestsPlugins {
+		host.writePluginsThatAreOff(out)
+	}
+	return problems
+}
 
+func (host *Host) writePluginsThatAreOff(out io.Writer) {
 	var lines []string
 	for _, available := range host.available {
 		if host.Enabled(available.Name()) {
 			continue
 		}
-		if described, ok := available.(Described); ok {
-			lines = append(lines, "  "+available.Name()+": "+described.Description())
-		} else {
+		described, ok := available.(Described)
+		if !ok {
 			lines = append(lines, "  "+available.Name())
+			continue
 		}
+		description := described.Description()
+		lines = append(lines, fmt.Sprintf("  %s: %s; needs %s.", available.Name(), description.Adds, cmp.Or(description.Needs, "nothing more")))
 	}
 	if len(lines) > 0 {
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "Plugins that are off")
 		fmt.Fprintln(out, strings.Join(lines, "\n"))
 	}
-	return problems
 }

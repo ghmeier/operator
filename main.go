@@ -73,7 +73,7 @@ func main() {
 	once := flag.Bool("once", false, "print the tables and exit")
 	configurationFlag := flag.String("config", "", "path to the configuration file")
 	initialize := flag.Bool("init", false, "write a starter configuration file and exit")
-	setup := flag.Bool("setup", false, "check the configuration and the machine, write the starter if there is no file, and exit")
+	setup := flag.Bool("setup", false, "set up the configuration file, asking what to show in a terminal, check the machine, and exit")
 	reference := flag.Bool("reference", false, "print the commented starter configuration, which shows every setting, and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()

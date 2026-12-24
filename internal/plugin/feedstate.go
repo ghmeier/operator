@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -161,11 +162,18 @@ func WriteStateFile(path string, document any) error {
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return err
 	}
-	temporary, err := os.CreateTemp(directory, filepath.Base(path)+".*")
+	return replaceFile(path, text, 0o600)
+}
+
+func replaceFile(path string, content []byte, mode fs.FileMode) error {
+	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	_, err = temporary.Write(text)
+	_, err = temporary.Write(content)
+	if modeErr := temporary.Chmod(mode); err == nil {
+		err = modeErr
+	}
 	if closeErr := temporary.Close(); err == nil {
 		err = closeErr
 	}

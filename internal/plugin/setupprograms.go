@@ -112,7 +112,7 @@ func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, i
 	if program.canBeSetUp() {
 		question += " and set it up"
 	}
-	if !confirm(streams, question+"?") {
+	if !confirm(streams, question+"?", false) {
 		return false, false
 	}
 	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.InstallCommand...)
@@ -133,7 +133,7 @@ func offerSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	if !streams.Interactive {
 		return false
 	}
-	if !confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " "))) {
+	if !confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " ")), false) {
 		return false
 	}
 	return runSetup(streams, program)
@@ -151,13 +151,25 @@ func runSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	return false
 }
 
-func confirm(streams SetupStreams, question string) bool {
-	fmt.Fprintf(streams.Output, "%s [y/N] ", question)
-	answer, err := readLine(streams.Input)
+func confirm(streams SetupStreams, question string, enterMeansYes bool) bool {
+	choices := "[y/N]"
+	if enterMeansYes {
+		choices = "[Y/n]"
+	}
+	answer, ended := ask(streams, question+" "+choices+" ")
+	if answer == "" {
+		return enterMeansYes && !ended
+	}
+	return slices.Contains([]string{"y", "yes"}, strings.ToLower(answer))
+}
+
+func ask(streams SetupStreams, prompt string) (answer string, ended bool) {
+	fmt.Fprint(streams.Output, prompt)
+	line, err := readLine(streams.Input)
 	if err != nil {
 		fmt.Fprintln(streams.Output)
 	}
-	return slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer)))
+	return strings.TrimSpace(line), err != nil
 }
 
 // Reading one byte at a time leaves anything typed after the answer for the program that runs next.

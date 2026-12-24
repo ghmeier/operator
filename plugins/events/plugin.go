@@ -27,8 +27,10 @@ type eventsPlugin struct {
 
 func (*eventsPlugin) Name() string { return pluginName }
 
-func (*eventsPlugin) Description() string {
-	return "a board and searchable history of the events that other boards report; needs nothing more."
+func (*eventsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds: "a searchable history of what changed on the boards",
+	}
 }
 
 func (*eventsPlugin) Flags(*flag.FlagSet) {}

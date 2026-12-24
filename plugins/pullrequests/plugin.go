@@ -30,9 +30,15 @@ type pullRequestsPlugin struct {
 
 func (*pullRequestsPlugin) Name() string { return pluginName }
 
-func (*pullRequestsPlugin) Description() string {
-	return "the board of open pull requests, with diffs, comments, and actions; needs repositories at the top of the file, or the provider's own, such as [github] repositories."
+func (*pullRequestsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:              "open pull requests, with diffs, comments, and actions",
+		Needs:             "repositories at the top of the file, or the provider's own, such as [github] repositories",
+		ReadsRepositories: true,
+	}
 }
+
+func (*pullRequestsPlugin) ProviderTables() []string { return providers.Names() }
 
 func (pullRequests *pullRequestsPlugin) Flags(flags *flag.FlagSet) {
 	flags.Func("repo", "start with only this repository selected, as a name or owner/name (repeatable)", func(value string) error {

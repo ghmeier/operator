@@ -53,8 +53,11 @@ type ticketsPlugin struct{}
 
 func (*ticketsPlugin) Name() string { return "tickets" }
 
-func (*ticketsPlugin) Description() string {
-	return "an example board of made-up tickets, from the plugin guide; needs nothing more."
+func (*ticketsPlugin) Description() plugin.Description {
+	return plugin.Description{
+		Adds:    "an example board of made-up tickets, from the plugin guide",
+		Example: true,
+	}
 }
 
 func (*ticketsPlugin) Flags(*flag.FlagSet) {}
@@ -78,6 +81,13 @@ func (*ticketsPlugin) Setup(host *plugin.Host) error {
 `Name` is also the name of the plugin's configuration table, so this plugin owns `[tickets]`.
 `Flags` is called for every registered plugin, enabled or not, because command-line flags are
 parsed before the configuration file is read; this plugin has none.
+
+`Description` is what `opr --setup` knows about a plugin that may be off. `Adds` is a short line
+saying what a person gets, listed when setup asks what to show, and `Needs` says what else it takes,
+empty when nothing. `ReadsRepositories` has setup ask for repositories when the plugin is switched on,
+and `UsesToolServer` has it set `[mcp] address`. An `Example` plugin is not offered. A plugin whose
+providers read tables of their own also has `ProviderTables`, which names them, so that those tables
+may stay in the file while the plugin is off.
 
 The guard `host.Enabled(pullrequests.BoardName)` is what lets the plugin start when
 `pull_requests` is not in the `plugins` list. Without it, the host would report that the plugin

@@ -148,14 +148,30 @@ func Load(path string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	var raw rawFile
-	metadata, err := toml.Decode(string(text), &raw)
+	return Parse(path, string(text))
+}
+
+func Parse(path, text string) (*File, error) {
+	file, err := parse(text)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	var everything map[string]any
-	if _, err := toml.Decode(string(text), &everything); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if absolute, err := filepath.Abs(path); err == nil {
+		path = absolute
+	}
+	file.Directory = filepath.Dir(path)
+	return file, nil
+}
+
+func parse(text string) (*File, error) {
+	var raw rawFile
+	metadata, err := toml.Decode(text, &raw)
+	if err != nil {
+		return nil, err
+	}
+	everything, err := decodeTables(text)
+	if err != nil {
+		return nil, err
 	}
 	sections := map[string]map[string]any{}
 	for name, value := range everything {
@@ -173,17 +189,13 @@ func Load(path string) (*File, error) {
 		if slices.Equal(unknownKey[:min(len(unknownKey), 2)], []string{"editor", "command"}) {
 			continue
 		}
-		return nil, fmt.Errorf("%s: unknown key %q; %s", path, unknownKey.String(), unknownKeyAdvice(unknownKey))
+		return nil, fmt.Errorf("unknown key %q; %s", unknownKey.String(), unknownKeyAdvice(unknownKey))
 	}
 	file, err := validate(raw)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, err
 	}
 	file.sections = sections
-	if absolute, err := filepath.Abs(path); err == nil {
-		path = absolute
-	}
-	file.Directory = filepath.Dir(path)
 	return file, nil
 }
 
@@ -430,8 +442,8 @@ provider = "github"
 
 # What each provider lists: one or more sources, each a repository with its own search, usually a
 # Shortcut team or a label. A request that several sources find is listed once, under the first.
-# A provider's tables must be removed or commented out while "requests" is not in plugins or the
-# provider is not in providers, or opr stops with "unknown section".
+# While "requests" is in plugins, the tables of a provider that is not in providers must be removed or
+# commented out, or opr stops with "unknown section".
 
 # The open issues of a GitHub repository, read with the login of gh. At most 200 for each source.
 # Without any source, the issues of every repository in the list at the top are listed. Sources
@@ -624,17 +636,23 @@ provider = "github"
 
 func Starter() string { return starterConfiguration }
 
+var ErrAlreadyExists = errors.New("already exists; not overwriting it")
+
 func WriteStarter(path string) error {
+	return Create(path, starterConfiguration)
+}
+
+func Create(path, text string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return fmt.Errorf("%s already exists; not overwriting it", path)
+		return fmt.Errorf("%s %w", path, ErrAlreadyExists)
 	}
 	if err != nil {
 		return err
 	}
-	_, err = file.WriteString(starterConfiguration)
+	_, err = file.WriteString(text)
 	return cmp.Or(err, file.Close())
 }

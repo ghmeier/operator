@@ -24,35 +24,23 @@ gh auth login
 opr --setup
 ```
 
-`opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to fix.
-If a plugin you turned on uses `ase` or `apl`, it first offers, in a terminal, to install it and to run `ase setup` or
-`apl setup`, which add their plugin to Claude Code and Codex and ask before letting either run it without your
-permission. `agent_plans` needs `apl` unless you give it another program for its documents, so
-setup reports a missing `apl` as a problem; everything else works without either.
+In a terminal, `opr --setup` asks what to show and which repositories you work on, shows the changes, and writes
+`~/.config/opr/config.toml` when you agree. Then it checks your machine and says what to fix. It can also offer to
+install and set up [`ase`](https://github.com/ghmeier/agent-session) or [`apl`](https://github.com/ghmeier/agent-plan)
+for the plugins that use them. Run it again at any time.
 
-List the directories of your clones in the file and run it again until it reports no problems:
+A repository is the directory of a clone, or `owner/name` if you have not cloned it. For a clone, `opr` reads the
+`upstream` remote, or else `origin`. You can also edit the file yourself:
 
 ```toml
-plugins = ["pull_requests"]
 repositories = [
-  "~/git/storefront",                                 # a clone; its remote says which repository it is
-  { path = "~/work/billing", remote = "company" },    # the remote to use, when it is not upstream or origin
-  "acme/reports",                                     # not cloned: its pull requests, issues, and CI only
+  "~/git/storefront",
+  { path = "~/work/billing", remote = "company" },    # another remote
+  "acme/reports",                                     # not cloned
 ]
-
-[github]
-review_team = "engineering"        # optional
 ```
 
-The repository of a directory is read from its `upstream` remote, or else its `origin` remote, so a clone of a fork
-shows the original. To work on the fork itself, write `{ path = "~/git/storefront", remote = "origin" }`. A directory
-that is missing or cannot be read is left out, so one file can serve several machines, and `opr --setup` says why.
-
-Pull requests, workflows, GitHub issues, and plans all use `repositories`, and a plugin's own setting replaces it for
-that plugin. Keep it above the first `[table]`.
-
-`opr --reference` prints every setting with its default. To use another file, pass `--config <path>` or set
-`OPR_CONFIG`.
+`opr --reference` prints every setting. To use another file, pass `--config <path>` or set `OPR_CONFIG`.
 
 ## Usage
 
@@ -95,7 +83,7 @@ Comments added to a pending review are lost if you quit before submitting it wit
 
 ## Plugins
 
-Add a plugin's name to `plugins` and, where it needs settings of its own, fill in its table from `opr --reference`.
+Switch plugins on with `opr --setup`. Where one needs settings of its own, fill in its table from `opr --reference`.
 
 | Plugin | What it adds | Needs |
 | --- | --- | --- |
