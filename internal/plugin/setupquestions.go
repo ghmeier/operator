@@ -113,7 +113,9 @@ func writeChanges(out io.Writer, opened openedConfiguration, changes config.Chan
 	}
 }
 
-func isPlaceholder(entry config.RepositoryEntry) bool { return entry.Name == config.PlaceholderRepository }
+func isPlaceholder(entry config.RepositoryEntry) bool {
+	return entry.Name == config.PlaceholderRepository
+}
 
 func writeConfiguration(streams SetupStreams, opened openedConfiguration, changes config.Changes) (ends, problems bool) {
 	out := streams.Output
