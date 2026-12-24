@@ -11,8 +11,11 @@ On macOS or Linux, with [Homebrew](https://brew.sh):
 brew install --cask ghmeier/tap/opr
 ```
 
-Or download the archive for your machine from the [releases](https://github.com/ghmeier/operator/releases), put `opr`
-on your `PATH`, and install [`gh`](https://cli.github.com), which Homebrew does for you.
+That installs `opr`, [`gh`](https://cli.github.com), and the two programs some plugins use,
+[`ase`](https://github.com/ghmeier/agent-session) for agent sessions and [`apl`](https://github.com/ghmeier/agent-plan)
+for plans. Without Homebrew, download the archive for your machine from the
+[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`; add `ase` and `apl`
+if you want them.
 
 ## Set up
 
