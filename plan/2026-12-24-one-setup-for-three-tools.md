@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Review and merge step 1 in agent-plan; step 2, apl setup, is being built on top of it.
+next_step: Finish the fixes on the agent-plan stack (claude/apl-setup), review and merge it, then merge agent-session 19. Then steps 3 and 4 in operator.
 ---
 
 # One setup for opr, ase, and apl
