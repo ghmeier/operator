@@ -4,7 +4,7 @@ status: active
 tags: [configuration, host]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Merge pull request 105 once its last commit is reviewed and CI passes, then start step 2.
+next_step: Review and land steps 2 and 3, which are being built.
 ---
 
 # Name repositories once, and see every configuration error at once
@@ -69,7 +69,7 @@ still stops at once, and one plugin still reports only its first mistake.
 
 ## Steps
 
-Step 1 is pull request 105.
+Step 1 is merged as pull request 105.
 
 1. **Shared `repositories` and `clone_root`**, for everything except agent plans. Includes the starter, README, the guide
    to connecting an agent, and the Configuration section of `CLAUDE.md`, which says the top level holds only `plugins`,
