@@ -12,7 +12,7 @@ import (
 func newProviderFromText(t *testing.T, text string) (pullrequests.Provider, error) {
 	t.Helper()
 	file := configtest.Load(t, text)
-	return newProvider(file.Section, file.Repositories)
+	return newProvider(file.Section, configtest.RepositoryNames(file))
 }
 
 func assertRejected(t *testing.T, text, expected string) {

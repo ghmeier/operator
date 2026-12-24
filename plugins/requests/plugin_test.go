@@ -3,6 +3,7 @@ package requests
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -164,11 +165,15 @@ func TestARequestFoundByTwoSourcesIsListedOnceFromTheFirstEvenWhileItFails(t *te
 	}
 }
 
-func TestRowsTakeTheCheckoutFromTheSharedCloneRoot(t *testing.T) {
+func TestRowsTakeTheListedDirectoryAsTheirCheckoutAndOtherwiseTheCloneRoot(t *testing.T) {
 	cloneRoot := t.TempDir()
-	RegisterProvider("shared-clone-root", func(SectionDecoder, []string) (Provider, error) { return listing(exportBug), nil })
-	t.Cleanup(func() { providers.Unregister("shared-clone-root") })
-	text := fmt.Sprintf("plugins = [%q]\nclone_root = %q\n[requests]\nproviders = [\"shared-clone-root\"]\n", pluginName, cloneRoot)
+	unlisted := exportBug
+	unlisted.Repository, unlisted.URL = "acme/unlisted", exportBug.URL+"-unlisted"
+	directory := plugintest.Clone(t, filepath.Join(t.TempDir(), "elsewhere"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"origin": "https://example.test/" + strings.ToUpper(exportBug.Repository)}})
+	RegisterProvider("listed-directory", func(SectionDecoder, []string) (Provider, error) { return listing(exportBug, unlisted), nil })
+	t.Cleanup(func() { providers.Unregister("listed-directory") })
+	text := fmt.Sprintf("plugins = [%q]\nrepositories = [%q]\n[requests]\nproviders = [\"listed-directory\"]\nclone_root = %q\n", pluginName, directory, cloneRoot)
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), []plugin.Plugin{&requestsPlugin{}})
 	if err != nil {
 		t.Fatal(err)
@@ -176,10 +181,13 @@ func TestRowsTakeTheCheckoutFromTheSharedCloneRoot(t *testing.T) {
 
 	plugintest.Start(t, host.Model())
 
-	rows := host.Rows(BoardName)
-	expected := filepath.Join(cloneRoot, path.Base(exportBug.Repository))
-	if len(rows) != 1 || rows[0].(Row).Checkout != expected {
-		t.Fatalf("rows = %+v, expected a checkout of %q", rows, expected)
+	checkouts := map[string]string{}
+	for _, row := range host.Rows(BoardName) {
+		checkouts[row.(Row).Request.Repository] = row.(Row).Checkout
+	}
+	expected := map[string]string{exportBug.Repository: directory, unlisted.Repository: filepath.Join(cloneRoot, path.Base(unlisted.Repository))}
+	if !maps.Equal(checkouts, expected) {
+		t.Fatalf("checkouts = %v, expected %v", checkouts, expected)
 	}
 }
 

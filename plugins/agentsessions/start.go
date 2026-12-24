@@ -159,7 +159,7 @@ func documentTarget(call plugin.ToolCall, repository, file string) (startTarget,
 		subject := row.Location + " in " + repository
 		return startTarget{
 			checkout:     row.Checkout,
-			sessionName:  repository + "-" + strings.TrimSuffix(filepath.Base(file), ".md"),
+			sessionName:  path.Base(repository) + "-" + strings.TrimSuffix(filepath.Base(file), ".md"),
 			subject:      subject,
 			introduction: "for " + subject,
 			cooldownKey:  repository + "/" + file,
@@ -201,7 +201,7 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 	}
 	return startTarget{
 		checkout:     checkout,
-		sessionName:  repository + "-" + starter.now().Format("0102-1504"),
+		sessionName:  path.Base(repository) + "-" + starter.now().Format("0102-1504"),
 		subject:      repository,
 		introduction: "in " + repository,
 		cooldownKey:  repository + "\n" + prompt,

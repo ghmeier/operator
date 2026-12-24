@@ -15,7 +15,7 @@ const tablePrefix = "[workflows]\n" + bothRepositories + "\n"
 func loadSettingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
 	file := configtest.Load(t, text)
-	return loadSettings(file.Section, file.Repositories)
+	return loadSettings(file.Section, configtest.RepositoryNames(file))
 }
 
 func assertRejected(t *testing.T, text string, fragments ...string) {

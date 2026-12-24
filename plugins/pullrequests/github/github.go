@@ -59,7 +59,7 @@ func newProvider(decodeSection pullrequests.SectionDecoder, sharedRepositories [
 		return nil, errors.New("[github] repositories must list at least one repository, or be left out to use the top-level repositories")
 	}
 	if len(entries) == 0 {
-		return nil, errors.New(`[github] has no repositories to list; set repositories at the top of the file, or [github] repositories, each one as "owner/name"`)
+		return nil, errors.New(`[github] has no repositories to list; set repositories at the top of the file, or [github] repositories`)
 	}
 	result := &provider{repositoriesSetting: setting, reviewTeam: section.ReviewTeam, search: strings.TrimSpace(section.Search), ignoredStatuses: slices.Compact(slices.Sorted(slices.Values(section.IgnoredStatuses)))}
 	for _, text := range entries {

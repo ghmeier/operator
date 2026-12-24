@@ -122,27 +122,48 @@ func TestLoadFillsDefaultsForAnEmptyFile(t *testing.T) {
 	if file.MCP != (MCP{}) {
 		t.Fatalf("mcp = %+v, expected the tools to be left unserved", file.MCP)
 	}
-	if len(file.Repositories) != 0 || file.CloneRoot != defaultCloneRoot {
-		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+	if len(file.Repositories) != 0 {
+		t.Fatalf("repositories = %v", file.Repositories)
 	}
 }
 
-func TestLoadReadsTheSharedRepositoriesAndCloneRootAsWritten(t *testing.T) {
-	repositories := []string{"acme/storefront", "other/storefront"}
-	cloneRoot := "~/code"
+func TestLoadReadsEveryFormOfARepositoryEntryAsWritten(t *testing.T) {
+	cases := map[string]struct {
+		value    string
+		expected []RepositoryEntry
+	}{
+		"owner and name":  {`["acme/storefront"]`, []RepositoryEntry{{Name: "acme/storefront"}}},
+		"home directory":  {`["~/git/storefront"]`, []RepositoryEntry{{Directory: "~/git/storefront"}}},
+		"full directory":  {`["/git/storefront"]`, []RepositoryEntry{{Directory: "/git/storefront"}}},
+		"here":            {`["./storefront"]`, []RepositoryEntry{{Directory: "./storefront"}}},
+		"one level up":    {`["../storefront"]`, []RepositoryEntry{{Directory: "../storefront"}}},
+		"a table":         {`[{ path = "work/storefront", remote = "company" }]`, []RepositoryEntry{{Directory: "work/storefront", Remote: "company"}}},
+		"a mixture":       {`["acme/billing", { path = "~/a" }]`, []RepositoryEntry{{Name: "acme/billing"}, {Directory: "~/a"}}},
+		"array of tables": {`[{ path = "~/a" }, { path = "~/b" }]`, []RepositoryEntry{{Directory: "~/a"}, {Directory: "~/b"}}},
+	}
 
-	file := mustLoadText(t, fmt.Sprintf("repositories = [%q, %q]\nclone_root = %q\n", repositories[0], repositories[1], cloneRoot))
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			file := mustLoadText(t, "repositories = "+example.value+"\n")
 
-	if !slices.Equal(file.Repositories, repositories) || file.CloneRoot != cloneRoot {
-		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+			if !slices.Equal(file.Repositories, example.expected) {
+				t.Fatalf("repositories = %+v, expected %+v", file.Repositories, example.expected)
+			}
+		})
 	}
 }
 
-func TestLoadRejectsSharedRepositoriesThatCannotBeUsed(t *testing.T) {
+func TestLoadRejectsRepositoryEntriesThatCannotBeRead(t *testing.T) {
 	rejected := map[string]struct{ value, message string }{
-		"no owner":     {`["storefront"]`, `repositories entry "storefront" must be written as "owner/name"`},
-		"a third part": {`["a/b/c"]`, `repositories entry "a/b/c" must be written as "owner/name"`},
-		"listed twice": {`["a/b", "a/b"]`, `repositories lists "a/b" more than once`},
+		"not a list":     {`"acme/storefront"`, "repositories must be a list"},
+		"no owner":       {`["storefront"]`, `repositories entry "storefront" must be written as "owner/name"`},
+		"a third part":   {`["a/b/c"]`, `repositories entry "a/b/c" must be written as "owner/name"`},
+		"an empty text":  {`[""]`, `repositories entry "" must be written as`},
+		"a number":       {`["a/b", 3]`, "repositories entry 2 (3) must be"},
+		"an unknown key": {`[{ path = "~/a", remot = "x" }]`, `repositories entry 1 has the unknown key "remot"`},
+		"no path":        {`[{ remote = "x" }]`, "repositories entry 1 needs path"},
+		"an empty path":  {`[{ path = "" }]`, "repositories entry 1: path must be text"},
+		"a wrong type":   {`[{ path = "~/a", remote = 1 }]`, "repositories entry 1: remote must be text"},
 	}
 
 	for description, example := range rejected {
@@ -240,7 +261,8 @@ func TestLoadRejectsAnUnknownKeyAndNamesIt(t *testing.T) {
 func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T) {
 	rejected := map[string]struct{ text, message string }{
 		"repositories under editor": {"[editor]\nrepositories = [\"a/b\"]\n", "if you mean the shared repositories, write it above the first [table]"},
-		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "if you mean the shared clone_root, write it above the first [table]"},
+		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "list their directories in repositories"},
+		"clone_root at the top":     {"clone_root = \"~/code\"\n", "list their directories in repositories"},
 	}
 
 	for description, example := range rejected {
@@ -250,7 +272,7 @@ func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T
 	}
 }
 
-func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *testing.T) {
+func TestSectionSaysWhereACloneRootThePluginDoesNotHaveIsRead(t *testing.T) {
 	cases := map[string]string{
 		"in the table":             "[github]\nclone_root = \"~/code\"\n",
 		"after an array of tables": "[[github.sources]]\nclone_root = \"~/code\"\n",
@@ -265,7 +287,7 @@ func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *t
 
 			err := file.Section("github", &target)
 
-			expected := "if you mean the shared clone_root, write it above the first [table]"
+			expected := "clone_root is read only under [pull_requests] and [requests]"
 			if err == nil || !strings.Contains(err.Error(), expected) {
 				t.Fatalf("error = %v, expected it to contain %q", err, expected)
 			}

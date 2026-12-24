@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +37,7 @@ func (configured *configuredProvider) latestRequests(listings []Listing, fromFir
 
 type requestsBoard struct {
 	cloneRoot        string
+	checkouts        plugin.Checkouts
 	mutex            sync.Mutex
 	providers        []*configuredProvider
 	fromFirstListing map[string]bool
@@ -95,7 +94,7 @@ func (board *requestsBoard) newRow(request Request) Row {
 	for index, label := range request.Labels {
 		request.Labels[index] = oneLine(label)
 	}
-	return Row{Request: request, Checkout: filepath.Join(board.cloneRoot, path.Base(request.Repository))}
+	return Row{Request: request, Checkout: board.checkouts.Directory(request.Repository, board.cloneRoot)}
 }
 
 func oneLine(text string) string {

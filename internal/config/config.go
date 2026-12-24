@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +21,6 @@ import (
 const (
 	defaultRefreshInterval = 3 * time.Minute
 	defaultEditorName      = "VS Code"
-	defaultCloneRoot       = "~/git"
 )
 
 var (
@@ -45,10 +43,6 @@ const (
 	ImagesOff  = "off"
 )
 
-var repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-
-var sharedKeys = []string{"repositories", "clone_root"}
-
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
 func IsLoopbackHost(host string) bool {
@@ -57,8 +51,7 @@ func IsLoopbackHost(host string) bool {
 
 type File struct {
 	Plugins         []string
-	Repositories    []string
-	CloneRoot       string
+	Repositories    []RepositoryEntry
 	RefreshInterval time.Duration
 	Editor          Editor
 	MCP             MCP
@@ -70,8 +63,7 @@ type File struct {
 
 type rawFile struct {
 	Plugins         []string `toml:"plugins"`
-	Repositories    []string `toml:"repositories"`
-	CloneRoot       string   `toml:"clone_root"`
+	Repositories    any      `toml:"repositories"`
 	RefreshInterval string   `toml:"refresh_interval"`
 	Images          string   `toml:"images"`
 	Editor          struct {
@@ -175,6 +167,9 @@ func Load(path string) (*File, error) {
 		if _, isSection := sections[unknownKey[0]]; isSection {
 			continue
 		}
+		if len(unknownKey) > 1 && unknownKey[0] == "repositories" {
+			continue
+		}
 		if slices.Equal(unknownKey[:min(len(unknownKey), 2)], []string{"editor", "command"}) {
 			continue
 		}
@@ -229,8 +224,11 @@ func (file *File) Section(name string, target any) error {
 }
 
 func unknownKeyAdvice(key toml.Key) string {
-	if name := key[len(key)-1]; slices.Contains(sharedKeys, name) {
-		return fmt.Sprintf("if you mean the shared %s, write it above the first [table]", name)
+	switch key[len(key)-1] {
+	case "repositories":
+		return "if you mean the shared repositories, write it above the first [table]"
+	case "clone_root":
+		return "clone_root is read only under [pull_requests] and [requests]; to use your clones, list their directories in repositories above the first [table]"
 	}
 	return "check its spelling"
 }
@@ -276,18 +274,6 @@ func validateMCPAddress(address string) error {
 	return nil
 }
 
-func validateRepositories(repositories []string) error {
-	for index, repository := range repositories {
-		if !repositoryPattern.MatchString(repository) {
-			return fmt.Errorf(`repositories entry %q must be written as "owner/name"`, repository)
-		}
-		if slices.Contains(repositories[:index], repository) {
-			return fmt.Errorf("repositories lists %q more than once", repository)
-		}
-	}
-	return nil
-}
-
 func validate(raw rawFile) (*File, error) {
 	editorCommand, err := editorCommandFrom("command", raw.Editor.Command, defaultEditorCommand)
 	if err != nil {
@@ -300,7 +286,8 @@ func validate(raw rawFile) (*File, error) {
 	if err := validateMCPAddress(raw.MCP.Address); err != nil {
 		return nil, err
 	}
-	if err := validateRepositories(raw.Repositories); err != nil {
+	repositories, err := repositoriesFrom(raw.Repositories)
+	if err != nil {
 		return nil, err
 	}
 	images := cmp.Or(raw.Images, ImagesAuto)
@@ -311,8 +298,7 @@ func validate(raw rawFile) (*File, error) {
 		Images:          images,
 		MCP:             MCP{Address: raw.MCP.Address},
 		Plugins:         raw.Plugins,
-		Repositories:    raw.Repositories,
-		CloneRoot:       cmp.Or(raw.CloneRoot, defaultCloneRoot),
+		Repositories:    repositories,
 		RefreshInterval: defaultRefreshInterval,
 		Editor: Editor{
 			Name:        cmp.Or(raw.Editor.Name, defaultEditorName),
@@ -343,16 +329,19 @@ const starterConfiguration = `# Configuration for operator, a board of open pull
 plugins = ["pull_requests"]
 # plugins = ["pull_requests", "requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
 
-# The repositories you work on, each "owner/name"; the owners may differ. The pull_requests board,
-# the workflows boards, the GitHub issues of requests, and the documents of agent_plans use this list
-# unless their own table says otherwise. Keep repositories and clone_root above the first [table]:
-# TOML gives a key written below a table to that table.
+# The repositories you work on. An entry that starts with "~", "/", "./", or "../" is the directory of a
+# clone, and the clone's upstream remote, or else its origin remote, says which repository it is. A table
+# with path and remote names another remote to use. Any other entry is "owner/name", for a repository you
+# have not cloned. A relative path is from the directory of this file, and a directory that cannot be used
+# is left out, which opr --setup explains. The pull_requests board, the workflows boards, the GitHub issues
+# of requests, and the documents of agent_plans use this list unless their own table says otherwise. Keep it
+# above the first [table]: TOML gives a key written below a table to that table.
 repositories = ["your-organization/your-repository"]
-
-# Local clones are expected at <clone_root>/<repository name>, by the pull_requests, requests, and
-# agent_plans boards. A leading ~ is your home directory, and a relative path is from the directory of
-# this file. Default "~/git".
-clone_root = "~/git"
+# repositories = [
+#   "~/git/your-repository",
+#   { path = "~/work/another-repository", remote = "company" },
+#   "your-organization/not-cloned",
+# ]
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
@@ -389,7 +378,8 @@ command = "code"
 # provider live in the table named after it, below.
 provider = "github"
 
-# Where this board expects local clones, in place of the clone_root at the top.
+# Where this board expects the clone of a repository that has no directory in the list at the top, as
+# <clone_root>/<repository name>. Default "~/git".
 # clone_root = "~/git"
 
 # The order of the board, as tiers from first to last: "my_drafts", "my_awaiting_review",
@@ -434,8 +424,8 @@ provider = "github"
 # [requests]
 # Where requests come from: "github_issues", "shortcut", or both. Default ["github_issues"].
 # providers = ["github_issues", "shortcut"]
-# Work on a request starts in <clone_root>/<repository name>. Set this to use another directory than
-# the clone_root at the top.
+# Work on a request starts in its repository's directory in the list at the top, or else in
+# <clone_root>/<repository name>. Default "~/git".
 # clone_root = "~/git"
 
 # What each provider lists: one or more sources, each a repository with its own search, usually a
@@ -459,8 +449,8 @@ provider = "github"
 # Only read when "agent_plans" is in the plugins list above.
 # [agent_plans]
 # Local checkouts whose apl documents (plans, research, handoffs) are listed, in place of the
-# repositories at the top. Without it, the clone in clone_root of each repository at the top is
-# listed if it has a .apl directory, and the others are left out; opr --setup says which and why.
+# repositories at the top. Without it, each directory in the list at the top is listed if it has a
+# .apl directory, and opr --setup says which have none.
 # Each checkout named here must contain a .apl directory, and no two may share a directory name.
 # A leading ~ is your home directory, and a relative path is from the directory of this file.
 # repositories = ["~/git/your-repository"]

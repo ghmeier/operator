@@ -24,3 +24,11 @@ func Load(t *testing.T, text string) *config.File {
 	}
 	return file
 }
+
+func RepositoryNames(file *config.File) []string {
+	var names []string
+	for _, entry := range file.Repositories {
+		names = append(names, entry.Name)
+	}
+	return names
+}

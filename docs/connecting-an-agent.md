@@ -184,7 +184,7 @@ command = ["~/bin/agents", "docs"]
 ```
 
 `opr` runs the program in each checkout, which then needs no `.apl` directory, with the arguments it gives `apl`. The
-checkouts are `[agent_plans] repositories`, or without it every top-level repository cloned in `clone_root`:
+checkouts are `[agent_plans] repositories`, or without it every directory in the top-level `repositories`:
 
 | Arguments | What the program does |
 | --- | --- |

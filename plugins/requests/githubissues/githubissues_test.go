@@ -112,7 +112,7 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			file := configtest.Load(t, test.text+"\n")
 
-			loaded, err := newProvider(file.Section, file.Repositories)
+			loaded, err := newProvider(file.Section, configtest.RepositoryNames(file))
 
 			if test.failure != "" {
 				if err == nil || !strings.Contains(err.Error(), test.failure) {
@@ -142,7 +142,7 @@ func TestProviderListsItsOwnSourcesOrElseEverySharedRepository(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			file := configtest.Load(t, test.text)
 
-			loaded, err := newProvider(file.Section, file.Repositories)
+			loaded, err := newProvider(file.Section, configtest.RepositoryNames(file))
 
 			if err != nil || !reflect.DeepEqual(loaded.sources, test.expected) {
 				t.Fatalf("provider = %+v, error = %v, expected %v", loaded, err, test.expected)
@@ -162,7 +162,7 @@ func TestProviderRejectsHavingNothingToList(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			file := configtest.Load(t, test.text)
 
-			_, err := newProvider(file.Section, file.Repositories)
+			_, err := newProvider(file.Section, configtest.RepositoryNames(file))
 
 			if err == nil || !strings.Contains(err.Error(), test.message) {
 				t.Fatalf("error = %v, expected one containing %q", err, test.message)

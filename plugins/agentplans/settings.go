@@ -11,6 +11,7 @@ import (
 	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/images"
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
 const (
@@ -19,11 +20,12 @@ const (
 )
 
 type checkout struct {
-	name      string
-	path      string
-	documents Documents
-	types     *typesCache
-	recent    *recentDocs
+	name       string
+	repository string
+	path       string
+	documents  Documents
+	types      *typesCache
+	recent     *recentDocs
 }
 
 type settings struct {
@@ -38,7 +40,7 @@ type settings struct {
 	display      plugin.Display
 }
 
-func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error), sharedRepositories []string, cloneRoot string) (settings, error) {
+func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error), sharedRepositories []string, sharedCheckouts plugin.Checkouts) (settings, error) {
 	var section struct {
 		plugin.Display
 		Repositories []string `toml:"repositories"`
@@ -53,7 +55,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	case section.Repositories != nil && len(section.Repositories) == 0:
 		return settings{}, fmt.Errorf("[%s] repositories must list at least one local checkout, or be left out to use the top-level repositories", pluginName)
 	case section.Repositories == nil && len(sharedRepositories) == 0:
-		return settings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, each one as "owner/name", or [%s] repositories, each one a local checkout`, pluginName, pluginName)
+		return settings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file to the directories of your clones, or [%s] repositories, each one a local checkout`, pluginName, pluginName)
 	}
 	command, err := config.ResolveCommand(section.Command, resolvePath)
 	if err != nil {
@@ -65,14 +67,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	}
 	loaded := settings{providerName: cmp.Or(section.Provider, defaultProviderName), documents: documents, display: section.Display}
 	if section.Repositories == nil {
-		if loaded.sharedPaths, err = clonePaths(resolvePath, cloneRoot, sharedRepositories); err != nil {
-			return settings{}, err
-		}
-		for _, path := range loaded.sharedPaths {
-			if isDirectory(filepath.Join(path, documents.Directory())) {
-				loaded.addCheckout(path)
-			}
-		}
+		loaded.addSharedCheckouts(sharedRepositories, sharedCheckouts)
 		return loaded, nil
 	}
 	for _, configured := range section.Repositories {
@@ -98,19 +93,46 @@ func (settings *settings) addCheckout(path string) {
 	settings.checkouts = append(settings.checkouts, checkout{name: filepath.Base(path), path: path, documents: settings.documents, types: &typesCache{}, recent: &recentDocs{}})
 }
 
-func clonePaths(resolvePath func(path string) (string, error), cloneRoot string, repositories []string) ([]string, error) {
-	root, err := resolvePath(cloneRoot)
-	if err != nil {
-		return nil, fmt.Errorf("clone_root: %w", err)
-	}
-	var paths []string
+func (settings *settings) addSharedCheckouts(repositories []string, checkouts plugin.Checkouts) {
+	var documented []string
 	for _, repository := range repositories {
-		_, name, _ := strings.Cut(repository, "/")
-		if path := filepath.Join(root, name); !slices.Contains(paths, path) {
-			paths = append(paths, path)
+		path := checkouts.Listed(repository)
+		if path == "" {
+			continue
+		}
+		settings.sharedPaths = append(settings.sharedPaths, path)
+		if isDirectory(filepath.Join(path, settings.documents.Directory())) {
+			documented = append(documented, repository)
 		}
 	}
-	return paths, nil
+	for _, repository := range documented {
+		name := repositoryName(repository)
+		sharesItsName := slices.ContainsFunc(documented, func(other string) bool {
+			return other != repository && strings.EqualFold(repositoryName(other), name)
+		})
+		if sharesItsName {
+			name = repository
+		}
+		settings.addCheckout(checkouts.Listed(repository))
+		added := &settings.checkouts[len(settings.checkouts)-1]
+		added.name, added.repository = name, repository
+	}
+}
+
+func repositoryName(repository string) string {
+	_, name, _ := strings.Cut(repository, "/")
+	return name
+}
+
+func (checkout checkout) fullestName() string {
+	return cmp.Or(checkout.repository, checkout.name)
+}
+
+func (checkout checkout) holds(repository pullrequests.Repository) bool {
+	if checkout.repository != "" {
+		return strings.EqualFold(checkout.repository, repository.FullName())
+	}
+	return checkout.name == repository.Name
 }
 
 func isDirectory(path string) bool {
@@ -119,41 +141,22 @@ func isDirectory(path string) bool {
 }
 
 func (settings settings) sharedCheckoutsCheck() plugin.Check {
-	return plugin.Check{Title: "repositories", Run: func() []plugin.Finding {
+	return plugin.Check{Title: "documents of repositories", Run: func() []plugin.Finding {
 		directory := settings.documents.Directory()
-		var used, missing, uninitialized []string
+		var uninitialized []string
 		for _, path := range settings.sharedPaths {
-			switch {
-			case isDirectory(filepath.Join(path, directory)):
-				used = append(used, path)
-			case isDirectory(path):
+			if !isDirectory(filepath.Join(path, directory)) {
 				uninitialized = append(uninitialized, path)
-			default:
-				missing = append(missing, path)
 			}
 		}
-		var findings []plugin.Finding
-		if len(used) > 0 {
-			findings = append(findings, plugin.Finding{
-				Severity: plugin.Passed,
-				Text:     fmt.Sprintf("repositories: %s lists the documents of %s.", pluginName, strings.Join(used, ", ")),
-			})
+		if len(uninitialized) == 0 {
+			return nil
 		}
-		if len(missing) > 0 {
-			findings = append(findings, plugin.Finding{
-				Severity: plugin.Warning,
-				Text:     fmt.Sprintf("repositories: no checkout at %s, so %s lists nothing from there.", strings.Join(missing, ", "), pluginName),
-				Fix:      "Clone there, or set clone_root to the directory your clones are in.",
-			})
-		}
-		if len(uninitialized) > 0 {
-			findings = append(findings, plugin.Finding{
-				Severity: plugin.Warning,
-				Text:     fmt.Sprintf("repositories: no %s in %s, so %s lists nothing from there.", directory, strings.Join(uninitialized, ", "), pluginName),
-				Fix:      fmt.Sprintf("Run `%s` there.", settings.documents.InitCommand()),
-			})
-		}
-		return findings
+		return []plugin.Finding{{
+			Severity: plugin.Warning,
+			Text:     fmt.Sprintf("repositories: no %s in %s, so %s lists nothing from there.", directory, strings.Join(uninitialized, ", "), pluginName),
+			Fix:      fmt.Sprintf("Run `%s` there.", settings.documents.InitCommand()),
+		}}
 	}}
 }
 
