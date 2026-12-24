@@ -178,10 +178,7 @@ func Load(path string) (*File, error) {
 		if slices.Equal(unknownKey[:min(len(unknownKey), 2)], []string{"editor", "command"}) {
 			continue
 		}
-		if len(unknownKey) == 2 && slices.Contains(sharedKeys, unknownKey[1]) {
-			return nil, fmt.Errorf("%s: unknown key %q; %s belongs above the first [table], not under [%s]", path, unknownKey.String(), unknownKey[1], unknownKey[0])
-		}
-		return nil, fmt.Errorf("%s: unknown key %q; check its spelling", path, unknownKey.String())
+		return nil, fmt.Errorf("%s: unknown key %q; %s", path, unknownKey.String(), unknownKeyAdvice(unknownKey[0], unknownKey[1:]))
 	}
 	file, err := validate(raw)
 	if err != nil {
@@ -226,9 +223,16 @@ func (file *File) Section(name string, target any) error {
 		return fmt.Errorf("[%s] %w", name, err)
 	}
 	if undecoded := metadata.Undecoded(); len(undecoded) > 0 {
-		return fmt.Errorf("[%s] unknown key %q; check its spelling", name, undecoded[0].String())
+		return fmt.Errorf("[%s] unknown key %q; %s", name, undecoded[0].String(), unknownKeyAdvice(name, undecoded[0]))
 	}
 	return nil
+}
+
+func unknownKeyAdvice(table string, key toml.Key) string {
+	if len(key) == 1 && slices.Contains(sharedKeys, key[0]) {
+		return fmt.Sprintf("%s belongs above the first [table], not under [%s]", key[0], table)
+	}
+	return "check its spelling"
 }
 
 func editorCommandFrom(key string, value any, fallback []string) ([]string, error) {

@@ -250,6 +250,17 @@ func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T
 	}
 }
 
+func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *testing.T) {
+	file := mustLoadText(t, "[github]\nclone_root = \"~/code\"\n")
+	var target struct{}
+
+	err := file.Section("github", &target)
+
+	if err == nil || !strings.Contains(err.Error(), "clone_root belongs above the first [table], not under [github]") {
+		t.Fatalf("error = %v, expected it to say where clone_root belongs", err)
+	}
+}
+
 func TestLoadRejectsTextThatIsNotTOML(t *testing.T) {
 	assertRejected(t, "this is not toml", "")
 }

@@ -58,8 +58,8 @@ A provider is a data source behind a plugin and registers with the plugin that c
 ## Configuration
 
 The top level holds `plugins`, `repositories`, `clone_root`, `refresh_interval`, `images`,
-`[editor]`, and `[mcp]`. It is the exception for values several plugins share: a plugin's own
-`repositories` or `clone_root` replaces the shared one entirely.
+`[editor]`, and `[mcp]`. `repositories` and `clone_root` are there because several plugins share
+them; a plugin's own setting replaces the shared one entirely.
 Every other table belongs to exactly one plugin or provider, which decodes it strictly
 through `host.Section`. An unknown key or table is an error that names the file once.
 
