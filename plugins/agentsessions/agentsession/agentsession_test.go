@@ -62,14 +62,16 @@ func TestSendGivesTheMessageOnStandardInputAndNamesTheMailboxForAnswers(t *testi
 func TestAnswersReadsTheMailbox(t *testing.T) {
 	runs := programPrints(t, `{"messages": [{"id": "m1", "target": "@opr", "from": {"session": "one", "description": "another agent session"},
 		"in_reply_to": "m0", "text": "Rebased it.", "sent_at": "2026-12-23T09:00:00Z"},
-		{"id": "m2", "target": "@opr", "from": {"mailbox": "@cloud", "device": "vm", "description": "@cloud"}, "text": "Is it merged?", "sent_at": "2026-12-23T09:00:00Z"}]}`)
+		{"id": "m2", "target": "@opr", "from": {"mailbox": "@cloud", "device": "vm", "description": "@cloud"}, "text": "Is it merged?", "sent_at": "2026-12-23T09:00:00Z",
+		"user_words": {"text": "Yes, ask", "at": "2026-12-23T08:59:00Z", "after": "Shall I ask?"}}]}`)
 
 	answers, err := exchange{}.Answers()
 
 	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	expected := []agentsessions.Answer{
 		{ID: "m1", SessionID: "one", From: "another agent session", Text: "Rebased it.", At: at},
-		{ID: "m2", Mailbox: "@cloud@vm", From: "@cloud", Text: "Is it merged?", At: at},
+		{ID: "m2", Mailbox: "@cloud@vm", From: "@cloud", Text: "Is it merged?", At: at,
+			UserWords: agentsessions.UserWords{Text: "Yes, ask", After: "Shall I ask?"}},
 	}
 	if err != nil || !reflect.DeepEqual(answers, expected) {
 		t.Fatalf("answers = %+v, %v", answers, err)
