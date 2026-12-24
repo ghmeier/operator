@@ -53,7 +53,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, exchange: availableExchange()}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, memory: &sessionMemory{}, exchange: availableExchange()}
 	switch {
 	case provider.exchange != nil:
 		provider.answerLine = func(sessionName string) string { return exchangeAnswerLine(provider.exchange, sessionName) }
@@ -71,6 +71,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
 		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
 	}
+	host.AddChecksOf(registeredExchange)
 	starter := newSessionStarter(provider, settings.windowCommand, sessions.now)
 	for _, tool := range tools(provider) {
 		host.AddTool(tool)

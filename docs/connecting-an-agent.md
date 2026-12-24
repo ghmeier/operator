@@ -20,7 +20,7 @@ Save this as `example.toml`, with the path changed to yours and the repository c
 ```toml
 plugins = ["pull_requests", "agent_sessions"]
 
-[pull_requests]
+[github]
 repositories = ["your-organization/your-repository"]
 
 [agent_sessions]

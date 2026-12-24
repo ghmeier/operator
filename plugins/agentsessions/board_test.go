@@ -45,7 +45,7 @@ func TestASessionReportsOnceThatItWaitsForTheUser(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			events := sessionsBoard(&fakeProvider{}, plugin.Display{}).Changes(test.previous, test.current)
+			events := sessionsBoard(combinedProvider{}, plugin.Display{}).Changes(test.previous, test.current)
 
 			if reported := len(events) == 1 && events[0].Kind == EventSessionBlocked; reported != test.reported {
 				t.Fatalf("events = %+v", events)

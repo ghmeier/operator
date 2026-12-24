@@ -70,6 +70,20 @@ func TestSessionsOfTheWorkingProvidersStillShowWhenAnotherProviderFails(t *testi
 	}
 }
 
+func TestTheSessionsBoardNamesEverySourceThatFails(t *testing.T) {
+	exchange := &fakeExchange{listErr: errors.New("the exchange is broken")}
+	useExchange(t, exchange)
+	fixture := newBoardFixture()
+	fixture.noPullRequests = true
+	fixture.second = &fakeProvider{listErr: errors.New("the second tool is broken")}
+
+	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
+
+	if notice := statusLine(model); !strings.Contains(notice, fixture.second.listErr.Error()) || !strings.Contains(notice, exchange.listErr.Error()) {
+		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
 func TestSessionsFailWithEveryProvidersErrorWhenAllProvidersFail(t *testing.T) {
 	combined := combinedProvider{members: []namedProvider{
 		{name: "fake", provider: &fakeProvider{listErr: errors.New("first failure")}},

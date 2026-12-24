@@ -63,7 +63,7 @@ func matchRows[Row plugin.Row](works func(Session, Row) bool) func([]plugin.Row)
 }
 
 func matchingSessions(provider combinedProvider, matchers map[string]matcher) (map[string]any, error) {
-	sessions, everyProviderAnswered, err := provider.answeredSessions()
+	sessions, err := provider.matchableSessions()
 	if err != nil {
 		return nil, err
 	}
@@ -76,9 +76,7 @@ func matchingSessions(provider combinedProvider, matchers map[string]matcher) (m
 				found = append(found, session)
 			}
 		}
-		if len(found) > 0 || everyProviderAnswered {
-			matched[key] = found
-		}
+		matched[key] = found
 	}
 	return matched, nil
 }

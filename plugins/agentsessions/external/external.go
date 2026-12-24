@@ -81,7 +81,7 @@ func (provider *provider) Sessions() ([]agentsessions.Session, error) {
 func (provider *provider) list() ([]agentsessions.Session, error) {
 	output, err := shell.Run(provider.with("list")...)
 	if err != nil {
-		return nil, fmt.Errorf("listing sessions: %w", err)
+		return nil, fmt.Errorf("listing sessions with %s: %w", provider.command[0], err)
 	}
 	var listed listing
 	if err := json.Unmarshal(output, &listed); err != nil {

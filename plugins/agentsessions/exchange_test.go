@@ -1,12 +1,18 @@
 package agentsessions
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 type fakeExchange struct {
@@ -14,12 +20,20 @@ type fakeExchange struct {
 	joined  []Session
 	sent    map[string]string
 	answers []Answer
+	listErr error
+	checks  []plugin.Check
 }
 
-func (exchange *fakeExchange) Available() bool              { return !exchange.missing }
-func (exchange *fakeExchange) Sessions() ([]Session, error) { return exchange.joined, nil }
-func (exchange *fakeExchange) Answers() ([]Answer, error)   { return exchange.answers, nil }
-func (exchange *fakeExchange) AnswerCommand() string        { return "exchange answer" }
+func (exchange *fakeExchange) Available() bool        { return !exchange.missing }
+func (exchange *fakeExchange) Checks() []plugin.Check { return exchange.checks }
+func (exchange *fakeExchange) Sessions() ([]Session, error) {
+	if exchange.listErr != nil {
+		return nil, exchange.listErr
+	}
+	return exchange.joined, nil
+}
+func (exchange *fakeExchange) Answers() ([]Answer, error) { return exchange.answers, nil }
+func (exchange *fakeExchange) AnswerCommand() string      { return "exchange answer" }
 func (exchange *fakeExchange) Send(sessionID, message string) error {
 	exchange.sent[sessionID] = message
 	return nil
@@ -31,6 +45,76 @@ func useExchange(t *testing.T, exchange *fakeExchange) {
 	original := registeredExchange
 	t.Cleanup(func() { registeredExchange = original })
 	RegisterExchange(exchange)
+}
+
+func TestTheSessionsBoardShowsTheWorkingSessionsAndTheExchangesFailure(t *testing.T) {
+	exchange := &fakeExchange{listErr: errors.New("the exchange is broken")}
+	useExchange(t, exchange)
+	fixture := newBoardFixture()
+	fixture.noPullRequests = true
+	session := fixture.mentioning("storefront-1", fixture.signIn)
+
+	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
+
+	if lineWith(model, session.Name) == "" || lineWith(model, exchange.listErr.Error()) == "" {
+		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))
+	}
+}
+
+func TestAnEndedLocalSessionThatJoinedTheExchangeIsNotMatchedWhileTheExchangeFails(t *testing.T) {
+	joined := onBranch("payments", "storefront", "main")
+	local := &fakeProvider{sessions: []Session{joined}}
+	exchange := &fakeExchange{joined: []Session{joined}}
+	combined := combinedProvider{members: []namedProvider{{name: "fake", provider: local}}, memory: &sessionMemory{}, exchange: exchange}
+	if _, err := combined.matchableSessions(); err != nil {
+		t.Fatal(err)
+	}
+	local.sessions = nil
+	exchange.listErr = errors.New("the exchange is broken")
+
+	sessions, err := combined.matchableSessions()
+
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("sessions = %+v, error = %v, expected none", sessions, err)
+	}
+}
+
+func TestASessionOfAFailingProviderThatTheExchangeStillListsIsMatchedOnce(t *testing.T) {
+	joined := onBranch("payments", "storefront", "main")
+	failing := &fakeProvider{sessions: []Session{joined}}
+	combined := combinedProvider{
+		members:  []namedProvider{{name: "failing", provider: failing}, {name: "working", provider: &fakeProvider{}}},
+		memory:   &sessionMemory{},
+		exchange: &fakeExchange{joined: []Session{joined}},
+	}
+	if _, err := combined.matchableSessions(); err != nil {
+		t.Fatal(err)
+	}
+	failing.listErr = errors.New("the provider is broken")
+
+	sessions, err := combined.matchableSessions()
+
+	if err != nil || len(sessions) != 1 || sessions[0].Provider != "failing" {
+		t.Fatalf("sessions = %+v, error = %v, expected the one session once", sessions, err)
+	}
+}
+
+func TestSetupRunsTheChecksOfAnExchangeWhoseProgramIsMissing(t *testing.T) {
+	finding := plugin.Finding{Severity: plugin.Suggestion, Text: "the exchange program is missing"}
+	useExchange(t, &fakeExchange{missing: true, checks: []plugin.Check{{Title: "exchange", Run: func() []plugin.Finding { return []plugin.Finding{finding} }}}})
+	registerFake(t, &fakeProvider{})
+	path := filepath.Join(t.TempDir(), "config.toml")
+	text := fmt.Sprintf("plugins = [%q]\n[agent_sessions]\nprovider = \"fake\"\n", pluginName)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var report strings.Builder
+
+	plugin.WriteSetup(&report, path, []plugin.Plugin{&agentSessionsPlugin{now: time.Now}})
+
+	if !strings.Contains(report.String(), finding.Text) {
+		t.Fatalf("report:\n%s", report.String())
+	}
 }
 
 func TestAMessageTakesTheExchangeOnlyToASessionThatJoinedIt(t *testing.T) {

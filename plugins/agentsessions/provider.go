@@ -2,7 +2,6 @@ package agentsessions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/operator/internal/registry"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type Provider interface {
@@ -118,17 +118,24 @@ type combinedProvider struct {
 	members []namedProvider
 	replies *replyWatcher
 	now     func() time.Time
+	memory  *sessionMemory
 
 	exchange   Exchange
 	answerLine func(sessionName string) string
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
-	sessions, _, err := combined.answeredSessions()
-	return sessions, err
+	answer, err := combined.answeredSessions()
+	return answer.sessions, err
 }
 
-func (combined combinedProvider) answeredSessions() (sessions []Session, everyMemberAnswered bool, err error) {
+type sessionsAnswer struct {
+	sessions      []Session
+	silentSources []string
+	failures      error
+}
+
+func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 	results := make([][]Session, len(combined.members))
 	failures := make([]error, len(combined.members))
 	var waiting sync.WaitGroup
@@ -140,37 +147,105 @@ func (combined combinedProvider) answeredSessions() (sessions []Session, everyMe
 		}()
 	}
 	waiting.Wait()
-	var unrelayed []Session
+	listedAt := combined.currentTime()
+	var sessions, unrelayed []Session
+	var silentSources []string
 	var errs []error
 	for index, member := range combined.members {
 		if failures[index] != nil {
 			errs = append(errs, failures[index])
+			silentSources = append(silentSources, member.name)
 			continue
 		}
+		var listed []Session
 		for _, session := range results[index] {
 			session.Provider = member.name
-			sessions = append(sessions, session)
+			listed = append(listed, session)
 			if !combined.asksForAnswers(member.provider) {
 				unrelayed = append(unrelayed, session)
 			}
 		}
+		combined.memory.remember(member.name, listed, listedAt)
+		sessions = append(sessions, listed...)
 	}
 	if len(errs) == len(combined.members) {
-		return nil, false, errors.Join(errs...)
+		return sessionsAnswer{}, joinFailures(errs...)
 	}
-	sessions = append(sessions, combined.sessionsOnlyInExchange(sessions)...)
+	if combined.exchange != nil {
+		joined, err := combined.exchange.Sessions()
+		if err != nil {
+			errs = append(errs, err)
+			silentSources = append(silentSources, exchangeName)
+		} else {
+			onlyInExchange := sessionsOnlyInExchange(joined, sessions)
+			combined.memory.remember(exchangeName, onlyInExchange, listedAt)
+			sessions = append(sessions, onlyInExchange...)
+		}
+	}
 	combined.clearPassedLimits(sessions)
 	if combined.replies != nil {
 		combined.replies.publishNewReplies(unrelayed)
 	}
-	return sessions, len(errs) == 0, nil
+	return sessionsAnswer{sessions: sessions, silentSources: silentSources, failures: joinFailures(errs...)}, nil
+}
+
+func (combined combinedProvider) matchableSessions() ([]Session, error) {
+	answer, err := combined.answeredSessions()
+	if err != nil {
+		return nil, err
+	}
+	var local, joined []Session
+	for _, session := range answer.sessions {
+		if session.Provider == exchangeName {
+			joined = append(joined, session)
+		} else {
+			local = append(local, session)
+		}
+	}
+	for _, source := range answer.silentSources {
+		remembered := combined.memory.recall(source, combined.currentTime())
+		if source == exchangeName {
+			joined = remembered
+		} else {
+			local = append(local, remembered...)
+		}
+	}
+	sessions := append(local, sessionsOnlyInExchange(joined, local)...)
+	combined.clearPassedLimits(sessions)
+	return sessions, nil
+}
+
+type sourceFailures []error
+
+func (failures sourceFailures) Error() string {
+	messages := make([]string, len(failures))
+	for index, failure := range failures {
+		messages[index] = ui.FirstLine(failure)
+	}
+	return strings.Join(messages, "; ")
+}
+
+func (failures sourceFailures) Unwrap() []error { return failures }
+
+func joinFailures(failures ...error) error {
+	switch len(failures) {
+	case 0:
+		return nil
+	case 1:
+		return failures[0]
+	}
+	return sourceFailures(failures)
+}
+
+func (combined combinedProvider) currentTime() time.Time {
+	if combined.now == nil {
+		return time.Now()
+	}
+	return combined.now()
 }
 
 func (combined combinedProvider) clearPassedLimits(sessions []Session) {
-	now := time.Now()
-	if combined.now != nil {
-		now = combined.now()
-	}
+	now := combined.currentTime()
 	for index, session := range sessions {
 		if session.Limited && !session.LimitedUntil.IsZero() && !now.Before(session.LimitedUntil) {
 			sessions[index].Limited = false
@@ -209,14 +284,7 @@ func (combined combinedProvider) hasJoinedExchange(session Session) bool {
 	return err == nil && slices.ContainsFunc(joined, withID(session.ID))
 }
 
-func (combined combinedProvider) sessionsOnlyInExchange(listed []Session) []Session {
-	if combined.exchange == nil {
-		return nil
-	}
-	joined, err := combined.exchange.Sessions()
-	if err != nil {
-		return nil
-	}
+func sessionsOnlyInExchange(joined, listed []Session) []Session {
 	others := slices.DeleteFunc(slices.Clone(joined), func(session Session) bool { return slices.ContainsFunc(listed, withID(session.ID)) })
 	for index := range others {
 		others[index].Provider = exchangeName

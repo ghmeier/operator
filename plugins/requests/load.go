@@ -73,11 +73,18 @@ func (board *requestsBoard) load() ([]plugin.Row, error) {
 	slices.SortStableFunc(requests, func(left, right Request) int {
 		return cmp.Or(right.Updated.Compare(left.Updated), cmp.Compare(left.URL, right.URL))
 	})
+	if len(errs) > 0 && !board.anyListingKnown() {
+		return nil, errors.Join(errs...)
+	}
 	rows := make([]plugin.Row, len(requests))
 	for index, request := range requests {
 		rows[index] = board.newRow(request)
 	}
 	return rows, errors.Join(errs...)
+}
+
+func (board *requestsBoard) anyListingKnown() bool {
+	return slices.ContainsFunc(board.providers, func(configured *configuredProvider) bool { return len(configured.lastListed) > 0 })
 }
 
 func (board *requestsBoard) newRow(request Request) Row {

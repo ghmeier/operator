@@ -138,6 +138,26 @@ func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 	}
 }
 
+func TestBuildHostAcceptsTheExampleInTheGuideToConnectingAnAgent(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join("docs", "connecting-an-agent.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, fenced, opened := strings.Cut(string(guide), "```toml\n")
+	example, _, closed := strings.Cut(fenced, "```")
+	if !opened || !closed {
+		t.Fatal("the guide has no toml example")
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	_, err = buildHostFromText(t, example)
+
+	if err != nil {
+		t.Fatalf("%v\n%s", err, example)
+	}
+}
+
 func TestBuildHostRejectsASectionNoPluginReads(t *testing.T) {
 	assertRejectedNamingTheFileOnce(t, validGithubTable+"[gitlab]\nrepositories = [\"a/b\"]\n", "[gitlab]")
 }
