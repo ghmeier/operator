@@ -9,10 +9,7 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-const (
-	defaultProviderName = "github_issues"
-	defaultCloneRoot    = "~/git"
-)
+const defaultProviderName = "github_issues"
 
 type settings struct {
 	providerNames []string
@@ -20,7 +17,7 @@ type settings struct {
 	display       plugin.Display
 }
 
-func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (settings, error) {
+func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error), sharedCloneRoot string) (settings, error) {
 	var section struct {
 		plugin.Display
 		Providers *[]string `toml:"providers"`
@@ -44,9 +41,13 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return settings{}, fmt.Errorf("[%s] providers names %q more than once", pluginName, name)
 		}
 	}
-	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, defaultCloneRoot))
+	cloneRootSetting := "clone_root"
+	if section.CloneRoot != "" {
+		cloneRootSetting = "[" + pluginName + "] clone_root"
+	}
+	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, sharedCloneRoot))
 	if err != nil {
-		return settings{}, fmt.Errorf("[%s] clone_root: %w", pluginName, err)
+		return settings{}, fmt.Errorf("%s: %w", cloneRootSetting, err)
 	}
 	return settings{providerNames: names, cloneRoot: cloneRoot, display: section.Display}, nil
 }

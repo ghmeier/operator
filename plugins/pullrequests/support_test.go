@@ -582,7 +582,7 @@ func (s setup) providerName() string {
 
 func (s setup) host(t *testing.T) (*plugin.Host, error) {
 	t.Helper()
-	registerTestProvider(t, s.providerName(), func(SectionDecoder) (Provider, error) { return s.provider, nil })
+	registerTestProvider(t, s.providerName(), func(SectionDecoder, []string) (Provider, error) { return s.provider, nil })
 	pullRequests := &pullRequestsPlugin{now: s.now}
 	flags := flag.NewFlagSet("test", flag.ContinueOnError)
 	pullRequests.Flags(flags)

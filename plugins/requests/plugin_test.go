@@ -2,12 +2,17 @@ package requests
 
 import (
 	"encoding/json"
+	"fmt"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 	"github.com/ghmeier/operator/internal/shell"
 )
@@ -156,6 +161,25 @@ func TestARequestFoundByTwoSourcesIsListedOnceFromTheFirstEvenWhileItFails(t *te
 	shown := screen(model)
 	if strings.Count(shown, retries.Title) != 1 || !strings.Contains(shown, "storefront") || strings.Contains(shown, "billing") {
 		t.Fatalf("screen:\n%s", shown)
+	}
+}
+
+func TestRowsTakeTheCheckoutFromTheSharedCloneRoot(t *testing.T) {
+	cloneRoot := t.TempDir()
+	RegisterProvider("shared-clone-root", func(SectionDecoder, []string) (Provider, error) { return listing(exportBug), nil })
+	t.Cleanup(func() { providers.Unregister("shared-clone-root") })
+	text := fmt.Sprintf("plugins = [%q]\nclone_root = %q\n[requests]\nproviders = [\"shared-clone-root\"]\n", pluginName, cloneRoot)
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), []plugin.Plugin{&requestsPlugin{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plugintest.Start(t, host.Model())
+
+	rows := host.Rows(BoardName)
+	expected := filepath.Join(cloneRoot, path.Base(exportBug.Repository))
+	if len(rows) != 1 || rows[0].(Row).Checkout != expected {
+		t.Fatalf("rows = %+v, expected a checkout of %q", rows, expected)
 	}
 }
 

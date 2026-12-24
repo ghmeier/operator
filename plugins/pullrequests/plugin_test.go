@@ -41,7 +41,7 @@ func TestSetupRegistersTheBoardUnderTheNameOtherPluginsUse(t *testing.T) {
 }
 
 func TestSetupRejectsConfigurationItCannotUseAndNamesTheProblem(t *testing.T) {
-	registerTestProvider(t, "fake", func(SectionDecoder) (Provider, error) { return newFakeProvider(), nil })
+	registerTestProvider(t, "fake", func(SectionDecoder, []string) (Provider, error) { return newFakeProvider(), nil })
 	cases := []struct {
 		name          string
 		text          string

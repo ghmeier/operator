@@ -103,7 +103,6 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 		failure string
 	}{
 		{name: "one repository searched two ways", text: entry + entry + "search = \"label:bug\""},
-		{name: "no sources", text: "[github_issues]", failure: "[github_issues] sources is required"},
 		{name: "no owner", text: entry + "[[github_issues.sources]]\nrepository = \"storefront\"", failure: `[github_issues] sources entry 2: repository must be written as "owner/name", not "storefront"`},
 		{name: "the same pair twice", text: entry + entry, failure: "[github_issues] sources entry 2 has the same repository and search as entry 1"},
 		{name: "the single-repository form", text: "[github_issues]\nrepositories = [\"acme/storefront\"]", failure: `unknown key "repositories"`},
@@ -113,7 +112,7 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			file := configtest.Load(t, test.text+"\n")
 
-			loaded, err := newProvider(file.Section)
+			loaded, err := newProvider(file.Section, file.Repositories)
 
 			if test.failure != "" {
 				if err == nil || !strings.Contains(err.Error(), test.failure) {
@@ -123,6 +122,82 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 			}
 			if err != nil || len(loaded.sources) != 2 || loaded.sources[1].Search != "label:bug" {
 				t.Fatalf("provider = %+v, error = %v", loaded, err)
+			}
+		})
+	}
+}
+
+func TestProviderListsItsOwnSourcesOrElseEverySharedRepository(t *testing.T) {
+	const shared = "repositories = [\"acme/storefront\", \"acme/billing\"]\n"
+	const own = "[[github_issues.sources]]\nrepository = \"acme/website\"\nsearch = \"label:bug\"\n"
+	cases := map[string]struct {
+		text     string
+		expected []requests.Source
+	}{
+		"shared only":     {shared, []requests.Source{{Repository: "acme/storefront"}, {Repository: "acme/billing"}}},
+		"own over shared": {shared + own, []requests.Source{{Repository: "acme/website", Search: "label:bug"}}},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			file := configtest.Load(t, test.text)
+
+			loaded, err := newProvider(file.Section, file.Repositories)
+
+			if err != nil || !reflect.DeepEqual(loaded.sources, test.expected) {
+				t.Fatalf("provider = %+v, error = %v, expected %v", loaded, err, test.expected)
+			}
+		})
+	}
+}
+
+func TestProviderRejectsHavingNothingToList(t *testing.T) {
+	const shared = "repositories = [\"acme/storefront\"]\n"
+	cases := map[string]struct{ text, message string }{
+		"no repositories and no sources": {"[github_issues]\n", "set repositories at the top of the file, or add at least one [[github_issues.sources]]"},
+		"an empty list of sources":       {shared + "[github_issues]\nsources = []\n", "be left out to use the top-level repositories"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			file := configtest.Load(t, test.text)
+
+			_, err := newProvider(file.Section, file.Repositories)
+
+			if err == nil || !strings.Contains(err.Error(), test.message) {
+				t.Fatalf("error = %v, expected one containing %q", err, test.message)
+			}
+		})
+	}
+}
+
+func TestOnlyASharedRepositoryWithIssuesTurnedOffIsNotAnError(t *testing.T) {
+	const repository = "acme/storefront"
+	const disabled = "the '" + repository + "' repository has disabled issues"
+	cases := map[string]struct {
+		fromSharedRepositories bool
+		failure                string
+		passes                 bool
+		prefix                 string
+	}{
+		"shared, issues turned off":     {fromSharedRepositories: true, failure: disabled, passes: true, prefix: "repositories: "},
+		"own source, issues turned off": {failure: disabled, prefix: "[github_issues] sources: "},
+		"shared, another failure":       {fromSharedRepositories: true, failure: "not found", prefix: "repositories: "},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			stubShell(t, func(string) ([]byte, error) { return nil, errors.New(test.failure) })
+			provider := &provider{sources: []requests.Source{{Repository: repository}}, fromSharedRepositories: test.fromSharedRepositories}
+
+			listing := provider.Listings()[0]
+			finding := provider.Checks()[0].Run()[0]
+
+			if (listing.Err == nil) != test.passes || len(listing.Requests) != 0 {
+				t.Fatalf("listing = %+v", listing)
+			}
+			if (finding.Severity == plugin.Passed) != test.passes || !strings.HasPrefix(finding.Text, test.prefix) || !strings.Contains(finding.Text, repository) {
+				t.Fatalf("finding = %+v", finding)
 			}
 		})
 	}

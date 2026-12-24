@@ -19,7 +19,7 @@ type Listing struct {
 
 type SectionDecoder func(name string, target any) error
 
-type ProviderFactory func(decodeSection SectionDecoder) (Provider, error)
+type ProviderFactory func(decodeSection SectionDecoder, repositories []string) (Provider, error)
 
 var providers = registry.New[ProviderFactory](pluginName, "providers", "request provider")
 

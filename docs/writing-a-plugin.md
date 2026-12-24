@@ -634,8 +634,10 @@ is the only code that runs `gh`. To support another forge:
    ```
 
 3. Have the factory read its own table, `[gitlab]`, through the `SectionDecoder` it is given.
-   That decodes strictly, like `host.Section`. See `newProvider` in
-   `plugins/pullrequests/github/github.go` for validation that names the table and key.
+   That decodes strictly, like `host.Section`. The factory's second argument is the `repositories`
+   at the top of the file, each `owner/name`, to use when the table lists none of its own. See
+   `newProvider` in `plugins/pullrequests/github/github.go` for validation that names the table and
+   key.
 4. Import the package for its side effect in `main.go`, and select it in the configuration
    file with `provider = "gitlab"` under `[pull_requests]`.
 

@@ -69,13 +69,13 @@ func (github *provider) checkRepositories() []plugin.Finding {
 		}
 		unreadable = append(unreadable, plugin.Finding{
 			Severity: plugin.Problem,
-			Text:     fmt.Sprintf("[github] repositories: gh cannot read %s: %v.", repository.FullName(), failures[index]),
+			Text:     fmt.Sprintf("%s: gh cannot read %s: %v.", github.repositoriesSetting, repository.FullName(), failures[index]),
 			Fix:      "List only repositories that your gh login can read, each written as \"owner/name\".",
 		})
 	}
 	var findings []plugin.Finding
 	if len(readable) > 0 {
-		findings = append(findings, plugin.Finding{Severity: plugin.Passed, Text: "[github] repositories: gh can read " + strings.Join(readable, ", ") + "."})
+		findings = append(findings, plugin.Finding{Severity: plugin.Passed, Text: github.repositoriesSetting + ": gh can read " + strings.Join(readable, ", ") + "."})
 	}
 	if len(unreadable) == 0 {
 		return findings

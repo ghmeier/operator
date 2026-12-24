@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,7 +14,8 @@ const tablePrefix = "[workflows]\n" + bothRepositories + "\n"
 
 func loadSettingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
-	return loadSettings(configtest.Load(t, text).Section)
+	file := configtest.Load(t, text)
+	return loadSettings(file.Section, file.Repositories)
 }
 
 func assertRejected(t *testing.T, text string, fragments ...string) {
@@ -121,9 +123,40 @@ func TestSettingsRejectARefreshIntervalUnderOneSecond(t *testing.T) {
 	assertRejected(t, tablePrefix+"refresh_interval = \"500ms\"\n", "[workflows] refresh_interval", "at least one second")
 }
 
-func TestSettingsRejectMissingRepositoriesNamingTheTableAndKey(t *testing.T) {
-	assertRejected(t, "[workflows]\nprovider = \"github\"\n", "[workflows] repositories is required")
-	assertRejected(t, "[workflows]\nrepositories = []\n", "[workflows] repositories is required")
+func TestSettingsShowTheRepositoriesOfTheTableInPlaceOfTheSharedOnes(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefrontRepository.FullName())
+	own := fmt.Sprintf("[workflows]\nrepositories = [%q]\n", billingRepository.FullName())
+	cases := map[string]struct {
+		text     string
+		expected []Repository
+	}{
+		"shared only":     {shared, []Repository{storefrontRepository}},
+		"own over shared": {shared + own, []Repository{billingRepository}},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			loaded, err := loadSettingsFrom(t, test.text)
+
+			if err != nil || !reflect.DeepEqual(loaded.allRepositories(), test.expected) {
+				t.Fatalf("settings = %+v, error = %v, expected %v", loaded, err, test.expected)
+			}
+		})
+	}
+}
+
+func TestSettingsRejectHavingNoRepositoriesToShow(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefrontRepository.FullName())
+	cases := map[string]struct{ text, message string }{
+		"neither list":      {"[workflows]\n", "set repositories at the top of the file, or [workflows] repositories"},
+		"an empty own list": {shared + "[workflows]\nrepositories = []\n", "be left out to use the top-level repositories"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			assertRejected(t, test.text, test.message)
+		})
+	}
 }
 
 func TestSettingsRejectARepositoryNotWrittenAsOwnerAndName(t *testing.T) {

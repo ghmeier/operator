@@ -122,6 +122,34 @@ func TestLoadFillsDefaultsForAnEmptyFile(t *testing.T) {
 	if file.MCP != (MCP{}) {
 		t.Fatalf("mcp = %+v, expected the tools to be left unserved", file.MCP)
 	}
+	if len(file.Repositories) != 0 || file.CloneRoot != defaultCloneRoot {
+		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+	}
+}
+
+func TestLoadReadsTheSharedRepositoriesAndCloneRootAsWritten(t *testing.T) {
+	repositories := []string{"acme/storefront", "other/storefront"}
+	cloneRoot := "~/code"
+
+	file := mustLoadText(t, fmt.Sprintf("repositories = [%q, %q]\nclone_root = %q\n", repositories[0], repositories[1], cloneRoot))
+
+	if !slices.Equal(file.Repositories, repositories) || file.CloneRoot != cloneRoot {
+		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+	}
+}
+
+func TestLoadRejectsSharedRepositoriesThatCannotBeUsed(t *testing.T) {
+	rejected := map[string]struct{ value, message string }{
+		"no owner":     {`["storefront"]`, `repositories entry "storefront" must be written as "owner/name"`},
+		"a third part": {`["a/b/c"]`, `repositories entry "a/b/c" must be written as "owner/name"`},
+		"listed twice": {`["a/b", "a/b"]`, `repositories lists "a/b" more than once`},
+	}
+
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			assertRejected(t, "repositories = "+example.value+"\n", example.message)
+		})
+	}
 }
 
 func TestLoadRejectsADurationThatDoesNotParse(t *testing.T) {
@@ -205,6 +233,42 @@ func TestLoadRejectsAnUnknownKeyAndNamesIt(t *testing.T) {
 	for description, example := range rejected {
 		t.Run(description, func(t *testing.T) {
 			assertRejected(t, example.text, example.key)
+		})
+	}
+}
+
+func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T) {
+	rejected := map[string]struct{ text, message string }{
+		"repositories under editor": {"[editor]\nrepositories = [\"a/b\"]\n", "if you mean the shared repositories, write it above the first [table]"},
+		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "if you mean the shared clone_root, write it above the first [table]"},
+	}
+
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			assertRejected(t, example.text, example.message)
+		})
+	}
+}
+
+func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *testing.T) {
+	cases := map[string]struct{ text, key string }{
+		"in the table":             {"[github]\nclone_root = \"~/code\"\n", "clone_root"},
+		"after an array of tables": {"[[github.sources]]\nclone_root = \"~/code\"\n", "clone_root"},
+	}
+
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			file := mustLoadText(t, example.text)
+			var target struct {
+				Sources []struct{} `toml:"sources"`
+			}
+
+			err := file.Section("github", &target)
+
+			expected := "if you mean the shared " + example.key + ", write it above the first [table]"
+			if err == nil || !strings.Contains(err.Error(), expected) {
+				t.Fatalf("error = %v, expected it to contain %q", err, expected)
+			}
 		})
 	}
 }

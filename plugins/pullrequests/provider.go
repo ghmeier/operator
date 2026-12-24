@@ -31,7 +31,7 @@ type Provider interface {
 
 type SectionDecoder func(name string, target any) error
 
-type ProviderFactory func(decodeSection SectionDecoder) (Provider, error)
+type ProviderFactory func(decodeSection SectionDecoder, repositories []string) (Provider, error)
 
 var providers = registry.New[ProviderFactory](pluginName, "provider", "pull request provider")
 
@@ -39,10 +39,10 @@ func RegisterProvider(name string, factory ProviderFactory) {
 	providers.Register(name, factory)
 }
 
-func NewProvider(name string, decodeSection SectionDecoder) (Provider, error) {
+func NewProvider(name string, decodeSection SectionDecoder, repositories []string) (Provider, error) {
 	factory, err := providers.Lookup(name)
 	if err != nil {
 		return nil, err
 	}
-	return factory(decodeSection)
+	return factory(decodeSection, repositories)
 }
