@@ -276,15 +276,26 @@ kill -INT $$`})
 }
 
 func TestSetUpProgramsOffersNoSetupWithoutAnyOfTheProgramsOneNeeds(t *testing.T) {
-	useScripts(t, map[string]string{"alpha": incompleteScript})
 	needy := fakeAlpha
 	needy.NeedsOneOf = []string{"gamma", "delta"}
+	installOnly := strings.Replace(installQuestion("first", needy), " and set it up", "", 1)
+	for name, test := range map[string]struct {
+		scripts map[string]string
+		asked   string
+	}{
+		"installed": {scripts: map[string]string{"alpha": incompleteScript}},
+		"missing":   {scripts: map[string]string{"installer": installerScript}, asked: installOnly + "installed alpha\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			useScripts(t, test.scripts)
 
-	report := programReport(t, typed(t, "y\n"), true, needy)
+			report := programReport(t, typed(t, "y\n"), true, needy)
 
-	expected := "alpha needs gamma or delta on the PATH to be set up.\n\n"
-	if report != expected {
-		t.Fatalf("report = %q, expected %q", report, expected)
+			expected := test.asked + "alpha needs gamma or delta on the PATH to be set up.\n\n"
+			if report != expected {
+				t.Fatalf("report = %q, expected %q", report, expected)
+			}
+		})
 	}
 }
 

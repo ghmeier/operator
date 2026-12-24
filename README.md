@@ -26,8 +26,8 @@ opr --setup
 `opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to fix.
 If a plugin you turned on uses `ase` or `apl`, it first offers, in a terminal, to install it and to run `ase setup` or
 `apl setup`, which add their plugin to Claude Code and Codex and ask before letting either run it without your
-permission. `agent_plans` needs `apl` to list anything, so setup reports a missing `apl` as a problem;
-everything else works without either.
+permission. `agent_plans` needs `apl` unless you give it another program for its documents, so
+setup reports a missing `apl` as a problem; everything else works without either.
 
 List the directories of your clones in the file and run it again until it reports no problems:
 

@@ -60,7 +60,7 @@ func setUpProgram(streams SetupStreams, added pendingSetupProgram) (interrupted 
 			return interrupted
 		}
 	}
-	if len(program.NeedsOneOf) > 0 && !slices.ContainsFunc(program.NeedsOneOf, onPath) {
+	if !program.canBeSetUp() {
 		fmt.Fprintf(streams.Output, "%s needs %s on the PATH to be set up.\n", program.Name, strings.Join(program.NeedsOneOf, " or "))
 		return false
 	}
@@ -93,6 +93,10 @@ func setUpProgram(streams SetupStreams, added pendingSetupProgram) (interrupted 
 	return false
 }
 
+func (program SetupProgram) canBeSetUp() bool {
+	return len(program.NeedsOneOf) == 0 || slices.ContainsFunc(program.NeedsOneOf, onPath)
+}
+
 func onPath(program string) bool {
 	_, err := shell.LookPath(program)
 	return err == nil
@@ -105,8 +109,11 @@ func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, i
 		return false, false
 	}
 	installLine := strings.Join(program.InstallCommand, " ")
-	question := fmt.Sprintf("%s can use %s, which %s. Install it with %s and set it up?", added.plugin, program.Name, program.Purpose, installLine)
-	if !confirm(streams, question) {
+	question := fmt.Sprintf("%s can use %s, which %s. Install it with %s", added.plugin, program.Name, program.Purpose, installLine)
+	if program.canBeSetUp() {
+		question += " and set it up"
+	}
+	if !confirm(streams, question+"?") {
 		return false, false
 	}
 	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.InstallCommand...)
