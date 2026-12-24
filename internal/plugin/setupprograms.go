@@ -64,9 +64,6 @@ func setUpProgram(streams SetupStreams, added pendingSetupProgram) (interrupted 
 		fmt.Fprintf(streams.Output, "%s needs %s on the PATH to be set up.\n", program.Name, strings.Join(program.NeedsOneOf, " or "))
 		return false
 	}
-	if installedNow {
-		return runSetup(streams, program)
-	}
 	checkLine := strings.Join(program.CheckCommand, " ")
 	fmt.Fprintln(streams.Output, checkLine)
 
@@ -85,6 +82,8 @@ func setUpProgram(streams SetupStreams, added pendingSetupProgram) (interrupted 
 		writeIndented(streams.Output, fmt.Sprintf("%s did not finish within %s.", checkLine, checkTimeLimit))
 	case tooOld:
 		writeIndented(streams.Output, fmt.Sprintf("This %s is too old to check its setup. To update it: %s", program.Name, program.Update))
+	case errors.As(err, &exit) && installedNow:
+		return runSetup(streams, program)
 	case errors.As(err, &exit):
 		return offerSetup(streams, program)
 	case err != nil:

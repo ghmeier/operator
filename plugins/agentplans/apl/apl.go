@@ -26,7 +26,7 @@ func init() {
 var setupProgram = plugin.SetupProgram{
 	Name:           "apl",
 	Purpose:        "keeps the plans, research, and handoffs that the board lists",
-	Install:        "brew install --cask ghmeier/tap/apl",
+	Install:        "brew install --cask ghmeier/tap/apl, or download it from https://github.com/ghmeier/agent-plan/releases",
 	InstallCommand: []string{"brew", "install", "--cask", "ghmeier/tap/apl"},
 	Update:         "brew upgrade --cask ghmeier/tap/apl, or the way you installed it",
 	CheckCommand:   []string{"apl", "setup", "--check"},

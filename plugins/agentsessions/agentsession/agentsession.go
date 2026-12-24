@@ -25,7 +25,7 @@ func (exchange) SetupPrograms() []plugin.SetupProgram {
 	return []plugin.SetupProgram{{
 		Name:           program,
 		Purpose:        "messages your sessions, also those on your other devices",
-		Install:        "brew install --cask ghmeier/tap/ase",
+		Install:        "brew install --cask ghmeier/tap/ase, or download it from https://github.com/ghmeier/agent-session/releases",
 		InstallCommand: []string{"brew", "install", "--cask", "ghmeier/tap/ase"},
 		Update:         "brew upgrade --cask ghmeier/tap/ase, or the way you installed it",
 		CheckCommand:   []string{program, "setup", "--check"},

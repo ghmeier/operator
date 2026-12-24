@@ -22,10 +22,14 @@ type fakeExchange struct {
 	answers []Answer
 	listErr error
 	checks  []plugin.Check
+	program plugin.SetupProgram
 }
 
 func (exchange *fakeExchange) Available() bool        { return !exchange.missing }
 func (exchange *fakeExchange) Checks() []plugin.Check { return exchange.checks }
+func (exchange *fakeExchange) SetupPrograms() []plugin.SetupProgram {
+	return []plugin.SetupProgram{exchange.program}
+}
 func (exchange *fakeExchange) Sessions() ([]Session, error) {
 	if exchange.listErr != nil {
 		return nil, exchange.listErr
@@ -99,9 +103,10 @@ func TestASessionOfAFailingProviderThatTheExchangeStillListsIsMatchedOnce(t *tes
 	}
 }
 
-func TestSetupRunsTheChecksOfAnExchangeWhoseProgramIsMissing(t *testing.T) {
+func TestSetupKnowsTheChecksAndTheProgramOfAnExchange(t *testing.T) {
 	finding := plugin.Finding{Severity: plugin.Suggestion, Text: "the exchange program is missing"}
-	useExchange(t, &fakeExchange{missing: true, checks: []plugin.Check{{Title: "exchange", Run: func() []plugin.Finding { return []plugin.Finding{finding} }}}})
+	program := plugin.SetupProgram{Name: "missing-exchange-program", Install: "install the exchange program"}
+	useExchange(t, &fakeExchange{missing: true, program: program, checks: []plugin.Check{{Title: "exchange", Run: func() []plugin.Finding { return []plugin.Finding{finding} }}}})
 	registerFake(t, &fakeProvider{})
 	path := filepath.Join(t.TempDir(), "config.toml")
 	text := fmt.Sprintf("plugins = [%q]\n[agent_sessions]\nprovider = \"fake\"\n", pluginName)
@@ -112,7 +117,7 @@ func TestSetupRunsTheChecksOfAnExchangeWhoseProgramIsMissing(t *testing.T) {
 
 	plugin.WriteSetup(plugin.SetupStreams{Output: &report}, path, []plugin.Plugin{&agentSessionsPlugin{now: time.Now}})
 
-	if !strings.Contains(report.String(), finding.Text) {
+	if !strings.Contains(report.String(), finding.Text) || !strings.Contains(report.String(), program.Install) {
 		t.Fatalf("report:\n%s", report.String())
 	}
 }

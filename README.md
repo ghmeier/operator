@@ -14,7 +14,8 @@ brew install --cask ghmeier/tap/opr
 That installs `opr` and [`gh`](https://cli.github.com). If a plugin you turn on uses
 [`ase`](https://github.com/ghmeier/agent-session) (agent sessions) or [`apl`](https://github.com/ghmeier/agent-plan)
 (plans), `opr --setup` offers to install it. Without Homebrew, download the archive for your machine from the
-[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`.
+[releases](https://github.com/ghmeier/operator/releases), put `opr` on your `PATH`, and install `gh`;
+setup then says where to download `ase` and `apl`.
 
 ## Set up
 

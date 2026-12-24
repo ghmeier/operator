@@ -209,7 +209,7 @@ func TestSetUpProgramsInstallsAndSetsUpAMissingProgramAfterOneQuestion(t *testin
 
 	report := programReport(t, typed(t, "y\n"), true, fakeAlpha)
 
-	expected := installQuestion("first", fakeAlpha) + "installed alpha\nset up\n\n"
+	expected := installQuestion("first", fakeAlpha) + "installed alpha\nalpha setup --check\n  plugin missing\nset up\n\n"
 	if report != expected {
 		t.Fatalf("report = %q, expected %q", report, expected)
 	}
@@ -249,27 +249,39 @@ func TestSetUpProgramsOnlySaysHowToInstallWhenItCannotAskOrInstall(t *testing.T)
 	}
 }
 
-func TestSetUpProgramsGoesOnToTheNextProgramAfterAFailedInstall(t *testing.T) {
-	useScripts(t, map[string]string{"installer": "exit 1"})
+func TestSetUpProgramsSaysWhyAnInstallDidNotHelpAndGoesOnToTheNextProgram(t *testing.T) {
+	for name, test := range map[string]struct{ installer, said string }{
+		"failed":          {"exit 1", "installer alpha failed: exit status 1\n"},
+		"not on the PATH": {"exit 0", "alpha is installed, but it is not on the PATH.\n"},
+		"too old":         {`/bin/cp "${0%/*}/old" "${0%/*}/$1"`, "alpha setup --check\n  This alpha is too old to check its setup. To update it: " + fakeAlpha.Update + "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			useScripts(t, map[string]string{"installer": test.installer, "old": "echo '" + fakeAlpha.UnknownCommand + "'; exit 1"})
 
-	report := programReport(t, typed(t, "y\nn\n"), true, fakeAlpha, fakeBeta)
+			report := programReport(t, typed(t, "y\nn\n"), true, fakeAlpha, fakeBeta)
 
-	expected := installQuestion("first", fakeAlpha) + "installer alpha failed: exit status 1\n\n" + installQuestion("first", fakeBeta) + "\n"
-	if report != expected {
-		t.Fatalf("report = %q, expected %q", report, expected)
+			expected := installQuestion("first", fakeAlpha) + test.said + "\n" + installQuestion("first", fakeBeta) + "\n"
+			if report != expected {
+				t.Fatalf("report = %q, expected %q", report, expected)
+			}
+		})
 	}
 }
 
-func TestSetUpProgramsAsksNothingAfterAnInterruptedInstall(t *testing.T) {
+func TestSetupStopsWithoutAReportAfterAnInterruptedInstall(t *testing.T) {
 	useScripts(t, map[string]string{"installer": `trap 'exit 130' INT
 kill -INT $PPID
 /bin/sleep 0.2
 kill -INT $$`})
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(`plugins = ["first"]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var output bytes.Buffer
 
-	interrupted := programHost(t, fakeAlpha, fakeBeta).setUpPrograms(SetupStreams{Input: typed(t, "y\ny\n"), Output: &output, ErrorOutput: &output, Interactive: true})
+	_, interrupted := WriteSetup(SetupStreams{Input: typed(t, "y\ny\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{programPlugin("first", fakeAlpha, fakeBeta)})
 
-	expected := installQuestion("first", fakeAlpha)
+	expected := "Configuration: " + path + "\n\n" + installQuestion("first", fakeAlpha)
 	if !interrupted || output.String() != expected {
 		t.Fatalf("interrupted = %v, report = %q, expected %q", interrupted, output.String(), expected)
 	}
