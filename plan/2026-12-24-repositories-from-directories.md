@@ -1,10 +1,9 @@
 ---
 title: List repositories by their directories
-status: active
+status: completed
 tags: [configuration]
 created: 2026-12-24
 updated: 2026-12-24
-next_step: Merge the pull request once the second review and CI pass.
 ---
 
 # List repositories by their directories

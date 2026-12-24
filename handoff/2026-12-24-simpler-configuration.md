@@ -11,15 +11,16 @@ updated: 2026-12-24
 
 Summary of `plan/2026-12-24-simpler-configuration.md`, all merged to `main` and not yet released.
 
-- `repositories` and `clone_root` at the top of the file serve pull requests, workflows, GitHub issues, and agent plans. A
-  plugin's own setting replaces them (pull requests 105 and 107).
+- `repositories` at the top of the file lists the directories of clones, or `owner/name`, and serves pull requests, workflows,
+  GitHub issues, and agent plans (105, 107, and 108, which replaced the top-level `clone_root`; see
+  `plan/2026-12-24-repositories-from-directories.md`). A plugin's own setting replaces it.
 - `opr` and `opr --setup` name one mistake of every plugin in a run (106).
 - A session source that fails no longer hides the others or leaves stale marks, and `--setup` checks `ase` (103).
 
 ## Next steps
 
 - Run `opr --once` on a machine with full GitHub access: the pull request and requests boards were not checked with real data.
-- Continue with `plan/2026-12-24-one-setup-for-three-tools.md`, which waits for approval.
+- Continue with `plan/2026-12-24-one-setup-for-three-tools.md`, which is approved and under way.
 
 ## Gotchas
 
