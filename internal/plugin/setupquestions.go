@@ -169,6 +169,11 @@ func writeConfiguration(streams SetupStreams, opened openedConfiguration, change
 		fmt.Fprintf(out, "%s changed while setup was asking, so nothing was written. Run opr --setup again.\n", opened.path)
 		return true, true
 	case err != nil:
+		// The path in the error is that of a temporary file.
+		var pathError *fs.PathError
+		if errors.As(err, &pathError) {
+			err = pathError.Err
+		}
 		writeByHand(out, fmt.Sprintf("%s could not be written: %v.", written, err), changes)
 		return true, true
 	}
@@ -425,10 +430,19 @@ func isCheckout(directory string) bool {
 
 func repositoryOfAddress(answer string) (string, bool) {
 	// The address of a page inside a repository ends in two words that are not its owner and name.
-	if page, err := url.Parse(answer); err == nil && strings.HasPrefix(page.Scheme, "http") && strings.Count(strings.Trim(page.Path, "/"), "/") > 1 {
+	address := answer
+	if host, _, _ := strings.Cut(answer, "/"); strings.Contains(host, ".") && !strings.ContainsAny(host, ":@") {
+		address = "https://" + answer
+	}
+	page, err := url.Parse(address)
+	if err != nil || !strings.HasPrefix(page.Scheme, "http") {
+		return repositoryname.FromRemoteAddress(answer)
+	}
+	if strings.Count(strings.Trim(page.Path, "/"), "/") > 1 {
 		return "", false
 	}
-	return repositoryname.FromRemoteAddress(answer)
+	page.RawQuery, page.Fragment = "", ""
+	return repositoryname.FromRemoteAddress(page.String())
 }
 
 func directoryToList(typed string) (string, error) {

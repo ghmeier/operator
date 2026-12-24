@@ -382,6 +382,9 @@ func editRepositories(text string, changes Changes, placeholderOnly bool) (strin
 func removeEntry(text string, list assignedValue, index int) string {
 	entry := list.entries[index]
 	removed := entry.span
+	if entry.comma >= 0 && strings.Contains(text[entry.end:entry.comma], "#") {
+		return replace(replace(text, span{entry.comma, entry.comma + 1}, ""), entry.span, "")
+	}
 	if entry.comma >= 0 {
 		removed.end = entry.comma + 1
 	}

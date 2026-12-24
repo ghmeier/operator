@@ -108,6 +108,11 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 			changes:  Changes{MCPAddress: address},
 			expected: "[mcp]\naddress = \"127.0.0.1:7341\"\n",
 		},
+		"a plugin taken out from before a note and its comma": {
+			text:     "plugins = [\n  \"events\" # why\n  , \"requests\"\n]\n",
+			changes:  Changes{Plugins: []string{"requests"}},
+			expected: "plugins = [\n   # why\n   \"requests\"\n]\n",
+		},
 		"an mcp table that is commented out": {
 			text:     "# [mcp]\n# address = \"127.0.0.1:7341\"\n",
 			changes:  Changes{MCPAddress: address},

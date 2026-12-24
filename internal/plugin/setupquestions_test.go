@@ -313,6 +313,8 @@ func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
 		"with a trailing slash":          {relative + "/", "~/git/fork"},
 		"with an escaped space":          {home + `/my\ store `, "~/my store"},
 		"a web address":                  {"https://example.test/acme/reports/", "acme/reports"},
+		"an address without a scheme":    {"github.com/acme/reports", "acme/reports"},
+		"an address with a page anchor":  {"https://github.com/acme/reports?tab=readme#setup", "acme/reports"},
 		"an ssh address":                 {"git@example.test:acme/reports.git", "acme/reports"},
 		"a relative clone like a name":   {"git/fork", "~/git/fork"},
 		"a name that is not a directory": {"git/other", "git/other"},
