@@ -39,10 +39,18 @@ func (setup setupError) Unwrap() []error { return setup.failures }
 
 func (setup setupError) Error() string {
 	commandLine, configuration := setup.messages()
-	if len(configuration) > 0 {
-		commandLine = append(commandLine, setup.path+": "+strings.Join(configuration, "\n"))
+	lines := commandLine
+	switch len(configuration) {
+	case 0:
+	case 1:
+		lines = append(lines, setup.path+": "+configuration[0])
+	default:
+		lines = append(lines, setup.path+":")
+		for _, message := range configuration {
+			lines = append(lines, "  "+message)
+		}
 	}
-	return strings.Join(commandLine, "\n")
+	return strings.Join(lines, "\n")
 }
 
 func (setup setupError) messages() (commandLine, configuration []string) {

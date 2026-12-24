@@ -197,6 +197,18 @@ func TestNewHostReportsTheFailureOfEveryPluginAndNamesTheFileOnce(t *testing.T) 
 	assertRejectedNamingTheFileOnce(t, err, "[first] is wrong", `unknown plugin "missing"`, `"working" more than once`, "[second] is wrong")
 }
 
+func TestNewHostListsSeveralFailuresUnderTheNameOfTheFile(t *testing.T) {
+	first := failingPlugin("first", errors.New("[first] is wrong"))
+	second := failingPlugin("second", errors.New("[second] is wrong"))
+
+	_, err := buildHost(t, `plugins = ["first", "second"]`, first, second)
+
+	expected := "config.toml:\n  [first] is wrong\n  [second] is wrong"
+	if err == nil || err.Error() != expected {
+		t.Fatalf("error = %v, expected %q", err, expected)
+	}
+}
+
 func TestNewHostDoesNotReportAnUnknownTableWhenAPluginFailed(t *testing.T) {
 	failing := failingPlugin("failing", errorForTests)
 
