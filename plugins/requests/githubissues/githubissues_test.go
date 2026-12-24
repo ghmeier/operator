@@ -103,7 +103,6 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 		failure string
 	}{
 		{name: "one repository searched two ways", text: entry + entry + "search = \"label:bug\""},
-		{name: "no sources", text: "[github_issues]", failure: "[github_issues] sources is required"},
 		{name: "no owner", text: entry + "[[github_issues.sources]]\nrepository = \"storefront\"", failure: `[github_issues] sources entry 2: repository must be written as "owner/name", not "storefront"`},
 		{name: "the same pair twice", text: entry + entry, failure: "[github_issues] sources entry 2 has the same repository and search as entry 1"},
 		{name: "the single-repository form", text: "[github_issues]\nrepositories = [\"acme/storefront\"]", failure: `unknown key "repositories"`},
@@ -113,7 +112,7 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			file := configtest.Load(t, test.text+"\n")
 
-			loaded, err := newProvider(file.Section)
+			loaded, err := newProvider(file.Section, file.Repositories)
 
 			if test.failure != "" {
 				if err == nil || !strings.Contains(err.Error(), test.failure) {
@@ -123,6 +122,41 @@ func TestSettingsReadSourcesAndRejectWhatCannotBeListed(t *testing.T) {
 			}
 			if err != nil || len(loaded.sources) != 2 || loaded.sources[1].Search != "label:bug" {
 				t.Fatalf("provider = %+v, error = %v", loaded, err)
+			}
+		})
+	}
+}
+
+func TestProviderListsItsOwnSourcesOrElseEverySharedRepository(t *testing.T) {
+	const shared = "repositories = [\"acme/storefront\", \"acme/billing\"]\n"
+	const own = "[[github_issues.sources]]\nrepository = \"acme/website\"\nsearch = \"label:bug\"\n"
+	ownSources := []requests.Source{{Repository: "acme/website", Search: "label:bug"}}
+	cases := []struct {
+		name     string
+		text     string
+		expected []requests.Source
+		failure  string
+	}{
+		{name: "shared only", text: shared, expected: []requests.Source{{Repository: "acme/storefront"}, {Repository: "acme/billing"}}},
+		{name: "own only", text: own, expected: ownSources},
+		{name: "own over shared", text: shared + own, expected: ownSources},
+		{name: "neither", text: "[github_issues]", failure: "set repositories at the top of the file, or add at least one [[github_issues.sources]]"},
+		{name: "an empty own list", text: shared + "[github_issues]\nsources = []", failure: "be left out to use the top-level repositories"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			file := configtest.Load(t, test.text+"\n")
+
+			loaded, err := newProvider(file.Section, file.Repositories)
+
+			if test.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), test.failure) {
+					t.Fatalf("error = %v, expected one containing %q", err, test.failure)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(loaded.sources, test.expected) {
+				t.Fatalf("provider = %+v, error = %v, expected %v", loaded, err, test.expected)
 			}
 		})
 	}

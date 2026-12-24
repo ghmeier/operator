@@ -13,29 +13,50 @@ import (
 const (
 	providerName = "github_issues"
 	listingLimit = "200"
+
+	ownSourcesSetting         = "[github_issues] sources"
+	sharedRepositoriesSetting = "repositories"
 )
 
 func init() {
-	requests.RegisterProvider(providerName, func(decodeSection requests.SectionDecoder) (requests.Provider, error) {
-		return newProvider(decodeSection)
+	requests.RegisterProvider(providerName, func(decodeSection requests.SectionDecoder, repositories []string) (requests.Provider, error) {
+		return newProvider(decodeSection, repositories)
 	})
 }
 
 type provider struct {
-	sources []requests.Source
+	sources        []requests.Source
+	sourcesSetting string
 }
 
-func newProvider(decodeSection requests.SectionDecoder) (*provider, error) {
+func newProvider(decodeSection requests.SectionDecoder, sharedRepositories []string) (*provider, error) {
 	var section struct {
 		Sources []requests.Source `toml:"sources"`
 	}
 	if err := decodeSection(providerName, &section); err != nil {
 		return nil, err
 	}
+	if section.Sources == nil {
+		return providerOfRepositories(sharedRepositories)
+	}
+	if len(section.Sources) == 0 {
+		return nil, fmt.Errorf("[%s] sources must list at least one source, or be left out to use the top-level repositories", providerName)
+	}
 	if err := requests.CheckSources(providerName, section.Sources); err != nil {
 		return nil, err
 	}
-	return &provider{sources: section.Sources}, nil
+	return &provider{sources: section.Sources, sourcesSetting: ownSourcesSetting}, nil
+}
+
+func providerOfRepositories(repositories []string) (*provider, error) {
+	if len(repositories) == 0 {
+		return nil, fmt.Errorf("[%s] has no repositories to list; set repositories at the top of the file, or add at least one [[%s.sources]] with a repository", providerName, providerName)
+	}
+	sources := make([]requests.Source, len(repositories))
+	for index, repository := range repositories {
+		sources[index] = requests.Source{Repository: repository}
+	}
+	return &provider{sources: sources, sourcesSetting: sharedRepositoriesSetting}, nil
 }
 
 type issue struct {

@@ -76,6 +76,14 @@ func NewHost(path string, file *config.File, available []Plugin) (*Host, error) 
 	return host, nil
 }
 
+func (host *Host) Repositories() []string {
+	return slices.Clone(host.file.Repositories)
+}
+
+func (host *Host) CloneRoot() string {
+	return host.file.CloneRoot
+}
+
 func (host *Host) setUp(file *config.File, available []Plugin) error {
 	names := make([]string, len(available))
 	for index, plugin := range available {

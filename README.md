@@ -26,11 +26,15 @@ fix. List your repositories in the file and run it again until it reports no pro
 
 ```toml
 plugins = ["pull_requests"]
+repositories = ["acme/storefront", "acme/billing"]
+clone_root = "~/git"               # where your clones are; this is the default
 
 [github]
-repositories = ["acme/storefront", "acme/billing"]
 review_team = "engineering"        # optional
 ```
+
+Pull requests, workflows, and GitHub issues all use `repositories`, and a plugin's own setting replaces it for that
+plugin. Keep it and `clone_root` above the first `[table]`.
 
 `opr --reference` prints every setting with its default. To use another file, pass `--config <path>` or set
 `OPR_CONFIG`.
@@ -76,7 +80,7 @@ Comments added to a pending review are lost if you quit before submitting it wit
 
 ## Plugins
 
-Add a plugin's name to `plugins` and fill in its table from `opr --reference`.
+Add a plugin's name to `plugins` and, where it needs settings of its own, fill in its table from `opr --reference`.
 
 | Plugin | What it adds | Needs |
 | --- | --- | --- |

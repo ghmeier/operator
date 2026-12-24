@@ -22,13 +22,13 @@ type requestsPlugin struct{}
 func (*requestsPlugin) Name() string { return pluginName }
 
 func (*requestsPlugin) Description() string {
-	return "a board of bugs, features, and projects from your trackers, to start plans for; needs the provider's table, such as [[github_issues.sources]]."
+	return "a board of bugs, features, and projects from your trackers, to start plans for; needs repositories at the top of the file, or the provider's sources, such as [[github_issues.sources]]."
 }
 
 func (*requestsPlugin) Flags(*flag.FlagSet) {}
 
 func (*requestsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section, host.ResolvePath)
+	settings, err := loadSettings(host.Section, host.ResolvePath, host.CloneRoot())
 	if err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ func (*requestsPlugin) Setup(host *plugin.Host) error {
 		if err != nil {
 			return err
 		}
-		provider, err := factory(host.Section)
+		provider, err := factory(host.Section, host.Repositories())
 		if err != nil {
 			return err
 		}

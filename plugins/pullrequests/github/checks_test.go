@@ -2,6 +2,7 @@ package github
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -151,5 +152,19 @@ func TestChecksReadTheReviewTeamOnceForOwnersThatDifferOnlyInCase(t *testing.T) 
 	}
 	if teamReads != 1 {
 		t.Fatalf("the team was read %d times", teamReads)
+	}
+}
+
+func TestChecksNameTheSharedListAsTheSettingToEditWhenItWasUsed(t *testing.T) {
+	answers(t, map[string]any{key(userCommand): signedInAs, key(storefrontCommand): nil})
+	built, err := newProviderFromText(t, fmt.Sprintf("repositories = [%q]\n", storefront.FullName()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	problems := findingsOf(runChecks(t, built.(*provider)), plugin.Problem)
+
+	if len(problems) != 1 || !strings.HasPrefix(problems[0].Text, "repositories: gh cannot read "+storefront.FullName()) {
+		t.Fatalf("problems = %+v, expected one that names the list at the top of the file", problems)
 	}
 }

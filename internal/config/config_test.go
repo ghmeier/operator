@@ -122,6 +122,34 @@ func TestLoadFillsDefaultsForAnEmptyFile(t *testing.T) {
 	if file.MCP != (MCP{}) {
 		t.Fatalf("mcp = %+v, expected the tools to be left unserved", file.MCP)
 	}
+	if len(file.Repositories) != 0 || file.CloneRoot != defaultCloneRoot {
+		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+	}
+}
+
+func TestLoadReadsTheSharedRepositoriesAndCloneRootAsWritten(t *testing.T) {
+	repositories := []string{"acme/storefront", "other/storefront"}
+	cloneRoot := "~/code"
+
+	file := mustLoadText(t, fmt.Sprintf("repositories = [%q, %q]\nclone_root = %q\n", repositories[0], repositories[1], cloneRoot))
+
+	if !slices.Equal(file.Repositories, repositories) || file.CloneRoot != cloneRoot {
+		t.Fatalf("repositories = %v, clone root = %q", file.Repositories, file.CloneRoot)
+	}
+}
+
+func TestLoadRejectsSharedRepositoriesThatCannotBeUsed(t *testing.T) {
+	rejected := map[string]struct{ value, message string }{
+		"no owner":     {`["storefront"]`, `repositories entry "storefront" must be written as "owner/name"`},
+		"a third part": {`["a/b/c"]`, `repositories entry "a/b/c" must be written as "owner/name"`},
+		"listed twice": {`["a/b", "a/b"]`, `repositories lists "a/b" more than once`},
+	}
+
+	for description, example := range rejected {
+		t.Run(description, func(t *testing.T) {
+			assertRejected(t, "repositories = "+example.value+"\n", example.message)
+		})
+	}
 }
 
 func TestLoadRejectsADurationThatDoesNotParse(t *testing.T) {

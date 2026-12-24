@@ -11,7 +11,8 @@ import (
 
 func settingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
-	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()))
+	file := configtest.Load(t, text)
+	return loadSettings(file.Section, configtest.ResolveIn(t.TempDir()), file.CloneRoot)
 }
 
 func isolateHome(t *testing.T) string {
@@ -48,13 +49,29 @@ func TestSettingsExpandsALeadingTildeInCloneRoot(t *testing.T) {
 	}
 }
 
+func TestSettingsTakeTheCloneRootOfTheTableBeforeTheSharedOne(t *testing.T) {
+	const shared = "clone_root = \"/shared\"\n"
+	cases := map[string]struct{ text, expected string }{
+		"shared only":     {shared, "/shared"},
+		"own over shared": {shared + "[pull_requests]\nclone_root = \"/own\"\n", "/own"},
+	}
+
+	for name, test := range cases {
+		settings, err := settingsFrom(t, test.text)
+
+		if err != nil || settings.CloneRoot != test.expected {
+			t.Fatalf("%s: clone root = %q, err = %v, expected %q", name, settings.CloneRoot, err, test.expected)
+		}
+	}
+}
+
 func TestSettingsFindsTheCloneRootFromTheConfigurationDirectoryUnlessItIsAbsolute(t *testing.T) {
 	directory := t.TempDir()
 	absolute := t.TempDir()
 	cases := map[string]string{"clones": filepath.Join(directory, "clones"), absolute: absolute}
 
 	for cloneRoot, expected := range cases {
-		settings, err := loadSettings(configtest.Load(t, "[pull_requests]\nclone_root = \""+cloneRoot+"\"\n").Section, configtest.ResolveIn(directory))
+		settings, err := loadSettings(configtest.Load(t, "[pull_requests]\nclone_root = \""+cloneRoot+"\"\n").Section, configtest.ResolveIn(directory), "")
 
 		if err != nil || settings.CloneRoot != expected {
 			t.Fatalf("clone root = %q, err = %v, expected %q", settings.CloneRoot, err, expected)

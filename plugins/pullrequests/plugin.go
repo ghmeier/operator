@@ -32,7 +32,7 @@ type pullRequestsPlugin struct {
 func (*pullRequestsPlugin) Name() string { return pluginName }
 
 func (*pullRequestsPlugin) Description() string {
-	return "the board of open pull requests, with diffs, comments, and actions; needs the provider's repositories, such as [github] repositories."
+	return "the board of open pull requests, with diffs, comments, and actions; needs repositories at the top of the file, or the provider's own, such as [github] repositories."
 }
 
 func (pullRequests *pullRequestsPlugin) Flags(flags *flag.FlagSet) {
@@ -57,11 +57,11 @@ type pullRequestBoard struct {
 }
 
 func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section, host.ResolvePath)
+	settings, err := loadSettings(host.Section, host.ResolvePath, host.CloneRoot())
 	if err != nil {
 		return err
 	}
-	provider, err := NewProvider(settings.ProviderName, host.Section)
+	provider, err := NewProvider(settings.ProviderName, host.Section, host.Repositories())
 	if err != nil {
 		return err
 	}

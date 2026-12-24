@@ -119,7 +119,7 @@ type rawSection struct {
 	Limit        *int     `toml:"limit"`
 }
 
-func loadSettings(decodeSection func(name string, target any) error) (boardSettings, error) {
+func loadSettings(decodeSection func(name string, target any) error, sharedRepositories []string) (boardSettings, error) {
 	var raw struct {
 		Provider        string       `toml:"provider"`
 		Repositories    []string     `toml:"repositories"`
@@ -130,12 +130,18 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 	if err := decodeSection(pluginName, &raw); err != nil {
 		return boardSettings{}, err
 	}
-	pluginRepositories, err := parseRepositories("[workflows] repositories", raw.Repositories)
+	setting, entries := "[workflows] repositories", raw.Repositories
+	if entries == nil {
+		setting, entries = "repositories", sharedRepositories
+	} else if len(entries) == 0 {
+		return boardSettings{}, fmt.Errorf("[%s] repositories must list at least one repository, or be left out to use the top-level repositories", pluginName)
+	}
+	pluginRepositories, err := parseRepositories(setting, entries)
 	if err != nil {
 		return boardSettings{}, err
 	}
 	if len(pluginRepositories) == 0 {
-		return boardSettings{}, fmt.Errorf(`[%s] repositories is required; list each one as "owner/name"`, pluginName)
+		return boardSettings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, or [%s] repositories, each one as "owner/name"`, pluginName, pluginName)
 	}
 	refreshInterval, err := parseRefreshInterval(raw.RefreshInterval)
 	if err != nil {
@@ -153,7 +159,7 @@ func loadSettings(decodeSection func(name string, target any) error) (boardSetti
 		return loaded, nil
 	}
 	for index, entry := range raw.Sections {
-		parsed, err := parseSection(sectionLabel(index, entry.Title), entry, pluginRepositories)
+		parsed, err := parseSection(sectionLabel(index, entry.Title), entry, pluginRepositories, setting)
 		if err != nil {
 			return boardSettings{}, err
 		}
@@ -193,7 +199,7 @@ func parseRefreshInterval(text string) (time.Duration, error) {
 	return interval, nil
 }
 
-func parseSection(label string, entry rawSection, pluginRepositories []Repository) (section, error) {
+func parseSection(label string, entry rawSection, pluginRepositories []Repository, pluginSetting string) (section, error) {
 	if entry.Title == "" {
 		return section{}, fmt.Errorf("%s: title is required", label)
 	}
@@ -238,7 +244,7 @@ func parseSection(label string, entry rawSection, pluginRepositories []Repositor
 			return section{}, err
 		}
 		if len(overridden) == 0 {
-			return section{}, fmt.Errorf("%s: repositories must list at least one repository, or be left out to use the list of [workflows]", label)
+			return section{}, fmt.Errorf("%s: repositories must list at least one repository, or be left out to use %s", label, pluginSetting)
 		}
 		parsed.repositories = overridden
 	}

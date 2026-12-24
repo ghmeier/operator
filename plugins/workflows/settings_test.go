@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,7 +14,8 @@ const tablePrefix = "[workflows]\n" + bothRepositories + "\n"
 
 func loadSettingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
-	return loadSettings(configtest.Load(t, text).Section)
+	file := configtest.Load(t, text)
+	return loadSettings(file.Section, file.Repositories)
 }
 
 func assertRejected(t *testing.T, text string, fragments ...string) {
@@ -121,9 +123,35 @@ func TestSettingsRejectARefreshIntervalUnderOneSecond(t *testing.T) {
 	assertRejected(t, tablePrefix+"refresh_interval = \"500ms\"\n", "[workflows] refresh_interval", "at least one second")
 }
 
-func TestSettingsRejectMissingRepositoriesNamingTheTableAndKey(t *testing.T) {
-	assertRejected(t, "[workflows]\nprovider = \"github\"\n", "[workflows] repositories is required")
-	assertRejected(t, "[workflows]\nrepositories = []\n", "[workflows] repositories is required")
+func TestSettingsShowTheRepositoriesOfTheTableOrElseTheSharedOnes(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefrontRepository.FullName())
+	own := fmt.Sprintf("[workflows]\nrepositories = [%q]\n", billingRepository.FullName())
+	cases := []struct {
+		name     string
+		text     string
+		expected []Repository
+		failure  string
+	}{
+		{name: "shared only", text: shared, expected: []Repository{storefrontRepository}},
+		{name: "own only", text: own, expected: []Repository{billingRepository}},
+		{name: "own over shared", text: shared + own, expected: []Repository{billingRepository}},
+		{name: "neither", text: "[workflows]\n", failure: "set repositories at the top of the file, or [workflows] repositories"},
+		{name: "an empty own list", text: shared + "[workflows]\nrepositories = []\n", failure: "be left out to use the top-level repositories"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if test.failure != "" {
+				assertRejected(t, test.text, test.failure)
+				return
+			}
+
+			loaded, err := loadSettingsFrom(t, test.text)
+
+			if err != nil || !reflect.DeepEqual(loaded.allRepositories(), test.expected) {
+				t.Fatalf("settings = %+v, error = %v, expected %v", loaded, err, test.expected)
+			}
+		})
+	}
 }
 
 func TestSettingsRejectARepositoryNotWrittenAsOwnerAndName(t *testing.T) {

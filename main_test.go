@@ -138,6 +138,16 @@ func TestBuildHostAcceptsEveryExampleInTheStarterConfiguration(t *testing.T) {
 	}
 }
 
+func TestBuildHostSetsUpEveryReaderOfTheSharedRepositoriesWithoutTheirTables(t *testing.T) {
+	text := "plugins = [\"pull_requests\", \"requests\", \"workflows\"]\nrepositories = [\"a/b\"]\n"
+
+	_, err := buildHostFromText(t, text)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBuildHostAcceptsTheExampleInTheGuideToConnectingAnAgent(t *testing.T) {
 	guide, err := os.ReadFile(filepath.Join("docs", "connecting-an-agent.md"))
 	if err != nil {

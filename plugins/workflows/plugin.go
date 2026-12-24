@@ -19,7 +19,7 @@ type workflowsPlugin struct{}
 func (*workflowsPlugin) Name() string { return pluginName }
 
 func (*workflowsPlugin) Description() string {
-	return "boards of CI workflow runs, workflows, and the merge queue; needs [workflows] repositories."
+	return "boards of CI workflow runs, workflows, and the merge queue; needs repositories at the top of the file, or [workflows] repositories."
 }
 
 var adviceSources plugin.AdviceSources
@@ -33,7 +33,7 @@ func (*workflowsPlugin) Advice() []plugin.Finding { return adviceSources.Advice(
 func (*workflowsPlugin) Flags(*flag.FlagSet) {}
 
 func (*workflowsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section)
+	settings, err := loadSettings(host.Section, host.Repositories())
 	if err != nil {
 		return err
 	}

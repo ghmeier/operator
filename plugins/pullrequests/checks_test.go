@@ -14,7 +14,7 @@ import (
 func setupReportOf(t *testing.T, provider *fakeProvider, cloneRoot string) string {
 	t.Helper()
 	name := "fake-checks-" + t.Name()
-	registerTestProvider(t, name, func(SectionDecoder) (Provider, error) { return provider, nil })
+	registerTestProvider(t, name, func(SectionDecoder, []string) (Provider, error) { return provider, nil })
 	path := filepath.Join(t.TempDir(), "config.toml")
 	text := "plugins = [\"" + pluginName + "\"]\n[pull_requests]\nprovider = \"" + name + "\"\nclone_root = \"" + cloneRoot + "\"\n"
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {

@@ -11,7 +11,7 @@ import (
 
 func (board *pullRequestBoard) Checks() []plugin.Check {
 	return []plugin.Check{
-		{Title: "[pull_requests] clone_root", Run: board.checkClones},
+		{Title: board.settings.CloneRootSetting, Run: board.checkClones},
 		{Title: "wt", Run: checkWorktrunk},
 	}
 }
@@ -21,8 +21,8 @@ func (board *pullRequestBoard) checkClones() []plugin.Finding {
 	if info, err := os.Stat(cloneRoot); err != nil || !info.IsDir() {
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
-			Text:     fmt.Sprintf("[pull_requests] clone_root %q is not a directory, so the v key and whole-file views cannot use clones.", cloneRoot),
-			Fix:      "Set [pull_requests] clone_root to the directory that holds your clones, each in a directory named after its repository.",
+			Text:     fmt.Sprintf("%s %q is not a directory, so the v key and whole-file views cannot use clones.", board.settings.CloneRootSetting, cloneRoot),
+			Fix:      "Set " + board.settings.CloneRootSetting + " to the directory that holds your clones, each in a directory named after its repository.",
 		}}
 	}
 	var missing []string
@@ -36,10 +36,10 @@ func (board *pullRequestBoard) checkClones() []plugin.Finding {
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
 			Text:     "The clones of some repositories are missing, so the v key and whole-file views cannot use them: " + strings.Join(missing, ", ") + ".",
-			Fix:      "Clone each repository to the path shown, or set [pull_requests] clone_root to the directory that already holds the clones.",
+			Fix:      "Clone each repository to the path shown, or set " + board.settings.CloneRootSetting + " to the directory that already holds the clones.",
 		}}
 	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("[pull_requests] clone_root %q has a clone of every repository.", cloneRoot)}}
+	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s %q has a clone of every repository.", board.settings.CloneRootSetting, cloneRoot)}}
 }
 
 func checkWorktrunk() []plugin.Finding {

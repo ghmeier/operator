@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 const (
 	defaultRefreshInterval = 3 * time.Minute
 	defaultEditorName      = "VS Code"
+	defaultCloneRoot       = "~/git"
 )
 
 var (
@@ -43,6 +45,8 @@ const (
 	ImagesOff  = "off"
 )
 
+var repositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
 func IsLoopbackHost(host string) bool {
@@ -51,6 +55,8 @@ func IsLoopbackHost(host string) bool {
 
 type File struct {
 	Plugins         []string
+	Repositories    []string
+	CloneRoot       string
 	RefreshInterval time.Duration
 	Editor          Editor
 	MCP             MCP
@@ -62,6 +68,8 @@ type File struct {
 
 type rawFile struct {
 	Plugins         []string `toml:"plugins"`
+	Repositories    []string `toml:"repositories"`
+	CloneRoot       string   `toml:"clone_root"`
 	RefreshInterval string   `toml:"refresh_interval"`
 	Images          string   `toml:"images"`
 	Editor          struct {
@@ -259,6 +267,18 @@ func validateMCPAddress(address string) error {
 	return nil
 }
 
+func checkRepositories(repositories []string) error {
+	for index, repository := range repositories {
+		if !repositoryPattern.MatchString(repository) {
+			return fmt.Errorf(`repositories entry %q must be written as "owner/name"`, repository)
+		}
+		if slices.Contains(repositories[:index], repository) {
+			return fmt.Errorf("repositories lists %q more than once", repository)
+		}
+	}
+	return nil
+}
+
 func validate(raw rawFile) (*File, error) {
 	editorCommand, err := editorCommandFrom("command", raw.Editor.Command, defaultEditorCommand)
 	if err != nil {
@@ -271,6 +291,9 @@ func validate(raw rawFile) (*File, error) {
 	if err := validateMCPAddress(raw.MCP.Address); err != nil {
 		return nil, err
 	}
+	if err := checkRepositories(raw.Repositories); err != nil {
+		return nil, err
+	}
 	images := cmp.Or(raw.Images, ImagesAuto)
 	if images != ImagesAuto && images != ImagesOff {
 		return nil, fmt.Errorf(`images %q must be "auto" or "off"`, raw.Images)
@@ -279,6 +302,8 @@ func validate(raw rawFile) (*File, error) {
 		Images:          images,
 		MCP:             MCP{Address: raw.MCP.Address},
 		Plugins:         raw.Plugins,
+		Repositories:    raw.Repositories,
+		CloneRoot:       cmp.Or(raw.CloneRoot, defaultCloneRoot),
 		RefreshInterval: defaultRefreshInterval,
 		Editor: Editor{
 			Name:        cmp.Or(raw.Editor.Name, defaultEditorName),
@@ -308,6 +333,17 @@ const starterConfiguration = `# Configuration for operator, a board of open pull
 # "agent_sessions", "workflows", "events", and "operator".
 plugins = ["pull_requests"]
 # plugins = ["pull_requests", "requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"]
+
+# The repositories you work on, each "owner/name"; the owners may differ. The pull_requests board,
+# the workflows boards, and the GitHub issues of requests use this list unless their own table says
+# otherwise. Keep repositories and clone_root above the first [table]: TOML gives a key written
+# below a table to that table.
+repositories = ["your-organization/your-repository"]
+
+# Local clones are expected at <clone_root>/<repository name>, by the pull_requests and requests
+# boards. A leading ~ is your home directory, and a relative path is from the directory of this file.
+# Default "~/git".
+clone_root = "~/git"
 
 # How often the board refreshes itself, as a Go duration such as "90s" or "5m", at least "1s".
 refresh_interval = "3m"
@@ -344,9 +380,8 @@ command = "code"
 # provider live in the table named after it, below.
 provider = "github"
 
-# Local clones are expected at <clone_root>/<repository name>. A leading ~ is your home directory, and
-# a relative path is from the directory of this file.
-clone_root = "~/git"
+# Where this board expects local clones, in place of the clone_root at the top.
+# clone_root = "~/git"
 
 # The order of the board, as tiers from first to last: "my_drafts", "my_awaiting_review",
 # "my_reviewed", "review_requested", "others", and "others_drafts". A pull request is placed in
@@ -369,8 +404,8 @@ clone_root = "~/git"
 # filters = ["Repositories", "Labels"]
 
 [github]
-# Required. Each entry is "owner/name"; the owners may differ.
-repositories = ["your-organization/your-repository"]
+# The repositories of the pull request board, in place of the whole list at the top.
+# repositories = ["your-organization/your-repository"]
 
 # Optional. When set, the "t" key lists this team and its members to request a review from, and
 # the board marks pull requests that are waiting on the team. Listing members needs gh to have
@@ -390,8 +425,8 @@ repositories = ["your-organization/your-repository"]
 # [requests]
 # Where requests come from: "github_issues", "shortcut", or both. Default ["github_issues"].
 # providers = ["github_issues", "shortcut"]
-# Work on a request starts in <clone_root>/<repository name>. A leading ~ is your home directory, and
-# a relative path is from the directory of this file. Default "~/git".
+# Work on a request starts in <clone_root>/<repository name>. Set this to use another directory than
+# the clone_root at the top.
 # clone_root = "~/git"
 
 # What each provider lists: one or more sources, each a repository with its own search, usually a
@@ -400,6 +435,8 @@ repositories = ["your-organization/your-repository"]
 # provider is not in providers, or opr stops with "unknown section".
 
 # The open issues of a GitHub repository, read with the login of gh. At most 200 for each source.
+# Without any source, the issues of every repository in the list at the top are listed. Sources
+# replace that list entirely.
 # [[github_issues.sources]]
 # repository = "your-organization/your-repository"   # required, "owner/name"
 # search = "label:bug"                               # optional GitHub search qualifiers
@@ -528,7 +565,8 @@ repositories = ["your-organization/your-repository"]
 # [workflows]
 # Where runs come from. Only "github" is supported today; it uses the login of gh.
 # provider = "github"
-# Required. Each entry is "owner/name"; the owners may differ. A section can use its own list.
+# The repositories of these boards, in place of the whole list at the top. A section can use its own
+# list.
 # repositories = ["your-organization/your-repository", "your-organization/another-repository"]
 # How often a runs or merge queue section reloads while something in it is in progress, so that
 # running workflows stay current. Otherwise the sections reload at the refresh_interval above, and

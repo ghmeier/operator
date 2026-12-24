@@ -20,7 +20,7 @@ const (
 )
 
 func init() {
-	requests.RegisterProvider(providerName, func(decodeSection requests.SectionDecoder) (requests.Provider, error) {
+	requests.RegisterProvider(providerName, func(decodeSection requests.SectionDecoder, _ []string) (requests.Provider, error) {
 		return newProvider(decodeSection)
 	})
 }

@@ -11,7 +11,8 @@ import (
 
 func newProviderFromText(t *testing.T, text string) (pullrequests.Provider, error) {
 	t.Helper()
-	return newProvider(configtest.Load(t, text).Section)
+	file := configtest.Load(t, text)
+	return newProvider(file.Section, file.Repositories)
 }
 
 func assertRejected(t *testing.T, text, expected string) {
@@ -55,8 +56,35 @@ ignored_statuses = ["release-freeze", "approvals", "approvals"]
 	}
 }
 
-func TestProviderRejectsMissingRepositories(t *testing.T) {
-	assertRejected(t, "[github]\nreview_team = \"engineering\"\n", "repositories")
+func TestProviderListsItsOwnRepositoriesOrElseTheSharedOnes(t *testing.T) {
+	shared := fmt.Sprintf("repositories = [%q]\n", storefront.FullName())
+	own := fmt.Sprintf("[github]\nrepositories = [%q]\n", partners.FullName())
+	cases := []struct {
+		name     string
+		text     string
+		expected []pullrequests.Repository
+		failure  string
+	}{
+		{name: "shared only", text: shared, expected: []pullrequests.Repository{storefront}},
+		{name: "own only", text: own, expected: []pullrequests.Repository{partners}},
+		{name: "own over shared", text: shared + own, expected: []pullrequests.Repository{partners}},
+		{name: "neither", text: "[github]\n", failure: "set repositories at the top of the file, or [github] repositories"},
+		{name: "an empty own list", text: shared + "[github]\nrepositories = []\n", failure: "be left out to use the top-level repositories"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if test.failure != "" {
+				assertRejected(t, test.text, test.failure)
+				return
+			}
+
+			result, err := newProviderFromText(t, test.text)
+
+			if err != nil || !reflect.DeepEqual(result.Repositories(), test.expected) {
+				t.Fatalf("provider = %+v, err = %v, expected %v", result, err, test.expected)
+			}
+		})
+	}
 }
 
 func TestProviderRejectsRepositoriesNotWrittenAsOwnerSlashName(t *testing.T) {
@@ -84,7 +112,7 @@ func TestProviderRejectsAnUnknownKeyNamingTheSectionAndTheKey(t *testing.T) {
 func TestGithubRegistersItselfUnderTheNameTheConfigurationUses(t *testing.T) {
 	file := configtest.Load(t, fmt.Sprintf("[github]\nrepositories = [%q]\n", storefront.FullName()))
 
-	result, err := pullrequests.NewProvider("github", file.Section)
+	result, err := pullrequests.NewProvider("github", file.Section, nil)
 
 	if err != nil || !reflect.DeepEqual(result.Repositories(), []pullrequests.Repository{storefront}) {
 		t.Fatalf("repositories = %v, err = %v", result.Repositories(), err)

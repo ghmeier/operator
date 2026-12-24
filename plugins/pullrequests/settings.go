@@ -9,17 +9,15 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-const (
-	defaultProviderName = "github"
-	defaultCloneRoot    = "~/git"
-)
+const defaultProviderName = "github"
 
 type boardSettings struct {
-	ProviderName string
-	CloneRoot    string
-	Order        []tier
-	AgentTiers   []tier
-	Display      plugin.Display
+	ProviderName     string
+	CloneRoot        string
+	CloneRootSetting string
+	Order            []tier
+	AgentTiers       []tier
+	Display          plugin.Display
 }
 
 var defaultAgentTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
@@ -32,7 +30,7 @@ func DefaultAgentTierNames() []string {
 	return names
 }
 
-func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (boardSettings, error) {
+func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error), sharedCloneRoot string) (boardSettings, error) {
 	var section struct {
 		plugin.Display
 		Provider     string    `toml:"provider"`
@@ -52,9 +50,13 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 	if section.ReviewTeam != nil {
 		return boardSettings{}, movedKeyError("review_team", providerName)
 	}
-	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, defaultCloneRoot))
+	cloneRootSetting := "clone_root"
+	if section.CloneRoot != "" {
+		cloneRootSetting = "[" + pluginName + "] clone_root"
+	}
+	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, sharedCloneRoot))
 	if err != nil {
-		return boardSettings{}, fmt.Errorf("[%s] clone_root: %w", pluginName, err)
+		return boardSettings{}, fmt.Errorf("%s: %w", cloneRootSetting, err)
 	}
 	order, err := parseTiers("order", section.Order)
 	if err != nil {
@@ -66,7 +68,7 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return boardSettings{}, err
 		}
 	}
-	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
+	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, CloneRootSetting: cloneRootSetting, Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
 }
 
 func CheckTierNames(table, key string, names []string) error {
@@ -93,5 +95,8 @@ func parseTiers(key string, names []string) ([]tier, error) {
 }
 
 func movedKeyError(key, providerName string) error {
+	if key == "repositories" {
+		return fmt.Errorf("[%s] %s now belongs at the top of the file, or under [%s], the table named after the provider", pluginName, key, providerName)
+	}
 	return fmt.Errorf("[%s] %s now belongs under [%s], the table named after the provider", pluginName, key, providerName)
 }

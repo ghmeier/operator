@@ -17,7 +17,7 @@ func init() {
 }
 
 func (github *provider) Checks() []plugin.Check {
-	return []plugin.Check{{Title: "[workflows] repositories", Run: github.checkRepositories}}
+	return []plugin.Check{{Title: "Workflow repositories", Run: github.checkRepositories}}
 }
 
 func (github *provider) checkRepositories() []plugin.Finding {
@@ -45,13 +45,13 @@ func (github *provider) checkRepositories() []plugin.Finding {
 		default:
 			findings = append(findings, plugin.Finding{
 				Severity: plugin.Problem,
-				Text:     fmt.Sprintf("[workflows] repositories: gh cannot read %s: %v.", repository.FullName(), failures[index]),
+				Text:     fmt.Sprintf("Workflow repositories: gh cannot read %s: %v.", repository.FullName(), failures[index]),
 				Fix:      "List only repositories that your gh login can read, each written as \"owner/name\", or run: gh auth login",
 			})
 		}
 	}
 	if len(readable) > 0 {
-		findings = append(findings, plugin.Finding{Severity: plugin.Passed, Text: "[workflows] repositories: gh can read " + strings.Join(readable, ", ") + "."})
+		findings = append(findings, plugin.Finding{Severity: plugin.Passed, Text: "Workflow repositories: gh can read " + strings.Join(readable, ", ") + "."})
 	}
 	return findings
 }
@@ -64,6 +64,6 @@ func suggestWorkflows() []plugin.Finding {
 	return []plugin.Finding{{
 		Severity: plugin.Suggestion,
 		Text:     fmt.Sprintf("gh is signed in as %s, so the workflows plugin could show GitHub Actions runs.", strings.TrimSpace(string(login))),
-		Fix:      "Add \"workflows\" to plugins, and set [workflows] repositories to the repositories whose runs to show, each written as \"owner/name\".",
+		Fix:      "Add \"workflows\" to plugins, with the repositories whose runs to show, each written as \"owner/name\", in repositories at the top of the file, or in [workflows] repositories to show a different list.",
 	}}
 }

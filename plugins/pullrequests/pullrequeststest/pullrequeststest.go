@@ -96,7 +96,7 @@ func (provider *Provider) Image(address string) ([]byte, error) {
 func Register(t testing.TB, provider pullrequests.Provider) string {
 	t.Helper()
 	name := fmt.Sprintf("fake-%p", provider)
-	pullrequests.RegisterProvider(name, func(pullrequests.SectionDecoder) (pullrequests.Provider, error) {
+	pullrequests.RegisterProvider(name, func(pullrequests.SectionDecoder, []string) (pullrequests.Provider, error) {
 		return provider, nil
 	})
 	return name

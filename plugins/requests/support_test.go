@@ -96,7 +96,7 @@ func hostFor(t *testing.T, text string, fakes map[string]*fakeProvider, others .
 	var names []string
 	for _, name := range []string{"first", "second"} {
 		if fake, given := fakes[name]; given {
-			RegisterProvider(name, func(SectionDecoder) (Provider, error) { return fake, nil })
+			RegisterProvider(name, func(SectionDecoder, []string) (Provider, error) { return fake, nil })
 			t.Cleanup(func() { providers.Unregister(name) })
 			names = append(names, fmt.Sprintf("%q", name))
 		}
