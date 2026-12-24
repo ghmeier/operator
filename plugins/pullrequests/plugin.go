@@ -46,6 +46,7 @@ type pullRequestBoard struct {
 	provider   Provider
 	settings   boardSettings
 	checkouts  plugin.Checkouts
+	notCloned  []string
 	editor     config.Editor
 	reviewTeam string
 	diffs      *diffCache
@@ -73,6 +74,7 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 		provider:   provider,
 		settings:   settings,
 		checkouts:  host.Checkouts(),
+		notCloned:  notCloned(provider, settings, host),
 		editor:     host.Editor(),
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
@@ -105,6 +107,16 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	host.AddFeed(plugin.Feed{Name: BoardName, Poll: board.pollTimeline})
 	host.Subscribe(reportHowPullRequestsLeft(host, provider))
 	return nil
+}
+
+type ownRepositoryList interface{ ListsItsOwnRepositories() bool }
+
+func notCloned(provider Provider, settings boardSettings, host *plugin.Host) []string {
+	if own, says := provider.(ownRepositoryList); settings.CloneRootSet || says && own.ListsItsOwnRepositories() {
+		return nil
+	}
+	checkouts := host.Checkouts()
+	return slices.DeleteFunc(host.Repositories(), func(repository string) bool { return checkouts.Listed(repository) != "" })
 }
 
 func (board *pullRequestBoard) pollTimelineSoon() tea.Cmd {

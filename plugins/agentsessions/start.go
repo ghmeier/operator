@@ -153,7 +153,7 @@ func pullRequestTarget(call plugin.ToolCall, url string) (startTarget, error) {
 func documentTarget(call plugin.ToolCall, repository, file string) (startTarget, error) {
 	for _, toolRow := range call.Rows(agentplans.BoardName) {
 		row := toolRow.Row.(agentplans.Row)
-		if row.Repository != repository || row.Doc.File != file {
+		if !strings.EqualFold(row.Repository, repository) || row.Doc.File != file {
 			continue
 		}
 		subject := row.Location + " in " + repository
@@ -176,14 +176,14 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 	for _, toolRow := range call.Rows(pullrequests.BoardName) {
 		row := toolRow.Row.(pullrequests.Row)
 		known[row.PullRequest.Repository.Name] = true
-		if row.PullRequest.Repository.Name == repository && checkout == "" {
+		if strings.EqualFold(row.PullRequest.Repository.Name, repository) && checkout == "" {
 			checkout = row.Checkout
 		}
 	}
 	for _, toolRow := range call.Rows(agentplans.BoardName) {
 		row := toolRow.Row.(agentplans.Row)
 		known[row.Repository] = true
-		if row.Repository == repository && checkout == "" {
+		if strings.EqualFold(row.Repository, repository) && checkout == "" {
 			checkout = row.Checkout
 		}
 	}
@@ -191,7 +191,7 @@ func (starter *sessionStarter) repositoryTarget(call plugin.ToolCall, repository
 		row := toolRow.Row.(requests.Row)
 		name := path.Base(row.Request.Repository)
 		known[name] = true
-		if name == repository && checkout == "" {
+		if strings.EqualFold(name, repository) && checkout == "" {
 			checkout = row.Checkout
 		}
 	}

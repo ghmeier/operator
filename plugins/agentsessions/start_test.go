@@ -337,11 +337,15 @@ func TestStartSessionForARepositoryRunsTheWindowCommandInTheCheckoutOfARowWithIt
 	client := fixture.servedAfterLoad(t, &fakeProvider{})
 
 	_, failed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+	upperCased, upperFailed := startRepositorySession(t, client, strings.ToUpper(fixture.source.Name), "Look into the slow tests.")
+	if upperFailed {
+		t.Fatalf("a name in other case was refused: %s", upperCased)
+	}
 
 	name := fixture.source.Name + "-1204-1000"
 	prompt := "Look into the flaky tests.\n\nThis session was started by opr in " + fixture.source.Name + ". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
-	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
+	if ran := commands.all(); failed || len(ran) != 2 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
 	}
 }

@@ -78,6 +78,21 @@ func TestProviderListsItsOwnRepositoriesInPlaceOfTheSharedOnes(t *testing.T) {
 	}
 }
 
+func TestProviderSaysWhetherItListsItsOwnRepositories(t *testing.T) {
+	cases := map[string]bool{
+		"repositories = [\"acme/storefront\"]\n":           false,
+		"[github]\nrepositories = [\"acme/storefront\"]\n": true,
+	}
+
+	for text, expected := range cases {
+		result, err := newProviderFromText(t, text)
+
+		if err != nil || result.(*provider).ListsItsOwnRepositories() != expected {
+			t.Fatalf("%q: own list is not %v, error = %v", text, expected, err)
+		}
+	}
+}
+
 func TestProviderRejectsHavingNoRepositoriesToList(t *testing.T) {
 	shared := fmt.Sprintf("repositories = [%q]\n", storefront.FullName())
 	cases := map[string]struct{ text, message string }{

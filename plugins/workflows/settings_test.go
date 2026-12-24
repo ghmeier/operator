@@ -238,6 +238,16 @@ func TestSettingsReadAMergeQueueSectionWithItsOwnRepositoriesOrThoseOfTheTable(t
 	}
 }
 
+func TestSettingsMatchRepositoriesWrittenInAnotherCase(t *testing.T) {
+	loaded, err := loadSettingsFrom(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`, `repositories = ["`+strings.ToUpper(billingRepository.FullName())+`"]`))
+
+	found, known := loaded.configuredRepository(strings.ToUpper(storefrontRepository.FullName()))
+
+	if err != nil || !reflect.DeepEqual(loaded.sections[0].repositories, []Repository{billingRepository}) || !known || found != storefrontRepository {
+		t.Fatalf("section = %+v, found = %v, %v, error = %v", loaded.sections, found, known, err)
+	}
+}
+
 func TestSettingsRejectKeysThatDoNotApplyToAMergeQueueSection(t *testing.T) {
 	for key, line := range map[string]string{
 		"workflows": `workflows = ["deploy.yaml"]`,

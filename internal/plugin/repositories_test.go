@@ -1,6 +1,8 @@
 package plugin_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"github.com/ghmeier/operator/internal/config/configtest"
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/internal/shell"
 )
 
 func configurationPathWith(t *testing.T, directory, repositories string) string {
@@ -91,7 +94,7 @@ func TestSetupWarnsAboutEachDirectoryThatIsLeftOutAndSaysHowToFixIt(t *testing.T
 		},
 		"git fails": {
 			prepare: func(t *testing.T, directory string) { plugintest.Clone(t, directory) },
-			reason:  "git cannot read its remotes: fatal: not a git repository", fix: "git remote -v",
+			reason:  "git cannot read its remotes.", fix: "git remote -v",
 		},
 		"no usual remote": {
 			remotes: map[string]string{"company": "git@example.test:acme/storefront"},
@@ -104,7 +107,7 @@ func TestSetupWarnsAboutEachDirectoryThatIsLeftOutAndSaysHowToFixIt(t *testing.T
 		},
 		"an address without an owner": {
 			remotes: map[string]string{"origin": "/srv/storefront.git"},
-			reason:  `the origin remote "/srv/storefront.git" is not an address`, fix: `"owner/name"`,
+			reason:  `the address of the origin remote does not end in an owner and a name`, fix: `"owner/name"`,
 		},
 	}
 
@@ -173,5 +176,35 @@ func TestAListWithNothingUsableReportsWhyInPlaceOfThePluginsErrors(t *testing.T)
 	}
 	if strings.Contains(err.Error(), "has no repositories") {
 		t.Errorf("error %q repeats what a plugin says", err)
+	}
+}
+
+func TestSetupDoesNotPrintARemotesAddressNorWhatGitSaysAboutIt(t *testing.T) {
+	const token = "secret-token"
+	cases := map[string]func(t *testing.T, directory string){
+		"an unreadable address": func(t *testing.T, directory string) {
+			plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"origin": "https://" + token + "@example.test/storefront"}})
+		},
+		"a git error": func(t *testing.T, _ string) {
+			original := shell.RunInWithInputContext
+			shell.RunInWithInputContext = func(context.Context, string, string, ...string) ([]byte, error) {
+				return nil, errors.New("fatal: https://" + token + "@example.test/storefront")
+			}
+			t.Cleanup(func() { shell.RunInWithInputContext = original })
+		},
+	}
+
+	for name, arrange := range cases {
+		t.Run(name, func(t *testing.T) {
+			beside := t.TempDir()
+			directory := plugintest.Clone(t, filepath.Join(beside, "storefront"))
+			arrange(t, directory)
+
+			report := setupReport(t, configurationPathWith(t, beside, `"acme/reports", "./storefront"`))
+
+			if !strings.Contains(report, directory+" is left out") || strings.Contains(report, token) {
+				t.Fatalf("report:\n%s", report)
+			}
+		})
 	}
 }

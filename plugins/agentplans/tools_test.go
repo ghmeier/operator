@@ -36,7 +36,7 @@ func TestReadDocumentReturnsTheTextWithoutFrontMatterAndTheFieldsOfAListedDocume
 	}
 	client, repository := servedDocuments(t, signIn)
 
-	text, failed := client.Call(t, "read_document", map[string]any{"repository": repository, "file": signIn.file})
+	text, failed := client.Call(t, "read_document", map[string]any{"repository": strings.ToUpper(repository), "file": signIn.file})
 
 	var read struct {
 		Repository   string   `json:"repository"`

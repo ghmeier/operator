@@ -17,6 +17,7 @@ const (
 type boardSettings struct {
 	ProviderName string
 	CloneRoot    string
+	CloneRootSet bool
 	Order        []tier
 	AgentTiers   []tier
 	Display      plugin.Display
@@ -66,7 +67,7 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return boardSettings{}, err
 		}
 	}
-	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
+	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, CloneRootSet: section.CloneRoot != "", Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
 }
 
 func CheckTierNames(table, key string, names []string) error {

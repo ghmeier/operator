@@ -121,6 +121,52 @@ func TestSetupSaysNothingAboutTheCloneRootWhenEveryRepositoryHasAListedDirectory
 	}
 }
 
+func TestSetupExpectsNoCloneOfARepositoryListedByNameUnlessThePluginSaysWhereClonesAre(t *testing.T) {
+	cases := map[string]struct {
+		setCloneRoot bool
+		ownList      bool
+		warns        bool
+	}{
+		"listed by name at the top": {},
+		"a clone_root of its own":   {setCloneRoot: true, warns: true},
+		"a list of the provider":    {ownList: true, warns: true},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			withWorktrunk(t, true)
+			t.Setenv("HOME", t.TempDir())
+			provider := newFakeProvider()
+			provider.repositories = provider.repositories[:1]
+			registerTestProvider(t, "named", func(SectionDecoder, []string) (Provider, error) {
+				return ownListProvider{provider, test.ownList}, nil
+			})
+			text := fmt.Sprintf("plugins = [%q]\nrepositories = [%q]\n[pull_requests]\nprovider = \"named\"\n", pluginName, provider.repositories[0].FullName())
+			if test.setCloneRoot {
+				text += "clone_root = \"~/git\"\n"
+			}
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var report strings.Builder
+
+			plugin.WriteSetup(&report, path, []plugin.Plugin{&pullRequestsPlugin{}})
+
+			if strings.Contains(report.String(), "clone_root") != test.warns {
+				t.Fatalf("report:\n%s", report.String())
+			}
+		})
+	}
+}
+
+type ownListProvider struct {
+	*fakeProvider
+	ownList bool
+}
+
+func (provider ownListProvider) ListsItsOwnRepositories() bool { return provider.ownList }
+
 func TestSetupWarnsWhenWorktrunkIsNotOnThePath(t *testing.T) {
 	withWorktrunk(t, false)
 

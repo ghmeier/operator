@@ -91,6 +91,7 @@ type boardFixture struct {
 	source           pullrequests.Repository
 	now              func() time.Time
 	cloneRoot        string
+	topLevel         string
 	windowCommand    []string
 	chat             bool
 	signIn           pullrequests.PullRequest
@@ -176,8 +177,8 @@ func (fixture boardFixture) host(t *testing.T, provider *fakeProvider, others ..
 	for _, other := range others {
 		enabled = append(enabled, fmt.Sprintf("%q", other.Name()))
 	}
-	text := fmt.Sprintf("plugins = [%s]\n[pull_requests]\nprovider = %q\n[agent_sessions]\n%s",
-		strings.Join(enabled, ", "), pullrequeststest.Register(t, pullRequestProvider), providerSetting)
+	text := fmt.Sprintf("plugins = [%s]\n%s[pull_requests]\nprovider = %q\n[agent_sessions]\n%s",
+		strings.Join(enabled, ", "), fixture.topLevel, pullrequeststest.Register(t, pullRequestProvider), providerSetting)
 	if fixture.cloneRoot != "" {
 		text = strings.Replace(text, "[agent_sessions]", fmt.Sprintf("clone_root = %q\n[agent_sessions]", fixture.cloneRoot), 1)
 	}

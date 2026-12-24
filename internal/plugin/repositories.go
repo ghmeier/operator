@@ -134,12 +134,13 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 		output, err := shell.RunInWithInputContext(ctx, directory, "", append([]string{"git", "remote"}, arguments...)...)
 		return strings.TrimSpace(string(output)), err
 	}
-	cannotRead := func(err error) (sharedRepository, *leftOutDirectory) {
-		return leftOut("git cannot read its remotes: "+err.Error(), "Run `git remote -v` there to see why.")
+	// git's own message can quote a remote's address, which can hold a token, so it is not passed on.
+	cannotRead := func() (sharedRepository, *leftOutDirectory) {
+		return leftOut("git cannot read its remotes", "Run `git remote -v` there to see why.")
 	}
 	listed, err := git()
 	if err != nil {
-		return cannotRead(err)
+		return cannotRead()
 	}
 	remotes := strings.Fields(listed)
 	wanted := preferredRemotes
@@ -160,11 +161,11 @@ func (host *Host) readDirectory(entry config.RepositoryEntry) (sharedRepository,
 	remote := wanted[chosen]
 	address, err := git("get-url", remote)
 	if err != nil {
-		return cannotRead(err)
+		return cannotRead()
 	}
 	name, readable := repositoryname.FromRemoteAddress(address)
 	if !readable {
-		return leftOut(fmt.Sprintf("the %s remote %q is not an address that ends in an owner and a name", remote, address), "Set remote to another remote, or list the repository as \"owner/name\".")
+		return leftOut(fmt.Sprintf("the address of the %s remote does not end in an owner and a name", remote), "Set remote to another remote, or list the repository as \"owner/name\".")
 	}
 	return sharedRepository{written: entry.Directory, name: name, directory: directory, remote: remote}, nil
 }

@@ -3,6 +3,7 @@ package pullrequests
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -18,7 +19,8 @@ func (board *pullRequestBoard) Checks() []plugin.Check {
 func (board *pullRequestBoard) checkClones() []plugin.Finding {
 	var unlisted []Repository
 	for _, repository := range board.provider.Repositories() {
-		if board.checkouts.Listed(repository.FullName()) == "" {
+		deliberatelyNotCloned := slices.ContainsFunc(board.notCloned, func(name string) bool { return strings.EqualFold(name, repository.FullName()) })
+		if !deliberatelyNotCloned && board.checkouts.Listed(repository.FullName()) == "" {
 			unlisted = append(unlisted, repository)
 		}
 	}
@@ -47,7 +49,11 @@ func (board *pullRequestBoard) checkClones() []plugin.Finding {
 			Fix:      "Clone each repository to the path shown, or list the directory of its clone in repositories at the top of the file.",
 		}}
 	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s %q has a clone of every repository that has no directory in repositories.", cloneRootSetting, cloneRoot)}}
+	covered := "every repository"
+	if len(unlisted) < len(board.provider.Repositories()) {
+		covered = "every repository it is used for"
+	}
+	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s %q has a clone of %s.", cloneRootSetting, cloneRoot, covered)}}
 }
 
 func checkWorktrunk() []plugin.Finding {

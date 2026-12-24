@@ -79,6 +79,10 @@ func (github *provider) Repositories() []pullrequests.Repository {
 	return github.repositories
 }
 
+func (github *provider) ListsItsOwnRepositories() bool {
+	return github.repositoriesSetting == ownRepositoriesSetting
+}
+
 func (github *provider) ReviewTeam() string {
 	return github.reviewTeam
 }
