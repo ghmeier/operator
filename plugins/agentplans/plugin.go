@@ -21,13 +21,13 @@ type agentPlansPlugin struct{}
 func (*agentPlansPlugin) Name() string { return pluginName }
 
 func (*agentPlansPlugin) Description() string {
-	return "a board of the plans, research notes, and handoffs in local checkouts; needs repositories cloned in clone_root that have documents, or [agent_plans] repositories, and the apl program or the program of a documents provider."
+	return "a board of the plans, research notes, and handoffs in local checkouts; needs directories in repositories at the top of the file that have documents, or [agent_plans] repositories, and the apl program or the program of a documents provider."
 }
 
 func (*agentPlansPlugin) Flags(*flag.FlagSet) {}
 
 func (*agentPlansPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section, host.ResolvePath, host.Repositories(), host.CloneRoot())
+	settings, err := loadSettings(host.Section, host.ResolvePath, host.Repositories(), host.Checkouts())
 	if err != nil {
 		return err
 	}

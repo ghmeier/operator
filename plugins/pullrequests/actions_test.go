@@ -1,12 +1,15 @@
 package pullrequests
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ghmeier/operator/internal/config"
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
@@ -359,4 +362,48 @@ func TestReloadFailureShowsTheErrorAndKeepsTheRow(t *testing.T) {
 		t.Fatalf("view:\n%s", view(model))
 	}
 	assertShown(t, model, provider, provider.pullRequest(1), provider.pullRequest(3))
+}
+
+func TestEditorKeyOpensTheListedDirectoryOfTheRepository(t *testing.T) {
+	provider, directory := newFakeProvider(), t.TempDir()
+	commands := recordShell(t)
+	pr := provider.pullRequest(3)
+	board := &pullRequestBoard{
+		provider:  provider,
+		editor:    config.Editor{Command: testEditorCommand},
+		checkouts: plugin.Checkouts{strings.ToLower(pr.Repository.FullName()): directory},
+	}
+
+	err := board.runEditor(pr)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCommands(t, commands, append([]string{
+		"wt", "-C", directory, "switch", "pr:3",
+		"--no-cd", "-x", testEditorCommand[0], "--", testEditorCommand[1], ".",
+	}, provider.changedFiles...))
+}
+
+func TestEditorKeyStopsWhenTheRepositoryHasNoClone(t *testing.T) {
+	provider, cloneRoot := newFakeProvider(), t.TempDir()
+	commands := recordShell(t)
+	pr := provider.pullRequest(3)
+	directory := filepath.Join(cloneRoot, pr.Repository.Name)
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	board := &pullRequestBoard{
+		provider:  provider,
+		settings:  boardSettings{CloneRoot: cloneRoot},
+		editor:    config.Editor{Command: testEditorCommand},
+		checkouts: plugin.Checkouts{"zeta/" + strings.ToLower(pr.Repository.Name): directory},
+	}
+
+	err := board.runEditor(pr)
+
+	if err == nil || !strings.Contains(err.Error(), pr.Repository.FullName()+" has no clone") {
+		t.Fatalf("error = %v", err)
+	}
+	assertCommands(t, commands)
 }

@@ -89,6 +89,7 @@ func requestTarget(call plugin.ToolCall, url string) (startTarget, error) {
 func requestStartTarget(row requests.Row) startTarget {
 	request := row.Request
 	return startTarget{
+		repository:   request.Repository,
 		checkout:     row.Checkout,
 		sessionName:  path.Base(request.Repository) + "-" + request.Key,
 		subject:      request.ID,

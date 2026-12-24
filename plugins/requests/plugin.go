@@ -28,11 +28,11 @@ func (*requestsPlugin) Description() string {
 func (*requestsPlugin) Flags(*flag.FlagSet) {}
 
 func (*requestsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section, host.ResolvePath, host.CloneRoot())
+	settings, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}
-	board := &requestsBoard{cloneRoot: settings.cloneRoot}
+	board := &requestsBoard{cloneRoot: settings.cloneRoot, checkouts: host.Checkouts()}
 	for _, name := range settings.providerNames {
 		factory, err := providers.Lookup(name)
 		if err != nil {

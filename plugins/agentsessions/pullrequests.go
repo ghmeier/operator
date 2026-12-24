@@ -3,6 +3,7 @@ package agentsessions
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/repositoryname"
@@ -11,7 +12,9 @@ import (
 
 func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) bool {
 	repository := pullRequest.Repository.FullName()
-	if slices.Contains(session.PullRequests, PullRequestReference{Repository: repository, Number: pullRequest.Number}) {
+	if slices.ContainsFunc(session.PullRequests, func(reference PullRequestReference) bool {
+		return reference.Number == pullRequest.Number && strings.EqualFold(reference.Repository, repository)
+	}) {
 		return true
 	}
 	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && repositoryname.Same(session.Repository, repository)
@@ -28,6 +31,7 @@ func pullRequestHandoff(row plugin.Row, limited Session) handoffSubject {
 	pullRequest := pullRequestRow.PullRequest
 	return handoffSubject{
 		sessionName: fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
+		repository:  pullRequest.Repository.FullName(),
 		checkout:    pullRequestRow.Checkout,
 		branch:      pullRequest.HeadBranch,
 		pullRequest: pullRequest.URL,

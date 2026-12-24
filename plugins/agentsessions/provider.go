@@ -119,6 +119,7 @@ type combinedProvider struct {
 	replies *replyWatcher
 	now     func() time.Time
 	memory  *sessionMemory
+	listed  *listedRepositories
 
 	exchange   Exchange
 	answerLine func(sessionName string) string
@@ -160,6 +161,9 @@ func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 		var listed []Session
 		for _, session := range results[index] {
 			session.Provider = member.name
+			if repository, found := combined.listed.repositoryAt(session.Directory); found {
+				session.Repository = repository
+			}
 			listed = append(listed, session)
 			if !combined.asksForAnswers(member.provider) {
 				unrelayed = append(unrelayed, session)

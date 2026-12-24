@@ -64,6 +64,6 @@ func suggestWorkflows() []plugin.Finding {
 	return []plugin.Finding{{
 		Severity: plugin.Suggestion,
 		Text:     fmt.Sprintf("gh is signed in as %s, so the workflows plugin could show GitHub Actions runs.", strings.TrimSpace(string(login))),
-		Fix:      "Add \"workflows\" to plugins, with the repositories whose runs to show, each written as \"owner/name\", in repositories at the top of the file, or in [workflows] repositories to show a different list.",
+		Fix:      "Add \"workflows\" to plugins. It shows the runs of the repositories at the top of the file, or of those listed as \"owner/name\" in [workflows] repositories.",
 	}}
 }

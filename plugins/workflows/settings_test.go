@@ -15,7 +15,7 @@ const tablePrefix = "[workflows]\n" + bothRepositories + "\n"
 func loadSettingsFrom(t *testing.T, text string) (boardSettings, error) {
 	t.Helper()
 	file := configtest.Load(t, text)
-	return loadSettings(file.Section, file.Repositories)
+	return loadSettings(file.Section, configtest.RepositoryNames(file))
 }
 
 func assertRejected(t *testing.T, text string, fragments ...string) {
@@ -235,6 +235,16 @@ func TestSettingsReadAMergeQueueSectionWithItsOwnRepositoriesOrThoseOfTheTable(t
 	}
 	if shared := loaded.sections[1]; shared.kind != sectionKindMergeQueue || !reflect.DeepEqual(shared.repositories, []Repository{storefrontRepository, billingRepository}) {
 		t.Fatalf("section = %+v", shared)
+	}
+}
+
+func TestSettingsMatchRepositoriesWrittenInAnotherCase(t *testing.T) {
+	loaded, err := loadSettingsFrom(t, sectionText(`title = "Merge queue"`, `kind = "merge_queue"`, `repositories = ["`+strings.ToUpper(billingRepository.FullName())+`"]`))
+
+	found, known := loaded.configuredRepository(strings.ToUpper(storefrontRepository.FullName()))
+
+	if err != nil || !reflect.DeepEqual(loaded.sections[0].repositories, []Repository{billingRepository}) || !known || found != storefrontRepository {
+		t.Fatalf("section = %+v, found = %v, %v, error = %v", loaded.sections, found, known, err)
 	}
 }
 

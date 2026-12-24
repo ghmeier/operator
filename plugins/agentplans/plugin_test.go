@@ -55,12 +55,14 @@ type fakeProvider struct {
 
 	pullRequestsByLink map[Link][]pullrequests.PullRequest
 	linksAsked         [][]Link
+	repositoriesAsked  []string
 }
 
-func (provider *fakeProvider) PullRequests(directory string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
+func (provider *fakeProvider) PullRequests(directory, repository string, links []Link) (map[Link][]pullrequests.PullRequest, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	provider.linksAsked = append(provider.linksAsked, links)
+	provider.repositoriesAsked = append(provider.repositoriesAsked, repository)
 	found := map[Link][]pullrequests.PullRequest{}
 	for _, link := range links {
 		found[link] = provider.pullRequestsByLink[link]
@@ -68,11 +70,12 @@ func (provider *fakeProvider) PullRequests(directory string, links []Link) (map[
 	return found, nil
 }
 
-func (provider *fakeProvider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
+func (provider *fakeProvider) Logins(directory, repository string, commitByEmail map[string]string) (map[string]string, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
 	emails := slices.Sorted(maps.Keys(commitByEmail))
 	provider.asked = append(provider.asked, emails)
+	provider.repositoriesAsked = append(provider.repositoriesAsked, repository)
 	found := map[string]string{}
 	for _, email := range emails {
 		if login, matched := provider.loginByEmail[email]; matched {
@@ -418,48 +421,43 @@ func (apl *fakeApl) callsWithin(path string) []call {
 	return within
 }
 
-func sharedConfiguration(cloneRoot string, repositories ...string) string {
+func sharedConfiguration(repositories ...string) string {
 	quoted := make([]string, len(repositories))
 	for index, repository := range repositories {
 		quoted[index] = fmt.Sprintf("%q", repository)
 	}
-	return fmt.Sprintf("plugins = [\"agent_plans\"]\nrepositories = [%s]\nclone_root = %q\n[editor]\nname = \"Test Editor\"\ncommand = [\"test-editor\"]\n", strings.Join(quoted, ", "), cloneRoot)
+	return fmt.Sprintf("plugins = [\"agent_plans\"]\nrepositories = [%s]\n[editor]\nname = \"Test Editor\"\ncommand = [\"test-editor\"]\n", strings.Join(quoted, ", "))
 }
 
-func TestSetupNamesTheCheckoutsItUsesAndWhyItLeavesOutTheOthers(t *testing.T) {
-	installFakeApl(t, false)
-	cloneRoot := t.TempDir()
-	used := checkoutIn(t, cloneRoot, "storefront")
-	bare, missing := filepath.Join(cloneRoot, "warehouse"), filepath.Join(cloneRoot, "billing")
-	if err := os.Mkdir(bare, 0o755); err != nil {
-		t.Fatal(err)
-	}
+func TestSetupSaysWhichListedDirectoriesHaveNoDocumentsAndNothingAboutRepositoriesWithoutADirectory(t *testing.T) {
+	apl := installFakeApl(t, false)
+	used := plugintest.Clone(t, apl.newCheckout(t, "storefront"))
+	bare := plugintest.Clone(t, filepath.Join(t.TempDir(), "warehouse"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{
+		used: {"origin": "git@example.test:acme/storefront"},
+		bare: {"origin": "git@example.test:acme/warehouse"},
+	})
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte(sharedConfiguration(cloneRoot, "acme/storefront", "acme/warehouse", "acme/billing")), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(sharedConfiguration(used, bare, "acme/billing")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var report strings.Builder
 
 	problems := plugin.WriteSetup(&report, path, []plugin.Plugin{&agentPlansPlugin{}})
 
-	for _, expected := range []string{
-		"lists the documents of " + used + ".",
-		"no checkout at " + missing + ",",
-		"no .apl in " + bare + ",",
-		"Run `apl init` there.",
-	} {
+	for _, expected := range []string{"no .apl in " + bare + ",", "Run `apl init` there."} {
 		if !strings.Contains(report.String(), expected) {
 			t.Errorf("the report does not say %q:\n%s", expected, report.String())
 		}
 	}
-	if problems {
-		t.Errorf("a repository that is left out was reported as a problem:\n%s", report.String())
+	if problems || strings.Contains(report.String(), "billing") {
+		t.Errorf("report:\n%s", report.String())
 	}
 }
 
-func TestTheBoardIsEmptyWithoutAnErrorWhenNoSharedRepositoryHasDocuments(t *testing.T) {
+func TestTheBoardIsEmptyWithoutAnErrorWhenNoSharedRepositoryHasADirectory(t *testing.T) {
 	installFakeApl(t, false)
-	host, err := plugin.NewHost("config.toml", configtest.Load(t, sharedConfiguration(t.TempDir(), "acme/storefront")), []plugin.Plugin{&agentPlansPlugin{}})
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, sharedConfiguration("acme/storefront")), []plugin.Plugin{&agentPlansPlugin{}})
 	if err != nil {
 		t.Fatal(err)
 	}

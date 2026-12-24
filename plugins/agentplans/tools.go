@@ -3,6 +3,7 @@ package agentplans
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
 )
@@ -22,7 +23,7 @@ func readDocumentTool() plugin.Tool {
 			request := call.Arguments.(readDocumentInput)
 			for _, listed := range call.Rows(BoardName) {
 				row := listed.Row.(Row)
-				if row.Repository == request.Repository && row.Doc.File == request.File {
+				if strings.EqualFold(row.Repository, request.Repository) && row.Doc.File == request.File {
 					return plugin.ToolResult{Command: func() (any, error) { return readDocument(row) }}
 				}
 			}

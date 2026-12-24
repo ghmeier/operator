@@ -28,7 +28,7 @@ func TestPullRequestsAsksOneAliasedQueryForTheCommitsOfTheLinks(t *testing.T) {
 	calls := stubGraphQL(t, func([]string) string { return `{"data":{"repository":{"link0":null,"link1":null}}}` })
 	links := []agentplans.Link{{Branch: "feature/sign-in", Commit: "aaa"}, {Branch: "feature/validation", Commit: "bbb"}}
 
-	_, err := provider{}.PullRequests("/docs", links)
+	_, err := provider{}.PullRequests("/docs", "", links)
 
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestPullRequestsKeepsThePullRequestsOfTheLinksBranchThatMergedOrAreOpen(t *
 	signIn, validation, unpushed := agentplans.Link{Branch: "feature/sign-in", Commit: "aaa"}, agentplans.Link{Branch: "feature/validation", Commit: "bbb"}, agentplans.Link{Branch: "feature/draft", Commit: "ccc"}
 	storefront := pullrequests.Repository{Owner: "acme", Name: "storefront"}
 
-	found, err := provider{}.PullRequests("/docs", []agentplans.Link{signIn, validation, unpushed, {Branch: "feature/empty"}})
+	found, err := provider{}.PullRequests("/docs", "", []agentplans.Link{signIn, validation, unpushed, {Branch: "feature/empty"}})
 
 	expected := map[agentplans.Link][]pullrequests.PullRequest{
 		signIn: {{
@@ -105,7 +105,7 @@ func TestPullRequestsAsksOnceMoreForEachFiftyLinks(t *testing.T) {
 		links[index] = agentplans.Link{Branch: "feature", Commit: fmt.Sprintf("commit%d", index)}
 	}
 
-	found, err := provider{}.PullRequests("/docs", links)
+	found, err := provider{}.PullRequests("/docs", "", links)
 
 	if err != nil || len(found) != len(links) {
 		t.Fatalf("found %d links, error = %v, expected %d", len(found), err, len(links))

@@ -12,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
+	"github.com/ghmeier/operator/plugins/requests"
 )
 
 type windowCommands struct {
@@ -337,11 +340,15 @@ func TestStartSessionForARepositoryRunsTheWindowCommandInTheCheckoutOfARowWithIt
 	client := fixture.servedAfterLoad(t, &fakeProvider{})
 
 	_, failed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+	upperCased, upperFailed := startRepositorySession(t, client, strings.ToUpper(fixture.source.Name), "Look into the slow tests.")
+	if upperFailed {
+		t.Fatalf("a name in other case was refused: %s", upperCased)
+	}
 
 	name := fixture.source.Name + "-1204-1000"
 	prompt := "Look into the flaky tests.\n\nThis session was started by opr in " + fixture.source.Name + ". " + answerLine(name)
 	expected := []string{"open-window", "--cwd=" + checkout, "fake-agent", "--name", name, prompt}
-	if ran := commands.all(); failed || len(ran) != 1 || !slices.Equal(ran[0], expected) {
+	if ran := commands.all(); failed || len(ran) != 2 || !slices.Equal(ran[0], expected) {
 		t.Fatalf("failed = %v, ran = %q, expected %q", failed, ran, expected)
 	}
 }
@@ -409,5 +416,87 @@ func TestStartSessionRefusesAProviderThatIsNotConfiguredAndNamesTheOnesThatCanSt
 
 	if !failed || !strings.Contains(text, "fake, second") || len(commands.all()) != 0 {
 		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+}
+
+func TestStartSessionRefusesARepositoryWhosePlaceInTheCloneRootIsAnothersListedDirectory(t *testing.T) {
+	fixture, checkout := startFixture(t)
+	commands := recordWindowCommands(t)
+	plugintest.Clone(t, checkout)
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{checkout: {"origin": "git@example.test:zeta/" + fixture.source.Name}})
+	fixture.topLevel = fmt.Sprintf("repositories = [%q]\n", checkout)
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+
+	forPullRequest, pullRequestFailed := startSession(t, client, fixture.signIn.URL)
+	forRepository, repositoryFailed := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+
+	refusal := fixture.source.FullName() + " has no clone; list its directory in repositories; no session was started"
+	if !pullRequestFailed || !repositoryFailed || forPullRequest != refusal || forRepository != refusal || len(commands.all()) != 0 {
+		t.Fatalf("results = %q and %q, ran = %q", forPullRequest, forRepository, commands.all())
+	}
+}
+
+func TestStartSessionForAShortNameOfTwoCheckoutsNamesBothAndTakesTheOwnerAndName(t *testing.T) {
+	fixture, _ := startFixture(t)
+	commands := recordWindowCommands(t)
+	other := plugintest.Clone(t, filepath.Join(t.TempDir(), "fork"))
+	otherName := "zeta/" + fixture.source.Name
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{other: {"origin": "git@example.test:" + otherName}})
+	fixture.topLevel = fmt.Sprintf("repositories = [%q]\n", other)
+	fixture.requests = []requests.Request{{ID: otherName + "#3", URL: "https://example.test/issues/3", Key: "issue-3", Repository: otherName, Title: "Retry failed payments"}}
+	client := fixture.servedAfterLoad(t, &fakeProvider{})
+	eventually(t, "the requests board to load", func() bool {
+		text, _ := client.Call(t, "list_requests", nil)
+		return strings.Contains(text, fixture.requests[0].URL)
+	})
+
+	refusal, refused := startRepositorySession(t, client, fixture.source.Name, "Look into the flaky tests.")
+	_, failed := startRepositorySession(t, client, otherName, "Look into the slow tests.")
+
+	ran := commands.all()
+	if !refused || !strings.Contains(refusal, fixture.source.FullName()+", "+otherName) || failed || len(ran) != 1 || ran[0][1] != "--cwd="+other {
+		t.Fatalf("refusal = %q, failed = %v, ran = %q", refusal, failed, ran)
+	}
+}
+
+func TestSessionNamesUseTheRepositoryNameWhenItIsWrittenWithItsOwner(t *testing.T) {
+	const repository = "acme/storefront"
+	row := agentplans.Row{Repository: repository, Doc: agentplans.Doc{File: "plan/sign-in.md"}}
+	call := plugin.ToolCall{Rows: func(boardName string) []plugin.ToolRow {
+		if boardName != agentplans.BoardName {
+			return nil
+		}
+		return []plugin.ToolRow{{Row: row}}
+	}}
+	cases := map[string]func() (string, error){
+		"a session for a document": func() (string, error) {
+			target, err := documentTarget(call, repository, row.Doc.File)
+			return target.sessionName, err
+		},
+		"a session for a repository": func() (string, error) {
+			row := row
+			row.Checkout = "/checkout"
+			starter := &sessionStarter{now: time.Now}
+			target, err := starter.repositoryTarget(plugin.ToolCall{Rows: func(boardName string) []plugin.ToolRow {
+				if boardName != agentplans.BoardName {
+					return nil
+				}
+				return []plugin.ToolRow{{Row: row}}
+			}}, repository, "Look into it.")
+			return target.sessionName, err
+		},
+		"a session taking over a plan": func() (string, error) {
+			return documentHandoff(row, Session{}).sessionName, nil
+		},
+	}
+
+	for name, sessionName := range cases {
+		t.Run(name, func(t *testing.T) {
+			named, err := sessionName()
+
+			if err != nil || !strings.HasPrefix(named, "storefront-") {
+				t.Fatalf("name = %q, error = %v", named, err)
+			}
+		})
 	}
 }

@@ -22,19 +22,26 @@ opr --setup
 ```
 
 `opr --setup` writes `~/.config/opr/config.toml` if there is none, then checks it and your machine and says what to
-fix. List your repositories in the file and run it again until it reports no problems:
+fix. List the directories of your clones in the file and run it again until it reports no problems:
 
 ```toml
 plugins = ["pull_requests"]
-repositories = ["acme/storefront", "acme/billing"]
-clone_root = "~/git"               # where your clones are; this is the default
+repositories = [
+  "~/git/storefront",                                 # a clone; its remote says which repository it is
+  { path = "~/work/billing", remote = "company" },    # the remote to use, when it is not upstream or origin
+  "acme/reports",                                     # not cloned: its pull requests, issues, and CI only
+]
 
 [github]
 review_team = "engineering"        # optional
 ```
 
+The repository of a directory is read from its `upstream` remote, or else its `origin` remote, so a clone of a fork
+shows the original. To work on the fork itself, write `{ path = "~/git/storefront", remote = "origin" }`. A directory
+that is missing or cannot be read is left out, so one file can serve several machines, and `opr --setup` says why.
+
 Pull requests, workflows, GitHub issues, and plans all use `repositories`, and a plugin's own setting replaces it for
-that plugin. Keep it and `clone_root` above the first `[table]`.
+that plugin. Keep it above the first `[table]`.
 
 `opr --reference` prints every setting with its default. To use another file, pass `--config <path>` or set
 `OPR_CONFIG`.

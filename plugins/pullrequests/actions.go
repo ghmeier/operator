@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -137,8 +136,12 @@ func (board *pullRequestBoard) openInEditor(selection plugin.Selection) plugin.E
 }
 
 func (board *pullRequestBoard) runEditor(pr PullRequest) error {
+	checkout := board.checkoutOf(pr.Repository)
+	if checkout == "" {
+		return plugin.NoClone(pr.Repository.FullName())
+	}
 	files, _ := board.provider.ChangedFiles(pr)
-	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, board.settings.CloneRoot, files)...)
+	_, err := shell.RunUntilExit(pr.openInEditorCommand(board.editor.Command, checkout, files)...)
 	if errors.Is(err, exec.ErrNotFound) {
 		return errWorktrunkMissing
 	}
@@ -309,9 +312,9 @@ func (board *pullRequestBoard) requestReview(selection plugin.Selection, reviewe
 	}
 }
 
-func (pr PullRequest) openInEditorCommand(editorCommand []string, cloneRoot string, files []string) []string {
+func (pr PullRequest) openInEditorCommand(editorCommand []string, checkout string, files []string) []string {
 	command := []string{
-		"wt", "-C", filepath.Join(cloneRoot, pr.Repository.Name), "switch", fmt.Sprintf("pr:%d", pr.Number),
+		"wt", "-C", checkout, "switch", fmt.Sprintf("pr:%d", pr.Number),
 		// Worktrunk passes everything after "--" to the program given to -x, so the editor's own
 		// arguments go there.
 		"--no-cd", "-x", editorCommand[0], "--",

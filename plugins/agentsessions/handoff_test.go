@@ -122,3 +122,13 @@ func TestHandOffFromThePullRequestBoardNamesThePlanAsTheSessionReportedIt(t *tes
 		t.Fatalf("ran = %q, expected the plan as %s", ran, session.Documents[0])
 	}
 }
+
+func TestHandOffOfASessionWithoutADirectoryNamesTheSession(t *testing.T) {
+	const session = "night-shift"
+
+	_, err := (&sessionStarter{}).start(startTarget{subject: session}, "Continue.")
+
+	if err == nil || !strings.HasPrefix(err.Error(), "the directory of "+session) {
+		t.Fatalf("error = %v, expected it to name %s", err, session)
+	}
+}

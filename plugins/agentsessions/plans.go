@@ -2,6 +2,7 @@ package agentsessions
 
 import (
 	"cmp"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ func worksOnDocument(session Session, row agentplans.Row) bool {
 func documentHandoff(row plugin.Row, limited Session) handoffSubject {
 	planRow := row.(agentplans.Row)
 	return handoffSubject{
-		sessionName: planRow.Repository + "-" + strings.TrimSuffix(filepath.Base(planRow.Doc.File), ".md"),
+		sessionName: path.Base(planRow.Repository) + "-" + strings.TrimSuffix(filepath.Base(planRow.Doc.File), ".md"),
 		checkout:    planRow.Checkout,
 		branch:      limited.Branch,
 		pullRequest: firstPullRequestOf(limited),

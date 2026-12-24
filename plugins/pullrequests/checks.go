@@ -1,9 +1,10 @@
 package pullrequests
 
 import (
+	"cmp"
 	"fmt"
 	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -11,35 +12,49 @@ import (
 
 func (board *pullRequestBoard) Checks() []plugin.Check {
 	return []plugin.Check{
-		{Title: board.settings.CloneRootSetting, Run: board.checkClones},
+		{Title: cloneRootSetting, Run: board.checkClones},
 		{Title: "wt", Run: checkWorktrunk},
 	}
 }
 
 func (board *pullRequestBoard) checkClones() []plugin.Finding {
+	var unlisted []Repository
+	for _, repository := range board.provider.Repositories() {
+		deliberatelyNotCloned := slices.ContainsFunc(board.notCloned, func(name string) bool { return strings.EqualFold(name, repository.FullName()) })
+		if !deliberatelyNotCloned && board.checkouts.Listed(repository.FullName()) == "" {
+			unlisted = append(unlisted, repository)
+		}
+	}
+	if len(unlisted) == 0 {
+		return nil
+	}
 	cloneRoot := board.settings.CloneRoot
 	if info, err := os.Stat(cloneRoot); err != nil || !info.IsDir() {
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
-			Text:     fmt.Sprintf("%s %q is not a directory, so the v key and whole-file views cannot use clones.", board.settings.CloneRootSetting, cloneRoot),
-			Fix:      "Set " + board.settings.CloneRootSetting + " to the directory that holds your clones, each in a directory named after its repository.",
+			Text:     fmt.Sprintf("%s %q is not a directory, so the v key and whole-file views cannot use clones.", cloneRootSetting, cloneRoot),
+			Fix:      "List the clones' directories in repositories at the top of the file, or set " + cloneRootSetting + " to the directory that holds them, each in a directory named after its repository.",
 		}}
 	}
 	var missing []string
-	for _, repository := range board.provider.Repositories() {
-		clone := filepath.Join(cloneRoot, repository.Name)
+	for _, repository := range unlisted {
+		clone := board.checkoutOf(repository)
 		if info, err := os.Stat(clone); err != nil || !info.IsDir() {
-			missing = append(missing, clone)
+			missing = append(missing, cmp.Or(clone, repository.FullName()+" (no clone)"))
 		}
 	}
 	if len(missing) > 0 {
 		return []plugin.Finding{{
 			Severity: plugin.Warning,
 			Text:     "The clones of some repositories are missing, so the v key and whole-file views cannot use them: " + strings.Join(missing, ", ") + ".",
-			Fix:      "Clone each repository to the path shown, or set " + board.settings.CloneRootSetting + " to the directory that already holds the clones.",
+			Fix:      "Clone each repository to the path shown, or list the directory of its clone in repositories at the top of the file.",
 		}}
 	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s %q has a clone of every repository.", board.settings.CloneRootSetting, cloneRoot)}}
+	covered := "every repository"
+	if len(unlisted) < len(board.provider.Repositories()) {
+		covered = "every repository it is used for"
+	}
+	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s %q has a clone of %s.", cloneRootSetting, cloneRoot, covered)}}
 }
 
 func checkWorktrunk() []plugin.Finding {

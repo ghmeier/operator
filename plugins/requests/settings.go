@@ -17,7 +17,7 @@ type settings struct {
 	display       plugin.Display
 }
 
-func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error), sharedCloneRoot string) (settings, error) {
+func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
 		plugin.Display
 		Providers *[]string `toml:"providers"`
@@ -41,13 +41,9 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return settings{}, fmt.Errorf("[%s] providers names %q more than once", pluginName, name)
 		}
 	}
-	cloneRootSetting := "clone_root"
-	if section.CloneRoot != "" {
-		cloneRootSetting = "[" + pluginName + "] clone_root"
-	}
-	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, sharedCloneRoot))
+	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, plugin.DefaultCloneRoot))
 	if err != nil {
-		return settings{}, fmt.Errorf("%s: %w", cloneRootSetting, err)
+		return settings{}, fmt.Errorf("[%s] clone_root: %w", pluginName, err)
 	}
 	return settings{providerNames: names, cloneRoot: cloneRoot, display: section.Display}, nil
 }

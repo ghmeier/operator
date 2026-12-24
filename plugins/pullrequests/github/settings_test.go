@@ -12,7 +12,7 @@ import (
 func newProviderFromText(t *testing.T, text string) (pullrequests.Provider, error) {
 	t.Helper()
 	file := configtest.Load(t, text)
-	return newProvider(file.Section, file.Repositories)
+	return newProvider(file.Section, configtest.RepositoryNames(file))
 }
 
 func assertRejected(t *testing.T, text, expected string) {
@@ -75,6 +75,21 @@ func TestProviderListsItsOwnRepositoriesInPlaceOfTheSharedOnes(t *testing.T) {
 				t.Fatalf("provider = %+v, err = %v, expected %v", result, err, test.expected)
 			}
 		})
+	}
+}
+
+func TestProviderSaysWhetherItListsItsOwnRepositories(t *testing.T) {
+	cases := map[string]bool{
+		"repositories = [\"acme/storefront\"]\n":           false,
+		"[github]\nrepositories = [\"acme/storefront\"]\n": true,
+	}
+
+	for text, expected := range cases {
+		result, err := newProviderFromText(t, text)
+
+		if err != nil || result.(*provider).ListsItsOwnRepositories() != expected {
+			t.Fatalf("%q: own list is not %v, error = %v", text, expected, err)
+		}
 	}
 }
 

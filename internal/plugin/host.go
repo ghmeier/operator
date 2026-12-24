@@ -96,23 +96,22 @@ type Host struct {
 	available   []Plugin
 	gallery     *images.Gallery
 	model       *Model
+
+	repositories []sharedRepository
+	leftOut      []leftOutDirectory
 }
 
 func NewHost(path string, file *config.File, available []Plugin) (*Host, error) {
 	host := &Host{path: path, file: file, events: newEventHub(), available: available, gallery: images.New()}
-	if failures := host.setUp(file, available); len(failures) > 0 {
+	failures := host.readRepositories(file.Repositories)
+	if failures = append(failures, host.setUp(file, available)...); len(failures) > 0 {
+		if len(file.Repositories) > 0 && len(host.repositories) == 0 {
+			failures = host.withUnusableRepositories(failures)
+		}
 		return nil, setupError{path: path, failures: failures}
 	}
 	host.addOwnChecks()
 	return host, nil
-}
-
-func (host *Host) Repositories() []string {
-	return slices.Clone(host.file.Repositories)
-}
-
-func (host *Host) CloneRoot() string {
-	return host.file.CloneRoot
 }
 
 func (host *Host) setUp(file *config.File, available []Plugin) []error {

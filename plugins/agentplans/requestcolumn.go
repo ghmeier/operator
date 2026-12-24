@@ -84,7 +84,7 @@ func (checkout checkout) linkRequests(docs []Doc, listed []requests.Request) req
 		linked := linkedDoc{Doc: doc, Repository: checkout.name}
 		var linkedRequests, unnamed []requests.Request
 		for _, request := range listed {
-			if namesRequest(request, checkout.name, doc) {
+			if namesRequest(request, checkout.fullestName(), doc) {
 				key := requests.Row{Request: request}.Key()
 				links.naming[key] = append(links.naming[key], linked)
 				linkedRequests = append(linkedRequests, request)
@@ -93,7 +93,7 @@ func (checkout checkout) linkRequests(docs []Doc, listed []requests.Request) req
 			}
 		}
 		if body, err := os.ReadFile(checkout.documents.Path(checkout.path, doc)); err == nil {
-			mentioned := requests.MentionedIn(checkout.name, withoutFrontMatter(string(body)), unnamed)
+			mentioned := requests.MentionedIn(checkout.fullestName(), withoutFrontMatter(string(body)), unnamed)
 			for _, request := range mentioned {
 				key := requests.Row{Request: request}.Key()
 				links.mentioning[key] = append(links.mentioning[key], linked)

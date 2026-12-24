@@ -2,6 +2,7 @@ package github
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -51,7 +52,7 @@ func stubCommands(t *testing.T, remote string, responses map[string]string) *stu
 func TestLoginsAsksGitForTheRemoteInTheDirectoryAndGhForEachEmailsCommit(t *testing.T) {
 	stub := stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "bbb": "grace-h"})
 
-	_, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "grace@example.test": "bbb"})
+	_, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa", "grace@example.test": "bbb"})
 
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestLoginsAsksGitForTheRemoteInTheDirectoryAndGhForEachEmailsCommit(t *test
 func TestLoginsMapsEachEmailToTheLoginOfItsCommit(t *testing.T) {
 	stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "bbb": "grace-h"})
 
-	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "grace@example.test": "bbb"})
+	logins, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa", "grace@example.test": "bbb"})
 
 	expected := map[string]string{"ada@example.test": "ada-l", "grace@example.test": "grace-h"}
 	if err != nil || !reflect.DeepEqual(logins, expected) {
@@ -85,12 +86,13 @@ func TestLoginsReadsTheOwnerAndNameFromEveryGitHubRemoteForm(t *testing.T) {
 		"git@github.com:acme/storefront",
 		"https://github.com/acme/storefront.git",
 		"https://github.com/acme/storefront",
+		"https://token@github.com/acme/storefront.git",
 		"ssh://git@github.com/acme/storefront.git",
 	}
 	for _, remote := range remotes {
 		stub := stubCommands(t, remote, map[string]string{"aaa": "ada-l"})
 
-		_, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa"})
+		_, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa"})
 
 		expected := []string{"gh", "api", "repos/acme/storefront/commits/aaa", "--jq", ".author.login"}
 		if err != nil || len(stub.gh) != 1 || !reflect.DeepEqual(stub.gh[0], expected) {
@@ -99,12 +101,13 @@ func TestLoginsReadsTheOwnerAndNameFromEveryGitHubRemoteForm(t *testing.T) {
 	}
 }
 
-func TestLoginsFailsWithoutCallingGhWhenTheRemoteIsNotOnGitHub(t *testing.T) {
-	stub := stubCommands(t, "git@gitlab.example.test:acme/storefront.git", nil)
+func TestLoginsFailsWithoutCallingGhOrShowingATokenWhenTheRemoteIsNotOnGitHub(t *testing.T) {
+	const token = "secret-token"
+	stub := stubCommands(t, "https://"+token+"@gitlab.example.test/acme/storefront.git", nil)
 
-	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa"})
+	logins, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa"})
 
-	if err == nil || !strings.Contains(err.Error(), "gitlab.example.test") || logins != nil {
+	if err == nil || strings.Contains(err.Error(), token) || logins != nil {
 		t.Fatalf("logins = %v, error = %v", logins, err)
 	}
 	if len(stub.gh) != 0 {
@@ -115,7 +118,7 @@ func TestLoginsFailsWithoutCallingGhWhenTheRemoteIsNotOnGitHub(t *testing.T) {
 func TestLoginsLeavesOutAnEmailWhoseCommitHasANullOrEmptyLogin(t *testing.T) {
 	stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "bbb": "null", "ccc": ""})
 
-	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb", "empty@example.test": "ccc"})
+	logins, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb", "empty@example.test": "ccc"})
 
 	expected := map[string]string{"ada@example.test": "ada-l"}
 	if err != nil || !reflect.DeepEqual(logins, expected) {
@@ -127,7 +130,7 @@ func TestLoginsReturnsTheLoginsFoundBesideAnErrorWhenOneCallFails(t *testing.T) 
 	stub := stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l", "ccc": "grace-h"})
 	stub.failures = map[string]string{"bbb": "gh: Server Error (HTTP 502)"}
 
-	logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "broken@example.test": "bbb", "grace@example.test": "ccc"})
+	logins, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa", "broken@example.test": "bbb", "grace@example.test": "ccc"})
 
 	expected := map[string]string{"ada@example.test": "ada-l", "grace@example.test": "grace-h"}
 	if !reflect.DeepEqual(logins, expected) {
@@ -143,11 +146,21 @@ func TestLoginsTreatsAnUnknownCommitAsNoMatchInsteadOfAnError(t *testing.T) {
 		stub := stubCommands(t, "git@github.com:acme/storefront.git", map[string]string{"aaa": "ada-l"})
 		stub.failures = map[string]string{"bbb": failure}
 
-		logins, err := provider{}.Logins("/docs", map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb"})
+		logins, err := provider{}.Logins("/docs", "", map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb"})
 
 		expected := map[string]string{"ada@example.test": "ada-l"}
 		if err != nil || !reflect.DeepEqual(logins, expected) {
 			t.Errorf("%s: logins = %v, error = %v, expected %v and no error", name, logins, err, expected)
 		}
+	}
+}
+
+func TestAKnownRepositoryIsAskedAboutWithoutReadingTheOrigin(t *testing.T) {
+	stub := stubCommands(t, "git@company.example:elsewhere/fork.git", nil)
+
+	_, _ = provider{}.Logins("/docs", "acme/storefront", map[string]string{"ada@example.test": "aaa"})
+
+	if asked := fmt.Sprint(stub.gh); len(stub.git) != 0 || !strings.Contains(asked, "acme") || !strings.Contains(asked, "storefront") {
+		t.Fatalf("git = %v, gh = %v", stub.git, stub.gh)
 	}
 }

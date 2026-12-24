@@ -100,7 +100,7 @@ func TestSetupRejectsARepositoryTheProviderDoesNotListWithoutNamingTheFile(t *te
 func TestResolveRepositoriesAcceptsShortNamesAndFullNames(t *testing.T) {
 	available := newFakeProvider().repositories
 
-	names, err := resolveRepositories(available, []string{available[0].Name, available[1].FullName()})
+	names, err := resolveRepositories(available, []string{strings.ToUpper(available[0].Name), strings.ToUpper(available[1].FullName())})
 
 	expected := []string{available[0].FullName(), available[1].FullName()}
 	if err != nil || !reflect.DeepEqual(names, expected) {

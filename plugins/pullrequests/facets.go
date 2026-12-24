@@ -63,7 +63,7 @@ func resolveRepositories(available []Repository, values []string) ([]string, err
 	for _, value := range values {
 		var matches []Repository
 		for _, source := range available {
-			if value == source.FullName() || value == source.Name {
+			if strings.EqualFold(value, source.FullName()) || strings.EqualFold(value, source.Name) {
 				matches = append(matches, source)
 			}
 		}

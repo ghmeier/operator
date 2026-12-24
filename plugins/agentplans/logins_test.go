@@ -20,13 +20,13 @@ func TestLoginsDoesNotAskAgainWithinTheRetryIntervalAfterAFailureAndDoesAfterwar
 	provider := &fakeProvider{loginByEmail: map[string]string{}, err: errors.New("the forge is unreachable")}
 	resolver, advance := resolverWithClock(provider)
 	commits := map[string]string{"guest@example.test": "bbb"}
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 
 	advance(retryInterval - time.Minute)
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 	withinInterval := len(provider.asked)
 	advance(time.Minute)
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 
 	if withinInterval != 1 || len(provider.asked) != 2 {
 		t.Fatalf("lookups = %d within the interval and %d after it, expected 1 and 2", withinInterval, len(provider.asked))
@@ -37,10 +37,10 @@ func TestLoginsKeepsTheLoginsFoundBesideAFailureAndRetriesOnlyTheRestAfterTheInt
 	provider := &fakeProvider{loginByEmail: map[string]string{"ada@example.test": "ada-l"}, err: errors.New("the forge is unreachable")}
 	resolver, advance := resolverWithClock(provider)
 	commits := map[string]string{"ada@example.test": "aaa", "guest@example.test": "bbb"}
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 
 	advance(retryInterval)
-	logins := resolver.logins("/docs", commits)
+	logins := resolver.logins("/docs", "", commits)
 
 	expected := [][]string{{"ada@example.test", "guest@example.test"}, {"guest@example.test"}}
 	if !reflect.DeepEqual(provider.asked, expected) {
@@ -55,10 +55,10 @@ func TestLoginsRemembersAnEmailTheForgeCouldNotMatchAndNeverAsksAgain(t *testing
 	provider := &fakeProvider{loginByEmail: map[string]string{}}
 	resolver, advance := resolverWithClock(provider)
 	commits := map[string]string{"guest@example.test": "bbb"}
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 
 	advance(100 * retryInterval)
-	resolver.logins("/docs", commits)
+	resolver.logins("/docs", "", commits)
 
 	if len(provider.asked) != 1 {
 		t.Fatalf("provider asked about %v, expected one lookup", provider.asked)
@@ -71,7 +71,7 @@ type blockingProvider struct {
 	release chan struct{}
 }
 
-func (provider blockingProvider) Logins(directory string, commitByEmail map[string]string) (map[string]string, error) {
+func (provider blockingProvider) Logins(directory, repository string, commitByEmail map[string]string) (map[string]string, error) {
 	provider.started <- struct{}{}
 	<-provider.release
 	found := map[string]string{}
@@ -87,13 +87,13 @@ func TestLoginsAnswersKnownEmailsWhileAnotherLookupIsStillRunning(t *testing.T) 
 	resolver.loginByEmail["ada@example.test"] = "ada-l"
 	slow := make(chan struct{})
 	go func() {
-		resolver.logins("/docs", map[string]string{"guest@example.test": "bbb"})
+		resolver.logins("/docs", "", map[string]string{"guest@example.test": "bbb"})
 		close(slow)
 	}()
 	<-provider.started
 
 	answered := make(chan map[string]string)
-	go func() { answered <- resolver.logins("/docs", map[string]string{"ada@example.test": "aaa"}) }()
+	go func() { answered <- resolver.logins("/docs", "", map[string]string{"ada@example.test": "aaa"}) }()
 
 	select {
 	case logins := <-answered:

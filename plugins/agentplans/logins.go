@@ -19,13 +19,13 @@ func newLoginResolver(provider Provider) *loginResolver {
 	return &loginResolver{provider: provider, now: time.Now, loginByEmail: map[string]string{}, retryAt: map[string]time.Time{}}
 }
 
-func (resolver *loginResolver) logins(directory string, commitByEmail map[string]string) map[string]string {
+func (resolver *loginResolver) logins(directory, repository string, commitByEmail map[string]string) map[string]string {
 	if resolver == nil {
 		return nil
 	}
 	unknown := resolver.unknown(commitByEmail)
 	if len(unknown) > 0 {
-		found, err := resolver.provider.Logins(directory, unknown)
+		found, err := resolver.provider.Logins(directory, repository, unknown)
 		resolver.remember(unknown, found, err)
 	}
 

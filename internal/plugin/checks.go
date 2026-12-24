@@ -98,6 +98,9 @@ func (host *Host) addOwnChecks() {
 			return []Finding{ExecutableFinding("[editor] text_command", editor.TextCommand[0])}
 		}})
 	}
+	if check, listsDirectories := host.directoriesCheck(); listsDirectories {
+		host.AddCheck(check)
+	}
 	address := host.file.MCP.Address
 	host.AddCheck(Check{Title: "[mcp] address", Run: func() []Finding { return mcpAddressFindings(address) }})
 }

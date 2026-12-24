@@ -2,7 +2,6 @@ package pullrequests
 
 import (
 	"flag"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -46,6 +45,8 @@ func (pullRequests *pullRequestsPlugin) Flags(flags *flag.FlagSet) {
 type pullRequestBoard struct {
 	provider   Provider
 	settings   boardSettings
+	checkouts  plugin.Checkouts
+	notCloned  []string
 	editor     config.Editor
 	reviewTeam string
 	diffs      *diffCache
@@ -57,7 +58,7 @@ type pullRequestBoard struct {
 }
 
 func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
-	settings, err := loadSettings(host.Section, host.ResolvePath, host.CloneRoot())
+	settings, err := loadSettings(host.Section, host.ResolvePath)
 	if err != nil {
 		return err
 	}
@@ -72,6 +73,8 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	board := &pullRequestBoard{
 		provider:   provider,
 		settings:   settings,
+		checkouts:  host.Checkouts(),
+		notCloned:  notCloned(provider, settings, host),
 		editor:     host.Editor(),
 		reviewTeam: provider.ReviewTeam(),
 		diffs:      newDiffCache(),
@@ -106,6 +109,16 @@ func (pullRequests *pullRequestsPlugin) Setup(host *plugin.Host) error {
 	return nil
 }
 
+type ownRepositoryList interface{ ListsItsOwnRepositories() bool }
+
+func notCloned(provider Provider, settings boardSettings, host *plugin.Host) []string {
+	if own, says := provider.(ownRepositoryList); settings.CloneRootSet || says && own.ListsItsOwnRepositories() {
+		return nil
+	}
+	checkouts := host.Checkouts()
+	return slices.DeleteFunc(host.Repositories(), func(repository string) bool { return checkouts.Listed(repository) != "" })
+}
+
 func (board *pullRequestBoard) pollTimelineSoon() tea.Cmd {
 	return board.host.PollFeed(BoardName)
 }
@@ -129,10 +142,14 @@ func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers
 		Viewer:           viewer,
 		TeamMembers:      teamMembers,
 		RepositoryLabels: repositoryLabels,
-		Checkout:         filepath.Join(board.settings.CloneRoot, pr.Repository.Name),
+		Checkout:         board.checkoutOf(pr.Repository),
 	}
 	row.AgentsMayChange = board.settings.agentsMayChange(row)
 	return row
+}
+
+func (board *pullRequestBoard) checkoutOf(repository Repository) string {
+	return board.checkouts.Directory(repository.FullName(), board.settings.CloneRoot)
 }
 
 func (board *pullRequestBoard) restoreRows(saved []byte) ([]plugin.Row, error) {

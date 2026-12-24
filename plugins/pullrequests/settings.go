@@ -9,15 +9,18 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-const defaultProviderName = "github"
+const (
+	defaultProviderName = "github"
+	cloneRootSetting    = "[" + pluginName + "] clone_root"
+)
 
 type boardSettings struct {
-	ProviderName     string
-	CloneRoot        string
-	CloneRootSetting string
-	Order            []tier
-	AgentTiers       []tier
-	Display          plugin.Display
+	ProviderName string
+	CloneRoot    string
+	CloneRootSet bool
+	Order        []tier
+	AgentTiers   []tier
+	Display      plugin.Display
 }
 
 var defaultAgentTiers = []tier{tierMyDrafts, tierMyAwaitingReview, tierMyReviewed}
@@ -30,7 +33,7 @@ func DefaultAgentTierNames() []string {
 	return names
 }
 
-func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error), sharedCloneRoot string) (boardSettings, error) {
+func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (string, error)) (boardSettings, error) {
 	var section struct {
 		plugin.Display
 		Provider     string    `toml:"provider"`
@@ -50,11 +53,7 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 	if section.ReviewTeam != nil {
 		return boardSettings{}, movedKeyError("review_team", "under ["+providerName+"]")
 	}
-	cloneRootSetting := "clone_root"
-	if section.CloneRoot != "" {
-		cloneRootSetting = "[" + pluginName + "] clone_root"
-	}
-	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, sharedCloneRoot))
+	cloneRoot, err := resolvePath(cmp.Or(section.CloneRoot, plugin.DefaultCloneRoot))
 	if err != nil {
 		return boardSettings{}, fmt.Errorf("%s: %w", cloneRootSetting, err)
 	}
@@ -68,7 +67,7 @@ func loadSettings(decodeSection SectionDecoder, resolvePath func(path string) (s
 			return boardSettings{}, err
 		}
 	}
-	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, CloneRootSetting: cloneRootSetting, Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
+	return boardSettings{ProviderName: providerName, CloneRoot: cloneRoot, CloneRootSet: section.CloneRoot != "", Order: order, AgentTiers: agentTiers, Display: section.Display}, nil
 }
 
 func CheckTierNames(table, key string, names []string) error {

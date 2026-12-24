@@ -57,7 +57,7 @@ when your parent process is gone.
 | To link | Print |
 | --- | --- |
 | A session to a pull request | The pull request in the session's `pull_requests`, or its head branch in `branch` along with `repository` |
-| A session to a document | The same `file` in the session's `documents`, with a `repository` whose name is the checkout's directory name when it differs from the session's |
+| A session to a document | The same `file` in the session's `documents`, with a `repository` when it differs from the session's: the checkout's directory name under `[agent_plans] repositories`, and otherwise the repository's name, or `owner/name` when two of yours share the name |
 
 If your agent only knows pull request numbers, look the branch up, for example with `gh`.
 
@@ -184,7 +184,7 @@ command = ["~/bin/agents", "docs"]
 ```
 
 `opr` runs the program in each checkout, which then needs no `.apl` directory, with the arguments it gives `apl`. The
-checkouts are `[agent_plans] repositories`, or without it every top-level repository cloned in `clone_root`:
+checkouts are `[agent_plans] repositories`, or without it every directory in the top-level `repositories`:
 
 | Arguments | What the program does |
 | --- | --- |

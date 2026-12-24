@@ -55,7 +55,7 @@ func (node associatedPullRequestNode) pullRequest(repository pullrequests.Reposi
 	return pullRequest
 }
 
-func (provider) PullRequests(directory string, links []agentplans.Link) (map[agentplans.Link][]pullrequests.PullRequest, error) {
+func (provider) PullRequests(directory, known string, links []agentplans.Link) (map[agentplans.Link][]pullrequests.PullRequest, error) {
 	var asked []agentplans.Link
 	seen := map[agentplans.Link]bool{}
 	for _, link := range links {
@@ -68,7 +68,7 @@ func (provider) PullRequests(directory string, links []agentplans.Link) (map[age
 	if len(asked) == 0 {
 		return found, nil
 	}
-	repository, err := repositoryOf(directory)
+	repository, err := repositoryOf(directory, known)
 	if err != nil {
 		return nil, err
 	}

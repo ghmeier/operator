@@ -105,7 +105,18 @@ func parseRepository(text string) (Repository, bool) {
 
 func (settings boardSettings) configuredRepository(text string) (Repository, bool) {
 	repository, known := parseRepository(text)
-	return repository, known && slices.Contains(settings.repositories, repository)
+	if !known {
+		return Repository{}, false
+	}
+	return listedRepository(settings.repositories, repository)
+}
+
+func listedRepository(listed []Repository, wanted Repository) (Repository, bool) {
+	index := slices.IndexFunc(listed, func(repository Repository) bool { return strings.EqualFold(repository.FullName(), wanted.FullName()) })
+	if index < 0 {
+		return wanted, false
+	}
+	return listed[index], true
 }
 
 type rawSection struct {
@@ -141,7 +152,7 @@ func loadSettings(decodeSection func(name string, target any) error, sharedRepos
 		return boardSettings{}, err
 	}
 	if len(pluginRepositories) == 0 {
-		return boardSettings{}, fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, or [%s] repositories, each one as "owner/name"`, pluginName, pluginName)
+		return boardSettings{}, plugin.NoRepositories(fmt.Errorf(`[%s] has no repositories to show; set repositories at the top of the file, or [%s] repositories, each one as "owner/name"`, pluginName, pluginName))
 	}
 	refreshInterval, err := parseRefreshInterval(raw.RefreshInterval)
 	if err != nil {
@@ -245,6 +256,9 @@ func parseSection(label string, entry rawSection, pluginRepositories []Repositor
 		}
 		if len(overridden) == 0 {
 			return section{}, fmt.Errorf("%s: repositories must list at least one repository, or be left out to use %s", label, pluginSetting)
+		}
+		for index, repository := range overridden {
+			overridden[index], _ = listedRepository(pluginRepositories, repository)
 		}
 		parsed.repositories = overridden
 	}

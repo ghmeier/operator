@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ghmeier/operator/internal/config/configtest"
+	"github.com/ghmeier/operator/internal/plugin"
 )
 
 func checkoutIn(t *testing.T, parent, name string) string {
@@ -28,7 +29,7 @@ func loadSettingsFor(t *testing.T, repositories ...string) (settings, error) {
 		quoted[index] = fmt.Sprintf("%q", repository)
 	}
 	text := "[agent_plans]\nrepositories = [" + strings.Join(quoted, ", ") + "]\n"
-	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, "")
+	return loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, nil)
 }
 
 func assertRejected(t *testing.T, err error, fragments ...string) {
@@ -81,7 +82,7 @@ func TestSettingsFindARelativeCheckoutFromTheConfigurationDirectory(t *testing.T
 	directory := t.TempDir()
 	path := checkoutIn(t, directory, "storefront")
 
-	loaded, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepositories = [\"storefront\"]\n").Section, configtest.ResolveIn(directory), nil, "")
+	loaded, err := loadSettings(configtest.Load(t, "[agent_plans]\nrepositories = [\"storefront\"]\n").Section, configtest.ResolveIn(directory), nil, nil)
 
 	if err != nil || len(loaded.checkouts) != 1 || loaded.checkouts[0].path != path {
 		t.Fatalf("checkouts = %v, error = %v, expected %q", loaded.checkouts, err, path)
@@ -92,42 +93,36 @@ func TestSettingsRejectAnEmptyListEvenWithSharedRepositories(t *testing.T) {
 	installFakeApl(t, false)
 	section := configtest.Load(t, "[agent_plans]\nrepositories = []\n").Section
 
-	_, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront"}, t.TempDir())
+	_, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront"}, nil)
 
 	assertRejected(t, err, "at least one", "top-level repositories")
 }
 
-func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *testing.T) {
+func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedDirectories(t *testing.T) {
 	installFakeApl(t, false)
-	const cloneRoot = "clones"
-	directory := t.TempDir()
-	cloned := checkoutIn(t, filepath.Join(directory, cloneRoot), "storefront")
+	documented := checkoutIn(t, t.TempDir(), "elsewhere")
 	listed := checkoutIn(t, t.TempDir(), "warehouse")
-	for _, name := range []string{"billing", "reports"} {
-		if err := os.Mkdir(filepath.Join(directory, cloneRoot, name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(directory, cloneRoot, "reports", ".apl"), nil, 0o600); err != nil {
+	bare := t.TempDir()
+	notADirectory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(notADirectory, ".apl"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	checkouts := plugin.Checkouts{"acme/storefront": documented, "acme/billing": bare, "acme/reports": notADirectory}
 	own := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\n", listed)
-	shared := []string{"acme/storefront"}
 	for name, example := range map[string]struct {
 		table    string
 		shared   []string
 		expected []string
 	}{
 		"own":                         {own, nil, []string{listed}},
-		"shared":                      {"", []string{"acme/billing", "acme/reports", "acme/missing", "acme/storefront"}, []string{cloned}},
-		"own in place of shared":      {own, shared, []string{listed}},
-		"one name under two owners":   {"", []string{"acme/storefront", "other/storefront"}, []string{cloned}},
+		"shared":                      {"", []string{"acme/billing", "acme/reports", "acme/uncloned", "acme/storefront"}, []string{documented}},
+		"own in place of shared":      {own, []string{"acme/storefront"}, []string{listed}},
 		"neither is reported as such": {"", nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			section := configtest.Load(t, example.table).Section
 
-			loaded, err := loadSettings(section, configtest.ResolveIn(directory), example.shared, cloneRoot)
+			loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), example.shared, checkouts)
 
 			if example.expected == nil {
 				assertRejected(t, err, "top of the file")
@@ -141,6 +136,26 @@ func TestSettingsTakeCheckoutsFromTheOwnListOrElseFromTheSharedRepositories(t *t
 				t.Fatalf("checkouts = %q, error = %v, expected %q", paths, err, example.expected)
 			}
 		})
+	}
+}
+
+func TestSettingsNameASharedCheckoutForItsRepositoryAndAddTheOwnerWhenTwoShareTheName(t *testing.T) {
+	installFakeApl(t, false)
+	checkouts := plugin.Checkouts{}
+	repositories := []string{"acme/storefront", "other/storefront", "acme/billing"}
+	for _, repository := range repositories {
+		checkouts[repository] = checkoutIn(t, t.TempDir(), "elsewhere")
+	}
+	section := configtest.Load(t, "").Section
+
+	loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), repositories, checkouts)
+
+	var names []string
+	for _, loadedCheckout := range loaded.checkouts {
+		names = append(names, loadedCheckout.name)
+	}
+	if expected := []string{repositories[0], repositories[1], "billing"}; err != nil || !slices.Equal(names, expected) {
+		t.Fatalf("names = %q, error = %v, expected %q", names, err, expected)
 	}
 }
 
@@ -189,7 +204,7 @@ func TestSettingsDefaultTheProviderToGitHubAndReadAConfiguredOne(t *testing.T) {
 	installFakeApl(t, false)
 
 	defaulted, defaultError := loadSettingsFor(t, checkout)
-	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()), nil, "")
+	configured, configuredError := loadSettings(configtest.Load(t, fmt.Sprintf("[agent_plans]\nrepositories = [%q]\nprovider = \"gitea\"\n", checkout)).Section, configtest.ResolveIn(t.TempDir()), nil, nil)
 
 	if defaultError != nil || configuredError != nil {
 		t.Fatalf("errors = %v and %v", defaultError, configuredError)
@@ -239,7 +254,7 @@ func TestSettingsBuildTheNamedDocumentsProviderFromTheResolvedCommandAndNeedNoDi
 	t.Cleanup(func() { documentsProviders.Unregister("external") })
 	text := fmt.Sprintf("[agent_plans]\nrepositories = [%q]\ndocuments = \"external\"\ncommand = [\"~/bin/agents\", \"docs\"]\n", checkout)
 
-	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, "")
+	loaded, err := loadSettings(configtest.Load(t, text).Section, configtest.ResolveIn(t.TempDir()), nil, nil)
 
 	if err != nil || len(loaded.checkouts) != 1 {
 		t.Fatalf("checkouts = %v, error = %v", loaded.checkouts, err)
@@ -253,14 +268,10 @@ func TestASharedRepositoryNeedsOnlyItsDirectoryWhenTheDocumentsProviderHasNone(t
 	apl := installFakeApl(t, false)
 	documentsProviders.Register("external", func(DocumentsSettings) (Documents, error) { return documentsWithoutDirectory{apl}, nil })
 	t.Cleanup(func() { documentsProviders.Unregister("external") })
-	cloneRoot := t.TempDir()
-	bare := filepath.Join(cloneRoot, "storefront")
-	if err := os.Mkdir(bare, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	bare := t.TempDir()
 	section := configtest.Load(t, "[agent_plans]\ndocuments = \"external\"\n").Section
 
-	loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront", "acme/missing"}, cloneRoot)
+	loaded, err := loadSettings(section, configtest.ResolveIn(t.TempDir()), []string{"acme/storefront", "acme/missing"}, plugin.Checkouts{"acme/storefront": bare})
 
 	if err != nil || len(loaded.checkouts) != 1 || loaded.checkouts[0].path != bare {
 		t.Fatalf("checkouts = %v, error = %v, expected %q", loaded.checkouts, err, bare)
