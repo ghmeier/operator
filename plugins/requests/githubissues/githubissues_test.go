@@ -178,10 +178,11 @@ func TestOnlyASharedRepositoryWithIssuesTurnedOffIsNotAnError(t *testing.T) {
 		fromSharedRepositories bool
 		failure                string
 		passes                 bool
+		prefix                 string
 	}{
-		"shared, issues turned off":     {fromSharedRepositories: true, failure: disabled, passes: true},
-		"own source, issues turned off": {failure: disabled},
-		"shared, another failure":       {fromSharedRepositories: true, failure: "not found"},
+		"shared, issues turned off":     {fromSharedRepositories: true, failure: disabled, passes: true, prefix: "repositories: "},
+		"own source, issues turned off": {failure: disabled, prefix: "[github_issues] sources: "},
+		"shared, another failure":       {fromSharedRepositories: true, failure: "not found", prefix: "repositories: "},
 	}
 
 	for name, test := range cases {
@@ -195,7 +196,7 @@ func TestOnlyASharedRepositoryWithIssuesTurnedOffIsNotAnError(t *testing.T) {
 			if (listing.Err == nil) != test.passes || len(listing.Requests) != 0 {
 				t.Fatalf("listing = %+v", listing)
 			}
-			if (finding.Severity == plugin.Passed) != test.passes || !strings.Contains(finding.Text, repository) {
+			if (finding.Severity == plugin.Passed) != test.passes || !strings.HasPrefix(finding.Text, test.prefix) || !strings.Contains(finding.Text, repository) {
 				t.Fatalf("finding = %+v", finding)
 			}
 		})

@@ -46,7 +46,7 @@ func (github *provider) checkRepositories() []plugin.Finding {
 			findings = append(findings, plugin.Finding{
 				Severity: plugin.Problem,
 				Text:     fmt.Sprintf("Workflow repositories: gh cannot read %s: %v.", repository.FullName(), failures[index]),
-				Fix:      "List only repositories that your gh login can read, each written as \"owner/name\", or run: gh auth login",
+				Fix:      "List only repositories that your gh login can read, each written as \"owner/name\", in repositories at the top of the file, in [workflows] repositories where that is set, or in a section's own, or run: gh auth login",
 			})
 		}
 	}

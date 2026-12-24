@@ -239,8 +239,8 @@ func TestLoadRejectsAnUnknownKeyAndNamesIt(t *testing.T) {
 
 func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T) {
 	rejected := map[string]struct{ text, message string }{
-		"repositories under editor": {"[editor]\nrepositories = [\"a/b\"]\n", "repositories belongs above the first [table], not under [editor]"},
-		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "clone_root belongs above the first [table], not under [mcp]"},
+		"repositories under editor": {"[editor]\nrepositories = [\"a/b\"]\n", "if you mean the shared repositories, write it above the first [table]"},
+		"clone_root under mcp":      {"[mcp]\nclone_root = \"~/code\"\n", "if you mean the shared clone_root, write it above the first [table]"},
 	}
 
 	for description, example := range rejected {
@@ -251,13 +251,25 @@ func TestLoadSaysASharedKeyWrittenInATableBelongsAboveTheFirstTable(t *testing.T
 }
 
 func TestSectionSaysASharedKeyThePluginDoesNotHaveBelongsAboveTheFirstTable(t *testing.T) {
-	file := mustLoadText(t, "[github]\nclone_root = \"~/code\"\n")
-	var target struct{}
+	cases := map[string]struct{ text, key string }{
+		"in the table":             {"[github]\nclone_root = \"~/code\"\n", "clone_root"},
+		"after an array of tables": {"[[github.sources]]\nclone_root = \"~/code\"\n", "clone_root"},
+	}
 
-	err := file.Section("github", &target)
+	for description, example := range cases {
+		t.Run(description, func(t *testing.T) {
+			file := mustLoadText(t, example.text)
+			var target struct {
+				Sources []struct{} `toml:"sources"`
+			}
 
-	if err == nil || !strings.Contains(err.Error(), "clone_root belongs above the first [table], not under [github]") {
-		t.Fatalf("error = %v, expected it to say where clone_root belongs", err)
+			err := file.Section("github", &target)
+
+			expected := "if you mean the shared " + example.key + ", write it above the first [table]"
+			if err == nil || !strings.Contains(err.Error(), expected) {
+				t.Fatalf("error = %v, expected it to contain %q", err, expected)
+			}
+		})
 	}
 }
 
