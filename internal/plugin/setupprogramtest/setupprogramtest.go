@@ -28,9 +28,9 @@ func (using) Name() string { return "using" }
 
 func (using) Flags(*flag.FlagSet) {}
 
+func (programs using) SetupPrograms() []plugin.SetupProgram { return programs }
+
 func (programs using) Setup(host *plugin.Host) error {
-	for _, program := range programs {
-		host.AddSetupProgram(program)
-	}
+	host.AddChecksOf(programs)
 	return nil
 }

@@ -601,12 +601,9 @@ returns findings that suggest turning it on. A plugin with providers keeps them 
 `AdviceSources`, so each provider registers its own.
 
 A provider whose program has a setup of its own also implements `SetupPrograms`, which
-`host.AddChecksOf` picks up, or its plugin calls `host.AddSetupProgram` in `Setup`; either way only
-the programs of plugins that are on are known. Each `SetupProgram` says what the program is for, how
-to install and update it, which commands check and set up its setup, what an older version prints when
-it has neither, and which other programs it needs one of. Before the report, `opr --setup` offers in a
-terminal to install a missing program and set it up, or to run the setup of an installed one when the
-check exits non-zero.
+`host.AddChecksOf` picks up, so only the programs of plugins that are on are known. Before the report,
+`opr --setup` offers in a terminal to install a missing program and set it up, or to run the setup of
+an installed one whose check exits non-zero. The fields of `SetupProgram` say how.
 
 ## Shutdown
 

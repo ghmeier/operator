@@ -35,7 +35,6 @@ var fakeBeta = SetupProgram{
 const incompleteScript = `if [ "$2" = --check ]; then echo "plugin missing"; exit 1; fi
 read line; echo "setting up with $line"`
 
-// Stands in for a package manager: it puts the named program, complete and waiting for setup, beside itself.
 const installerScript = `printf '#!/bin/sh\nif [ "$2" = --check ]; then echo "plugin missing"; exit 1; fi\necho set up\n' > "${0%/*}/$1"
 /bin/chmod +x "${0%/*}/$1"
 echo "installed $1"`
@@ -51,11 +50,13 @@ func useScripts(t *testing.T, scripts map[string]string) {
 	t.Setenv("PATH", directory)
 }
 
+type usingPrograms []SetupProgram
+
+func (programs usingPrograms) SetupPrograms() []SetupProgram { return programs }
+
 func programPlugin(name string, programs ...SetupProgram) fakePlugin {
 	return fakePlugin{name: name, setup: func(host *Host) error {
-		for _, program := range programs {
-			host.AddSetupProgram(program)
-		}
+		host.AddChecksOf(usingPrograms(programs))
 		return nil
 	}}
 }
@@ -187,17 +188,9 @@ func installQuestion(plugin string, program SetupProgram) string {
 	return fmt.Sprintf("%s can use %s, which %s. Install it with %s and set it up? [y/N] ", plugin, program.Name, program.Purpose, strings.Join(program.InstallCommand, " "))
 }
 
-type usingPrograms []SetupProgram
-
-func (programs usingPrograms) SetupPrograms() []SetupProgram { return programs }
-
 func TestSetUpProgramsKnowsOnlyTheProgramsOfPluginsThatAreOn(t *testing.T) {
 	useScripts(t, nil)
-	on := fakePlugin{name: "on", setup: func(host *Host) error {
-		host.AddChecksOf(usingPrograms{fakeAlpha})
-		return nil
-	}}
-	host, err := buildHost(t, `plugins = ["on"]`, on, programPlugin("off", fakeBeta))
+	host, err := buildHost(t, `plugins = ["on"]`, programPlugin("on", fakeAlpha), programPlugin("off", fakeBeta))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +292,7 @@ func TestSetupReportsOnAProgramItHasJustInstalled(t *testing.T) {
 	useScripts(t, map[string]string{"installer": installerScript})
 	installed := Finding{Severity: Passed, Text: "alpha is here"}
 	checking := fakePlugin{name: "first", setup: func(host *Host) error {
-		host.AddSetupProgram(fakeAlpha)
+		host.AddChecksOf(usingPrograms{fakeAlpha})
 		host.AddCheck(Check{Title: "alpha", Run: func() []Finding {
 			return []Finding{ProgramFinding(fakeAlpha.Name, Finding{Severity: Problem, Text: "alpha is missing"}), installed}
 		}})
@@ -311,7 +304,7 @@ func TestSetupReportsOnAProgramItHasJustInstalled(t *testing.T) {
 	}
 	var output bytes.Buffer
 
-	problems, _ := WriteSetup(SetupStreams{Input: typed(t, "y\nn\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{checking})
+	problems, _ := WriteSetup(SetupStreams{Input: typed(t, "y\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{checking})
 
 	if problems {
 		t.Fatalf("report:\n%s", output.String())

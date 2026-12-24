@@ -88,7 +88,7 @@ func (host *Host) AddChecksOf(value any) {
 	}
 	if using, isUsing := value.(UsingPrograms); isUsing {
 		for _, program := range using.SetupPrograms() {
-			host.AddSetupProgram(program)
+			host.setupPrograms = append(host.setupPrograms, pendingSetupProgram{plugin: host.current, program: program})
 		}
 	}
 }

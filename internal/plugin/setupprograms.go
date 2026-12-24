@@ -35,10 +35,6 @@ type pendingSetupProgram struct {
 	program SetupProgram
 }
 
-func (host *Host) AddSetupProgram(program SetupProgram) {
-	host.setupPrograms = append(host.setupPrograms, pendingSetupProgram{plugin: host.current, program: program})
-}
-
 type SetupStreams struct {
 	Input       io.Reader
 	Output      io.Writer
