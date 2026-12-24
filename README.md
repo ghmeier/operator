@@ -33,8 +33,8 @@ clone_root = "~/git"               # where your clones are; this is the default
 review_team = "engineering"        # optional
 ```
 
-Pull requests, workflows, and GitHub issues all use `repositories`, and a plugin's own setting replaces it for that
-plugin. Keep it and `clone_root` above the first `[table]`.
+Pull requests, workflows, GitHub issues, and plans all use `repositories`, and a plugin's own setting replaces it for
+that plugin. Keep it and `clone_root` above the first `[table]`.
 
 `opr --reference` prints every setting with its default. To use another file, pass `--config <path>` or set
 `OPR_CONFIG`.
@@ -86,7 +86,7 @@ Add a plugin's name to `plugins` and, where it needs settings of its own, fill i
 | --- | --- | --- |
 | `pull_requests` | The pull request board. On by default. | `gh` |
 | `requests` | GitHub issues and Shortcut stories. `n` starts an agent session on one. | `gh`, or `short` for Shortcut |
-| `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan) |
+| `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan), and `apl init` in your clones |
 | `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, and `H` hands off one at its usage limit. | `claude` or `codex` |
 | `workflows` | CI runs, logs, and merge queues. `x` starts or reruns a workflow. | `gh` |
 | `events` | A searchable history of what changed on the boards. | |

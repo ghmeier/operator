@@ -73,3 +73,13 @@ func TestPlanColumnOfARequestPutsADocumentThatOnlyMentionsItAfterTheOneNamedForI
 		t.Fatalf("row: %q", line)
 	}
 }
+
+func TestPlanColumnOfARequestIsClearedWithoutAnyCheckout(t *testing.T) {
+	request := requests.Request{ID: "sc-123", URL: "https://example.test/story/123"}
+
+	linked, err := fetchDocsAbout(nil, []requests.Request{request}, newDocumentRequests())()
+
+	if _, cleared := linked[requests.Row{Request: request}.Key()]; err != nil || !cleared {
+		t.Fatalf("linked = %v, error = %v, expected an empty entry for the request", linked, err)
+	}
+}

@@ -22,6 +22,7 @@ type Documents interface {
 	SetStatus(checkout, file, status string) error
 	Path(checkout string, doc Doc) string
 	Directory() string
+	InitCommand() string
 	Checks() []plugin.Check
 }
 

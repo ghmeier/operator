@@ -26,6 +26,7 @@ func init() {
 type commandDocuments struct {
 	command       []string
 	directory     string
+	initCommand   string
 	statusRefusal string
 	checks        []plugin.Check
 }
@@ -37,6 +38,7 @@ func newApl(settings agentplans.DocumentsSettings) (agentplans.Documents, error)
 	return commandDocuments{
 		command:       []string{"apl"},
 		directory:     ".apl",
+		initCommand:   "apl init",
 		statusRefusal: "changing a status needs apl " + minimumStatusVersion.String() + " or later",
 		checks:        aplChecks(),
 	}, nil
@@ -187,6 +189,7 @@ func (documents commandDocuments) Path(checkout string, doc agentplans.Doc) stri
 	return filepath.Join(checkout, documents.directory, doc.File)
 }
 
-func (documents commandDocuments) Directory() string { return documents.directory }
+func (documents commandDocuments) Directory() string   { return documents.directory }
+func (documents commandDocuments) InitCommand() string { return documents.initCommand }
 
 func (documents commandDocuments) Checks() []plugin.Check { return documents.checks }
