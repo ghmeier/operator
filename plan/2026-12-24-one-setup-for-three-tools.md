@@ -3,7 +3,7 @@ title: One setup for opr, ase, and apl
 status: active
 tags: [setup, agents]
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 next_step: Release all three tools from main together, agent-plan first, when there is a group to release.
 ---
 
@@ -16,18 +16,11 @@ and every new cloud session works with nothing more to run.
 
 ## Status
 
-All five steps are merged: agent-plan 19, agent-session 19, operator 109. None is released.
+All five steps are merged. `apl` 0.13.0 and `ase` 0.3.0 are released, except in Homebrew. That, the `opr` release, and the
+follow-ups worth doing are in `plan/2026-12-25-finish-one-setup.md`.
 
-1. Tag agent-plan `v0.13.0` at a915009. Until then `apl` 0.12.0 can commit unfinished code and rebase the code branch when
-   `.apl` is deleted and made again as a plain folder. Check that the "homebrew" job writes `Casks/apl.rb` to the tap.
-2. Tag agent-session `v0.3.0` at 9f23852, then run `make release` in a clean clone on a Mac.
-3. In operator, run `make install`, `opr --setup`, and `opr --once` against real data. Then tag `v0.15.0` at 7e17a03, only when
-   `Casks/apl.rb` is in the tap: without it, installing `opr` with Homebrew fails.
-   Someone who installed `apl` with npm under Homebrew's Node may first need `npm rm -g @ghmeier/agent-plan`.
-4. Replace the setup script of the cloud environment "Default" with the one line from agent-session's README, and check that a new
-   session has both plugins. Then do the same in `toboggan` and the second "Default", which also need `ASE_JOIN` and the relay host.
-
-A cloud session cannot push tags, so steps 1 to 3 need the user's machine.
+Still to do here: replace the setup script of the cloud environments. agent-session 21 replaced `ASE_JOIN` with `ASE_ENROLL`,
+so follow "Cloud sessions" in agent-session's README instead of the one line planned below.
 
 ## Follow-ups
 
