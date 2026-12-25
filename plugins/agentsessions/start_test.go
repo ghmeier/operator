@@ -459,6 +459,22 @@ func TestStartSessionForAShortNameOfTwoCheckoutsNamesBothAndTakesTheOwnerAndName
 	}
 }
 
+func TestStartSessionForAShortNameSharedWithARepositoryThatOnlyHasPlansNamesBoth(t *testing.T) {
+	listed := pullrequests.Repository{Owner: "acme", Name: "storefront"}
+	planned := agentplans.Row{Repository: "zeta/storefront", Checkout: "/zeta/storefront"}
+	rows := map[string][]plugin.ToolRow{
+		pullrequests.BoardName: {{Row: pullrequests.Row{PullRequest: pullrequests.PullRequest{Repository: listed}, Checkout: "/acme/storefront"}}},
+		agentplans.BoardName:   {{Row: planned}},
+	}
+	call := plugin.ToolCall{Rows: func(boardName string) []plugin.ToolRow { return rows[boardName] }}
+
+	checkout, err := checkoutOfRepository(call, listed.Name)
+
+	if err == nil || !strings.Contains(err.Error(), listed.FullName()+", "+planned.Repository) {
+		t.Fatalf("checkout = %q, error = %v, want an error that names both repositories", checkout, err)
+	}
+}
+
 func TestSessionNamesUseTheRepositoryNameWhenItIsWrittenWithItsOwner(t *testing.T) {
 	const repository = "acme/storefront"
 	row := agentplans.Row{Repository: repository, Doc: agentplans.Doc{File: "plan/sign-in.md"}}
