@@ -9,7 +9,7 @@ import (
 	"github.com/ghmeier/operator/internal/shell"
 )
 
-func offerFixes(streams SetupStreams, checks []Check, results [][]Finding) (interrupted bool) {
+func offerFixes(streams SetupStreams, checks []Check, results [][]Finding) (latest [][]Finding, interrupted bool) {
 	var attempted []Finding
 	for _, finding := range distinctFindings(results) {
 		if finding.Severity == Passed || len(finding.FixCommands) == 0 {
@@ -21,29 +21,27 @@ func offerFixes(streams SetupStreams, checks []Check, results [][]Finding) (inte
 			continue
 		}
 		if runFix(streams, finding.FixCommands) {
-			return true
+			return nil, true
 		}
 		attempted = append(attempted, finding)
 	}
 
-	var rechecked []int
 	var again []Check
+	var unchanged [][]Finding
 	for index, checked := range results {
 		if slices.ContainsFunc(checked, func(finding Finding) bool { return containsFinding(attempted, finding) }) {
-			rechecked = append(rechecked, index)
 			again = append(again, checks[index])
+		} else {
+			unchanged = append(unchanged, checked)
 		}
 	}
 	if len(again) == 0 {
-		return false
+		return results, false
 	}
 	found := runChecks(again)
-	for position, index := range rechecked {
-		results[index] = found[position]
-	}
 	fmt.Fprintln(streams.Output)
 	writeFindings(streams.Output, distinctFindings(found))
-	return false
+	return append(unchanged, found...), false
 }
 
 func runFix(streams SetupStreams, commands [][]string) (interrupted bool) {

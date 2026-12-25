@@ -9,23 +9,24 @@ import (
 )
 
 type ToolServerRegistration struct {
-	Program     string
+	Title       string
 	DisplayName string
 	Address     string
+	Get         []string
 	Add         []string
 	Replace     [][]string
 }
 
 func (registration ToolServerRegistration) Check() plugin.Check {
-	return plugin.Check{Title: registration.Program + " mcp opr", Run: registration.findings}
+	return plugin.Check{Title: registration.Title, Run: registration.findings}
 }
 
 func (registration ToolServerRegistration) findings() []plugin.Finding {
-	if _, err := shell.LookPath(registration.Program); err != nil {
+	if _, err := shell.LookPath(registration.Get[0]); err != nil {
 		return nil
 	}
 	name, address := registration.DisplayName, registration.Address
-	output, err := shell.Run(registration.Program, "mcp", "get", "opr")
+	output, err := shell.Run(registration.Get...)
 	switch {
 	case err != nil:
 		return []plugin.Finding{{

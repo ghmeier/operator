@@ -32,9 +32,10 @@ func (provider provider) Checks() []plugin.Check {
 func registration(url string) agentsessions.ToolServerRegistration {
 	add := []string{"claude", "mcp", "add", "--transport", "http", "--scope", "user", "opr", url}
 	return agentsessions.ToolServerRegistration{
-		Program:     "claude",
+		Title:       "claude mcp opr",
 		DisplayName: "Claude Code",
 		Address:     url,
+		Get:         []string{"claude", "mcp", "get", "opr"},
 		Add:         add,
 		// claude mcp add refuses a name that is already registered.
 		Replace: [][]string{{"claude", "mcp", "remove", "opr", "--scope", "user"}, add},

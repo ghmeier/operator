@@ -34,15 +34,15 @@ func registrationCheck(t *testing.T) (check Check, ran func() string) {
 	return check, ran
 }
 
-func fixReport(t *testing.T, answers string, interactive bool, check Check) (report string, problems, interrupted bool) {
+func fixReport(t *testing.T, answers string, interactive bool, check Check) (report string, problems bool) {
 	t.Helper()
 	host, err := buildHost(t, `plugins = ["first"]`, checkPlugin("first", check))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems, interrupted = host.writeReport(SetupStreams{Input: typed(t, answers), Output: &output, ErrorOutput: &output, Interactive: interactive}, false)
-	return output.String(), problems, interrupted
+	problems, _ = host.writeReport(SetupStreams{Input: typed(t, answers), Output: &output, ErrorOutput: &output, Interactive: interactive}, false)
+	return output.String(), problems
 }
 
 const fixQuestion = fixText + " Run register remove, then: register add now? [y/N] "
@@ -51,7 +51,7 @@ func TestSetupRunsTheFixCommandsInOrderOnAYesAndReportsWhatTheCheckFindsThen(t *
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, problems, _ := fixReport(t, "y\n", true, check)
+	report, problems := fixReport(t, "y\n", true, check)
 
 	if problems || ran() != "remove\nadd\n" {
 		t.Fatalf("problems = %v, ran = %q, report:\n%s", problems, ran(), report)
@@ -63,7 +63,7 @@ func TestSetupRunsNoFixCommandWhenTheAnswerIsEnter(t *testing.T) {
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, problems, _ := fixReport(t, "\n", true, check)
+	report, problems := fixReport(t, "\n", true, check)
 
 	if !problems || ran() != "" || !strings.HasSuffix(report, fixQuestion) {
 		t.Fatalf("problems = %v, ran = %q, report:\n%s", problems, ran(), report)
@@ -74,7 +74,7 @@ func TestSetupWithoutATerminalPrintsTheFixCommandsAndAsksNothing(t *testing.T) {
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, _, _ := fixReport(t, "y\n", false, check)
+	report, _ := fixReport(t, "y\n", false, check)
 
 	if ran() != "" || strings.Contains(report, "[y/N]") {
 		t.Fatalf("ran = %q, report:\n%s", ran(), report)
@@ -87,7 +87,7 @@ func TestSetupNamesTheFixCommandThatFailedAndWhatIsLeftToRun(t *testing.T) {
 	t.Setenv("FAIL_ADD", "yes")
 	check, _ := registrationCheck(t)
 
-	report, problems, _ := fixReport(t, "y\n", true, check)
+	report, problems := fixReport(t, "y\n", true, check)
 
 	if !problems {
 		t.Fatalf("report:\n%s", report)

@@ -161,14 +161,6 @@ func (host *Host) adviceChecks() []Check {
 	return checks
 }
 
-func (host *Host) checksToRun(suggestsPlugins bool) []Check {
-	checks := slices.Clone(host.checks)
-	if suggestsPlugins {
-		checks = append(checks, host.adviceChecks()...)
-	}
-	return checks
-}
-
 func runChecks(checks []Check) [][]Finding {
 	results := make([]chan []Finding, len(checks))
 	for index, check := range checks {
@@ -310,7 +302,7 @@ func writeStarterIfMissing(path string) (created bool, err error) {
 	return true, nil
 }
 
-func writeFindings(out io.Writer, findings []Finding) (problems bool) {
+func writeFindings(out io.Writer, findings []Finding) {
 	headings := []struct {
 		severity Severity
 		title    string
@@ -335,7 +327,6 @@ func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 			}
 		}
 	}
-	return hasProblem(findings)
 }
 
 func hasProblem(findings []Finding) bool {
@@ -343,16 +334,19 @@ func hasProblem(findings []Finding) bool {
 }
 
 func (host *Host) writeReport(streams SetupStreams, suggestsPlugins bool) (problems, interrupted bool) {
-	checks := host.checksToRun(suggestsPlugins)
+	checks := slices.Clone(host.checks)
+	if suggestsPlugins {
+		checks = append(checks, host.adviceChecks()...)
+	}
 	results := runChecks(checks)
 	writeFindings(streams.Output, distinctFindings(results))
 	if suggestsPlugins {
 		host.writePluginsThatAreOff(streams.Output)
 	}
-	if streams.Interactive && offerFixes(streams, checks, results) {
-		return false, true
+	if streams.Interactive {
+		results, interrupted = offerFixes(streams, checks, results)
 	}
-	return hasProblem(distinctFindings(results)), false
+	return slices.ContainsFunc(results, hasProblem), interrupted
 }
 
 func (host *Host) writePluginsThatAreOff(out io.Writer) {

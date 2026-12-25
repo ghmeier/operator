@@ -23,9 +23,10 @@ func registration(url string) agentsessions.ToolServerRegistration {
 	// codex mcp add overwrites a server of the same name, so adding also replaces.
 	add := []string{"codex", "mcp", "add", "opr", "--url", url}
 	return agentsessions.ToolServerRegistration{
-		Program:     "codex",
+		Title:       "codex mcp opr",
 		DisplayName: "Codex",
 		Address:     url,
+		Get:         []string{"codex", "mcp", "get", "opr"},
 		Add:         add,
 		Replace:     [][]string{add},
 	}
