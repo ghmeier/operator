@@ -1,6 +1,6 @@
 ---
 title: "Finish one setup: releases that install, and nothing to paste"
-status: draft
+status: active
 tags: [setup, agents]
 created: 2026-12-25
 updated: 2026-12-25
