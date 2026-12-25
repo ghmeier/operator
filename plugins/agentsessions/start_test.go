@@ -17,6 +17,7 @@ import (
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
 )
 
