@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-25
 updated: 2026-12-25
-next_step: The user applies the patch with both casks to homebrew-tap and fixes the token; then release opr v0.15.0
+next_step: The user applies the ase patch to homebrew-tap, tries opr --setup on a Mac, and tags opr v0.15.0
 ---
 
 # Finish one setup: releases that install, and nothing to paste
