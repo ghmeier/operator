@@ -95,7 +95,7 @@ func TestSetupNamesTheFixCommandThatFailedAndWhatIsLeftToRun(t *testing.T) {
 	assertInOrder(t, report, []string{"register add failed: exit status 1\nStill to run by hand: register add\n", "Problems\n  " + fixText})
 }
 
-func TestSetupEndsAsInterruptedWhenAFixCommandIsInterrupted(t *testing.T) {
+func TestSetupEndsAsInterruptedAndSaysHowToCompleteTheFixWhenItsFirstCommandIsInterrupted(t *testing.T) {
 	useScripts(t, map[string]string{"register": `kill -INT $PPID
 /bin/sleep 0.2`})
 	check, _ := registrationCheck(t)
@@ -107,7 +107,8 @@ func TestSetupEndsAsInterruptedWhenAFixCommandIsInterrupted(t *testing.T) {
 
 	_, interrupted := WriteSetup(SetupStreams{Input: typed(t, "y\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{checkPlugin("first", check)})
 
-	if !interrupted || strings.Contains(output.String(), referenceLine) {
+	left := "To complete the fix by hand: register remove, then: register add\n"
+	if !interrupted || !strings.HasSuffix(output.String(), left) {
 		t.Fatalf("interrupted = %v, report:\n%s", interrupted, output.String())
 	}
 }

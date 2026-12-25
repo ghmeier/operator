@@ -366,7 +366,7 @@ images = "auto"
 
 # Where operator serves its tools to Claude Code and other agents, on this machine only. Default "", off.
 # The host must be 127.0.0.1, ::1, or localhost, with a port. With agent_sessions on, opr --setup
-# offers to add it to Claude Code, and to Codex if "codex" is in its providers. To add it by hand:
+# offers to add it to those of its providers that you have. To add it by hand:
 #   claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
 #   codex mcp add opr --url http://127.0.0.1:7341/mcp
 # [mcp]

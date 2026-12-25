@@ -87,6 +87,22 @@ func TestChecksWarnWithTheCommandsThatRegisterTheToolAddressWithClaudeCode(t *te
 	}
 }
 
+func TestChecksOfferNoCommandWhenAServerOfThisDirectoryHidesTheUsersOwn(t *testing.T) {
+	for _, scope := range []string{"Local config (private to you in this project)", "Project config (shared via .mcp.json)"} {
+		t.Run(scope, func(t *testing.T) {
+			registration := "opr:\n  Scope: " + scope + "\n  Type: http\n  URL: http://127.0.0.1:9999/mcp\n"
+			stubClaude(t, true, &registration)
+
+			findings := runChecks(provider{toolServerURL: toolServerURL})
+
+			last := findings[len(findings)-1]
+			if last.Severity != plugin.Warning || len(last.FixCommands) != 0 || !strings.Contains(last.Fix, "claude mcp get opr") {
+				t.Fatalf("findings = %+v", findings)
+			}
+		})
+	}
+}
+
 func TestChecksPassWhenTheServerNamedPrsIsAtTheToolAddress(t *testing.T) {
 	stubClaude(t, true, registrationAt(toolServerURL))
 

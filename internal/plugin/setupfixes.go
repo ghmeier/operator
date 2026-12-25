@@ -50,14 +50,15 @@ func runFix(streams SetupStreams, commands [][]string) (interrupted bool) {
 		if err == nil {
 			continue
 		}
-		interrupted = errors.Is(err, shell.ErrInterrupted)
-		if !interrupted {
-			fmt.Fprintf(streams.Output, "%s failed: %v\n", strings.Join(command, " "), err)
+		if errors.Is(err, shell.ErrInterrupted) {
+			fmt.Fprintf(streams.Output, "Interrupted, but %s may have finished. To complete the fix by hand: %s\n", strings.Join(command, " "), commandsInOrder(commands[index:]))
+			return true
 		}
+		fmt.Fprintf(streams.Output, "%s failed: %v\n", strings.Join(command, " "), err)
 		if index > 0 {
 			fmt.Fprintf(streams.Output, "Still to run by hand: %s\n", commandsInOrder(commands[index:]))
 		}
-		return interrupted
+		return false
 	}
 	return false
 }

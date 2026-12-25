@@ -1,6 +1,8 @@
 package claude
 
 import (
+	"strings"
+
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentsessions"
@@ -38,8 +40,17 @@ func registration(url string) agentsessions.ToolServerRegistration {
 		Get:         []string{"claude", "mcp", "get", "opr"},
 		Add:         add,
 		// claude mcp add refuses a name that is already registered.
-		Replace: [][]string{{"claude", "mcp", "remove", "opr", "--scope", "user"}, add},
+		Replace:    [][]string{{"claude", "mcp", "remove", "opr", "--scope", "user"}, add},
+		OutOfReach: hiddenByThisDirectory,
 	}
+}
+
+// Claude Code shows a server registered for one directory in place of the user's server of the same name.
+func hiddenByThisDirectory(shown string) string {
+	if strings.Contains(shown, "Scope: User config") {
+		return ""
+	}
+	return "This directory has its own server named opr, which hides the one for all your projects. Run claude mcp get opr to see how to remove it, then run opr --setup again."
 }
 
 func suggestAgentSessions() []plugin.Finding {

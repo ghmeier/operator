@@ -15,6 +15,8 @@ type ToolServerRegistration struct {
 	Get         []string
 	Add         []string
 	Replace     [][]string
+	// OutOfReach returns the fix in words when Replace cannot change the server that Get shows.
+	OutOfReach func(shown string) string
 }
 
 func (registration ToolServerRegistration) Check() plugin.Check {
@@ -36,11 +38,17 @@ func (registration ToolServerRegistration) findings() []plugin.Finding {
 		}}
 	// The output layout is the program's to change, so the address is searched for, not parsed.
 	case !strings.Contains(string(output), address):
-		return []plugin.Finding{{
+		finding := plugin.Finding{
 			Severity:    plugin.Warning,
 			Text:        fmt.Sprintf("%s's MCP server named opr is not at %s, so your own %s sessions cannot read the boards.", name, address, name),
 			FixCommands: registration.Replace,
-		}}
+		}
+		if registration.OutOfReach != nil {
+			if fix := registration.OutOfReach(string(output)); fix != "" {
+				finding.Fix, finding.FixCommands = fix, nil
+			}
+		}
+		return []plugin.Finding{finding}
 	}
 	return []plugin.Finding{{Severity: plugin.Passed, Text: fmt.Sprintf("%s has an MCP server named opr at %s.", name, address)}}
 }

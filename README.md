@@ -107,8 +107,8 @@ on your other devices.
 address = "127.0.0.1:7341"
 ```
 
-With `agent_sessions` on, `opr --setup` then offers to add it to Claude Code, and to Codex if `"codex"` is in its
-`providers`. To add it by hand:
+With `agent_sessions` on, `opr --setup` then offers to add it to Claude Code and Codex, whichever you have. To add it by
+hand:
 
 ```bash
 claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
