@@ -196,6 +196,10 @@ func checkoutOfRepository(call plugin.ToolCall, repository string) (string, erro
 	planCheckout := ""
 	for _, toolRow := range call.Rows(agentplans.BoardName) {
 		row := toolRow.Row.(agentplans.Row)
+		if strings.Contains(row.Repository, "/") {
+			consider(row.Repository, path.Base(row.Repository), row.Checkout)
+			continue
+		}
 		known[row.Repository] = true
 		if planCheckout == "" && strings.EqualFold(row.Repository, repository) {
 			planCheckout = row.Checkout

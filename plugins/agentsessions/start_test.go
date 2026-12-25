@@ -17,6 +17,7 @@ import (
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/agentplans/agentplanstest"
+	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
 )
 
@@ -456,6 +457,22 @@ func TestStartSessionForAShortNameOfTwoCheckoutsNamesBothAndTakesTheOwnerAndName
 	ran := commands.all()
 	if !refused || !strings.Contains(refusal, fixture.source.FullName()+", "+otherName) || failed || len(ran) != 1 || ran[0][1] != "--cwd="+other {
 		t.Fatalf("refusal = %q, failed = %v, ran = %q", refusal, failed, ran)
+	}
+}
+
+func TestStartSessionForAShortNameSharedWithARepositoryThatOnlyHasPlansNamesBoth(t *testing.T) {
+	listed := pullrequests.Repository{Owner: "acme", Name: "storefront"}
+	planned := agentplans.Row{Repository: "zeta/storefront", Checkout: "/zeta/storefront"}
+	rows := map[string][]plugin.ToolRow{
+		pullrequests.BoardName: {{Row: pullrequests.Row{PullRequest: pullrequests.PullRequest{Repository: listed}, Checkout: "/acme/storefront"}}},
+		agentplans.BoardName:   {{Row: planned}},
+	}
+	call := plugin.ToolCall{Rows: func(boardName string) []plugin.ToolRow { return rows[boardName] }}
+
+	checkout, err := checkoutOfRepository(call, listed.Name)
+
+	if err == nil || !strings.Contains(err.Error(), listed.FullName()+", "+planned.Repository) {
+		t.Fatalf("checkout = %q, error = %v, want an error that names both repositories", checkout, err)
 	}
 }
 
