@@ -1,10 +1,10 @@
 ---
 title: Stop hook conflict loop in agent-plan
-status: open
+status: closed
 tags: [agent-plans, hooks]
 branch: main
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 # Stop hook conflict loop in agent-plan
 
