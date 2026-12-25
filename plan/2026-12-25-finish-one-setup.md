@@ -4,7 +4,7 @@ status: active
 tags: [setup, agents]
 created: 2026-12-25
 updated: 2026-12-25
-next_step: The user approves the plan and gives both release workflows a token that can write to the tap
+next_step: The user replaces HOMEBREW_TAP_TOKEN in agent-plan and agent-session; then fix both casks and release opr v0.15.0
 ---
 
 # Finish one setup: releases that install, and nothing to paste
