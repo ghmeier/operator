@@ -2,6 +2,7 @@ package claude
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -56,28 +57,49 @@ func TestChecksReportClaudeMissingFromThePathAsAProblemWithoutAskingClaudeCode(t
 	}
 }
 
-func TestChecksWarnWithTheAddCommandWhenClaudeCodeHasNoServerNamedPrs(t *testing.T) {
-	commands := stubClaude(t, true, nil)
-
-	findings := runChecks(provider{toolServerURL: toolServerURL})
-
-	last := findings[len(findings)-1]
-	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user opr "+toolServerURL) {
-		t.Fatalf("findings = %+v", findings)
+func TestChecksWarnWithTheCommandsThatRegisterTheToolAddressWithClaudeCode(t *testing.T) {
+	add := []string{"claude", "mcp", "add", "--transport", "http", "--scope", "user", "opr", toolServerURL}
+	cases := map[string]struct {
+		registration *string
+		expected     [][]string
+	}{
+		"no server named opr": {expected: [][]string{add}},
+		"another address": {
+			registration: registrationAt("http://127.0.0.1:9999/mcp"),
+			expected:     [][]string{{"claude", "mcp", "remove", "opr", "--scope", "user"}, add},
+		},
 	}
-	if expected := []string{"claude", "mcp", "get", "opr"}; !slices.Equal((*commands)[0], expected) {
-		t.Fatalf("command = %v, expected %v", (*commands)[0], expected)
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			commands := stubClaude(t, true, test.registration)
+
+			findings := runChecks(provider{toolServerURL: toolServerURL})
+
+			last := findings[len(findings)-1]
+			if last.Severity != plugin.Warning || !reflect.DeepEqual(last.FixCommands, test.expected) {
+				t.Fatalf("findings = %+v, expected the fix %v", findings, test.expected)
+			}
+			if expected := []string{"claude", "mcp", "get", "opr"}; !slices.Equal((*commands)[0], expected) {
+				t.Fatalf("command = %v, expected %v", (*commands)[0], expected)
+			}
+		})
 	}
 }
 
-func TestChecksWarnWhenTheServerNamedPrsPointsAtAnotherAddress(t *testing.T) {
-	stubClaude(t, true, registrationAt("http://127.0.0.1:9999/mcp"))
+func TestChecksOfferNoCommandWhenAServerOfThisDirectoryHidesTheUsersOwn(t *testing.T) {
+	for _, scope := range []string{"Local config (private to you in this project)", "Project config (shared via .mcp.json)"} {
+		t.Run(scope, func(t *testing.T) {
+			registration := "opr:\n  Scope: " + scope + "\n  Type: http\n  URL: http://127.0.0.1:9999/mcp\n"
+			stubClaude(t, true, &registration)
 
-	findings := runChecks(provider{toolServerURL: toolServerURL})
+			findings := runChecks(provider{toolServerURL: toolServerURL})
 
-	last := findings[len(findings)-1]
-	if last.Severity != plugin.Warning || !strings.Contains(last.Fix, "claude mcp add --transport http --scope user opr "+toolServerURL) {
-		t.Fatalf("findings = %+v", findings)
+			last := findings[len(findings)-1]
+			if last.Severity != plugin.Warning || len(last.FixCommands) != 0 || !strings.Contains(last.Fix, "claude mcp get opr") {
+				t.Fatalf("findings = %+v", findings)
+			}
+		})
 	}
 }
 

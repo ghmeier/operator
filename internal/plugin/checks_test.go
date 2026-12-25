@@ -42,7 +42,7 @@ func setupReport(t *testing.T, text string, plugins ...Plugin) (string, bool) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems := host.writeReport(&output, true)
+	problems, _ := host.writeReport(SetupStreams{Output: &output}, true)
 	return output.String(), problems
 }
 
@@ -192,7 +192,7 @@ func TestEditorCommandIsAWarningWhenItsExecutableIsNotOnThePath(t *testing.T) {
 	})
 }
 
-func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
+func TestEmptyMCPAddressIsASuggestionToSetItAndRunSetupAgain(t *testing.T) {
 	withMachine(t, func(string) bool { return true }, nil)
 
 	output, problems := setupReport(t, "plugins = []\n")
@@ -200,7 +200,7 @@ func TestEmptyMCPAddressIsASuggestionToSetItAndAddItToClaudeCode(t *testing.T) {
 	if problems {
 		t.Fatalf("a suggestion is not a problem:\n%s", output)
 	}
-	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp"})
+	assertInOrder(t, output, []string{"Suggestions\n  [mcp] address is not set", "Fix: Set [mcp] address = \"" + recommendedMCPAddress + "\", then run opr --setup again"})
 	if strings.Contains(output, "text_command") {
 		t.Fatalf("text_command is checked only when it is set:\n%s", output)
 	}

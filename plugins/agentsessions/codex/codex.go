@@ -12,8 +12,8 @@ import (
 )
 
 func init() {
-	agentsessions.RegisterProvider("codex", func(agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{cache: newCache(), now: time.Now}, nil
+	agentsessions.RegisterProvider("codex", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
+		return provider{toolServerURL: settings.ToolServerURL, cache: newCache(), now: time.Now}, nil
 	})
 }
 
@@ -23,8 +23,9 @@ const (
 )
 
 type provider struct {
-	cache *cache
-	now   func() time.Time
+	toolServerURL string
+	cache         *cache
+	now           func() time.Time
 }
 
 func codexHome() (string, error) {

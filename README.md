@@ -107,10 +107,12 @@ on your other devices.
 address = "127.0.0.1:7341"
 ```
 
-Then add it to Claude Code:
+With `agent_sessions` on, `opr --setup` then offers to add it to Claude Code and Codex, whichever you have. To add it by
+hand:
 
 ```bash
 claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
+codex mcp add opr --url http://127.0.0.1:7341/mcp
 ```
 
 Agents can change only the pull requests in `[pull_requests] agent_tiers`, by default your own, and start only the
