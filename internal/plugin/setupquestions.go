@@ -177,9 +177,6 @@ func writeConfiguration(streams SetupStreams, opened openedConfiguration, change
 		writeByHand(out, fmt.Sprintf("%s could not be written: %v.", written, err), changes)
 		return true, true
 	}
-	if changes.MCPAddress != "" {
-		fmt.Fprintln(out, "To let Claude Code use opr's tools, run: "+claudeCodeCommand(changes.MCPAddress))
-	}
 	fmt.Fprintln(out)
 	return false, false
 }

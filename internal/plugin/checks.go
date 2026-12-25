@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -32,9 +33,10 @@ const (
 )
 
 type Finding struct {
-	Severity Severity
-	Text     string
-	Fix      string
+	Severity    Severity
+	Text        string
+	Fix         string
+	FixCommands [][]string
 }
 
 type Checker interface {
@@ -134,7 +136,7 @@ func mcpAddressFindings(address string) []Finding {
 		return []Finding{{
 			Severity: Suggestion,
 			Text:     "[mcp] address is not set, so agents cannot read the boards.",
-			Fix:      fmt.Sprintf("Set [mcp] address = %q, then run: %s", recommendedMCPAddress, claudeCodeCommand(recommendedMCPAddress)),
+			Fix:      fmt.Sprintf("Set [mcp] address = %q, then run opr --setup again, which offers to connect your agents if agent_sessions is on.", recommendedMCPAddress),
 		}}
 	}
 	listener, err := listen("tcp", address)
@@ -149,10 +151,6 @@ func mcpAddressFindings(address string) []Finding {
 	return []Finding{{Severity: Passed, Text: fmt.Sprintf("[mcp] address %q is free to serve on.", address)}}
 }
 
-func claudeCodeCommand(address string) string {
-	return fmt.Sprintf("claude mcp add --transport http --scope user opr http://%s/mcp", address)
-}
-
 func (host *Host) adviceChecks() []Check {
 	var checks []Check
 	for _, available := range host.available {
@@ -163,11 +161,15 @@ func (host *Host) adviceChecks() []Check {
 	return checks
 }
 
-func (host *Host) runChecks(suggestsPlugins bool) []Finding {
+func (host *Host) checksToRun(suggestsPlugins bool) []Check {
 	checks := slices.Clone(host.checks)
 	if suggestsPlugins {
 		checks = append(checks, host.adviceChecks()...)
 	}
+	return checks
+}
+
+func runChecks(checks []Check) [][]Finding {
 	results := make([]chan []Finding, len(checks))
 	for index, check := range checks {
 		results[index] = make(chan []Finding, 1)
@@ -177,7 +179,7 @@ func (host *Host) runChecks(suggestsPlugins bool) []Finding {
 	timer := time.AfterFunc(checkTimeLimit, func() { close(expired) })
 	defer timer.Stop()
 
-	var findings []Finding
+	found := make([][]Finding, len(checks))
 	for index, check := range checks {
 		checked, finished := awaitFindings(results[index], expired)
 		if !finished {
@@ -187,13 +189,25 @@ func (host *Host) runChecks(suggestsPlugins bool) []Finding {
 				Fix:      "Run opr --setup again; if it keeps timing out, check the network and the tools the check uses.",
 			}}
 		}
+		found[index] = checked
+	}
+	return found
+}
+
+func distinctFindings(results [][]Finding) []Finding {
+	var findings []Finding
+	for _, checked := range results {
 		for _, finding := range checked {
-			if !slices.Contains(findings, finding) {
+			if !containsFinding(findings, finding) {
 				findings = append(findings, finding)
 			}
 		}
 	}
 	return findings
+}
+
+func containsFinding(findings []Finding, wanted Finding) bool {
+	return slices.ContainsFunc(findings, func(finding Finding) bool { return reflect.DeepEqual(finding, wanted) })
 }
 
 func awaitFindings(result <-chan []Finding, expired <-chan struct{}) ([]Finding, bool) {
@@ -250,7 +264,9 @@ func WriteSetup(streams SetupStreams, path string, available []Plugin) (problems
 		if host.setUpPrograms(streams) {
 			return false, true
 		}
-		problems = host.writeReport(out, !asked)
+		if problems, interrupted = host.writeReport(streams, !asked); interrupted {
+			return false, true
+		}
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, referenceLine)
@@ -310,20 +326,33 @@ func writeFindings(out io.Writer, findings []Finding) (problems bool) {
 				wrote = true
 			}
 			fmt.Fprintln(out, "  "+finding.Text)
-			if finding.Fix != "" {
-				fmt.Fprintln(out, "    Fix: "+finding.Fix)
+			fix := finding.Fix
+			if fix == "" && len(finding.FixCommands) > 0 {
+				fix = "Run: " + commandsInOrder(finding.FixCommands)
+			}
+			if fix != "" {
+				fmt.Fprintln(out, "    Fix: "+fix)
 			}
 		}
 	}
+	return hasProblem(findings)
+}
+
+func hasProblem(findings []Finding) bool {
 	return slices.ContainsFunc(findings, func(finding Finding) bool { return finding.Severity == Problem })
 }
 
-func (host *Host) writeReport(out io.Writer, suggestsPlugins bool) (problems bool) {
-	problems = writeFindings(out, host.runChecks(suggestsPlugins))
+func (host *Host) writeReport(streams SetupStreams, suggestsPlugins bool) (problems, interrupted bool) {
+	checks := host.checksToRun(suggestsPlugins)
+	results := runChecks(checks)
+	writeFindings(streams.Output, distinctFindings(results))
 	if suggestsPlugins {
-		host.writePluginsThatAreOff(out)
+		host.writePluginsThatAreOff(streams.Output)
 	}
-	return problems
+	if streams.Interactive && offerFixes(streams, checks, results) {
+		return false, true
+	}
+	return hasProblem(distinctFindings(results)), false
 }
 
 func (host *Host) writePluginsThatAreOff(out io.Writer) {

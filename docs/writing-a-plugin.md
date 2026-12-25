@@ -602,7 +602,9 @@ string, so that the result can grow, and use `plugin.ToolError` for a call that 
 `host.AddCheck`, or registers every check of a provider with `host.AddChecksOf(provider)`. A
 check has a `Title` and a `Run` that returns `Finding`s on a background goroutine: a severity
 (`Passed`, `Suggestion`, `Warning`, or `Problem`), what was found, naming the table and key when a
-setting is involved, and, unless it passed, a fix in words an agent can act on.
+setting is involved, and, unless it passed, a fix in words an agent can act on. A fix that is only
+commands goes in `FixCommands` instead, one list of arguments each: the report writes them out, and
+`opr --setup` offers in a terminal to run them and then runs the check again.
 `plugin.ProgramFinding` says whether a program is on the `PATH`, and `plugin.ExecutableFinding` does
 the same for the program a setting names.
 

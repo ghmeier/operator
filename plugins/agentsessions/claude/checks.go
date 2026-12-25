@@ -1,9 +1,6 @@
 package claude
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentsessions"
@@ -27,34 +24,21 @@ func (provider provider) Checks() []plugin.Check {
 		})}
 	}}}
 	if provider.toolServerURL != "" {
-		checks = append(checks, plugin.Check{Title: "claude mcp opr", Run: provider.checkRegistration})
+		checks = append(checks, registration(provider.toolServerURL).Check())
 	}
 	return checks
 }
 
-func (provider provider) checkRegistration() []plugin.Finding {
-	if _, err := shell.LookPath("claude"); err != nil {
-		return nil
+func registration(url string) agentsessions.ToolServerRegistration {
+	add := []string{"claude", "mcp", "add", "--transport", "http", "--scope", "user", "opr", url}
+	return agentsessions.ToolServerRegistration{
+		Program:     "claude",
+		DisplayName: "Claude Code",
+		Address:     url,
+		Add:         add,
+		// claude mcp add refuses a name that is already registered.
+		Replace: [][]string{{"claude", "mcp", "remove", "opr", "--scope", "user"}, add},
 	}
-	url := provider.toolServerURL
-	add := "claude mcp add --transport http --scope user opr " + url
-	output, err := shell.Run("claude", "mcp", "get", "opr")
-	switch {
-	case err != nil:
-		return []plugin.Finding{{
-			Severity: plugin.Warning,
-			Text:     "Claude Code has no MCP server named opr, so your own Claude sessions cannot read the boards.",
-			Fix:      "Run: " + add,
-		}}
-	// The output layout is Claude Code's to change, so the address is searched for, not parsed.
-	case !strings.Contains(string(output), url):
-		return []plugin.Finding{{
-			Severity: plugin.Warning,
-			Text:     fmt.Sprintf("Claude Code's MCP server named opr is not at %s, so your own Claude sessions cannot read the boards.", url),
-			Fix:      "Run: claude mcp remove opr --scope user, then: " + add,
-		}}
-	}
-	return []plugin.Finding{{Severity: plugin.Passed, Text: "Claude Code has an MCP server named opr at " + url + "."}}
 }
 
 func suggestAgentSessions() []plugin.Finding {

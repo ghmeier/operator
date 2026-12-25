@@ -403,17 +403,6 @@ func TestSetupQuestionsSayThatNothingTickedShowsNothing(t *testing.T) {
 	}
 }
 
-func TestSetupQuestionsSayHowToConnectClaudeCodeToTheAddressTheyWrote(t *testing.T) {
-	path := existingConfiguration(t, existingText)
-
-	output, _ := answer(t, path, typedAnswers("2", "", "", "y"), starterPlugin, vegetables)
-
-	expected := "To let Claude Code use opr's tools, run: claude mcp add --transport http --scope user opr http://" + loaded(t, path).MCP.Address + "/mcp\n"
-	if !strings.Contains(output, expected) {
-		t.Fatalf("expected %q in:\n%s", expected, output)
-	}
-}
-
 type advisingOfferedPlugin struct {
 	offeredPlugin
 	advice plugin.Finding
