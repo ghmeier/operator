@@ -20,7 +20,8 @@ merged.
 - **Request owners (#115).** `Request.Owners`, a column, and a filter. Shortcut reads `/members` once per refresh.
 - **Session links (#116).** `Session.WorksOn` is what a session works on, `PullRequests` what it mentioned. The rule is
   `worksOnPullRequest` in `plugins/agentsessions/pullrequests.go`: recorded by the provider, on the head branch, or named for it.
-- **Setup forms (#117, #119).** The host asks through `plugin.SetupQuestions`; `internal/setupform` implements it with `huh`; tests use
+- **Setup forms (#117, #119).** The host asks through `plugin.SetupQuestions`; `internal/setupform` implements it with Bubbles components (it was `huh` until the
+  `setup-bubbles-components` branch); tests use
   `plugintest.AnswerSetup`. `internal/plugin/setupchoices.go` finds neighboring clones. `config.Changes.Repositories` is the whole list
   that should remain.
 - **Input (#118).** `internal/terminalinput` completes an escape sequence cut at the end of a read.
@@ -35,7 +36,7 @@ merged.
 - `pr-link` in Claude Code's transcripts is undocumented. Without it, links fall back to branch and name.
 - Codex and `ase` fill `WorksOn` with mentions, because they know nothing better.
 - `works_on` in `list_sessions` leaves out sessions linked only by branch or name; the Session cell counts them.
-- In `huh`, set a list's options before its value, or it hides the options above the first ticked one. A list longer than the window
-  is drawn one line too tall, so `Tick` has a blank title to spare.
+- `internal/setupform` recomputes the checklist filter on each key, because `bubbles/list` finds matches in a later command and an enter
+  typed right after the text would accept old ones.
 - `RunEditor` must set the editor's Stdin itself: Bubble Tea's input is no longer an `*os.File`, and os/exec would give it a pipe.
 - To send mouse events in tmux, use `paste-buffer -S -r`.
