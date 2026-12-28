@@ -112,7 +112,8 @@ func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, i
 	if program.canBeSetUp() {
 		question += " and set it up"
 	}
-	if accepted, interrupted := confirm(streams, question+"?", false); !accepted {
+	accepted, interrupted := confirm(streams, question+"?", false)
+	if !accepted {
 		return false, interrupted
 	}
 	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.InstallCommand...)
@@ -133,7 +134,8 @@ func offerSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	if streams.Questions == nil {
 		return false
 	}
-	if accepted, interrupted := confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " ")), false); !accepted {
+	accepted, interrupted := confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " ")), false)
+	if !accepted {
 		return interrupted
 	}
 	return runSetup(streams, program)

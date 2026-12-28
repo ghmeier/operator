@@ -62,10 +62,8 @@ const (
 	writeQuestion      = "Write this to "
 )
 
-type setupAnswers = *plugintest.SetupQuestions[plugin.SetupOption]
-
-func answering(t *testing.T, answers ...plugintest.SetupAnswer) setupAnswers {
-	return plugintest.AnswerSetup[plugin.SetupOption](t, answers...)
+func answering(t *testing.T, answers ...plugintest.SetupAnswer) *plugintest.SetupQuestions {
+	return plugintest.AnswerSetup(t, answers...)
 }
 
 func keepTicked() plugintest.SetupAnswer {
@@ -86,7 +84,7 @@ func write(accepted bool) plugintest.SetupAnswer {
 	return plugintest.SetupAnswer{Question: writeQuestion, Answer: accepted}
 }
 
-func answer(t *testing.T, path string, questions setupAnswers, offered ...plugin.Plugin) (string, bool) {
+func answer(t *testing.T, path string, questions *plugintest.SetupQuestions, offered ...plugin.Plugin) (string, bool) {
 	t.Helper()
 	var output strings.Builder
 	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, offered)
@@ -166,7 +164,7 @@ func TestSetupQuestionsLeaveAFileAloneAndAskNothingToWriteWhenEveryAnswerIsTheDe
 func TestSetupQuestionsWriteNothingWhenTheChangesAreNotAccepted(t *testing.T) {
 	existing := existingConfiguration(t, existingText)
 	missing := newConfigurationPath(t)
-	declined := func() setupAnswers {
+	declined := func() *plugintest.SetupQuestions {
 		return answering(t, tick(starterPlugin.name, vegetables.name), goOn(), write(false))
 	}
 

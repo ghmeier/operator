@@ -14,9 +14,9 @@ type SetupAnswer struct {
 	Before   func()
 }
 
-type SetupQuestions[Option ~struct{ Value, Label string }] struct {
+type SetupQuestions struct {
 	Echo       io.Writer
-	Offered    []Option
+	Offered    []struct{ Value, Label string }
 	Ticked     []string
 	Rejections []string
 
@@ -24,8 +24,8 @@ type SetupQuestions[Option ~struct{ Value, Label string }] struct {
 	answers []SetupAnswer
 }
 
-func AnswerSetup[Option ~struct{ Value, Label string }](t *testing.T, answers ...SetupAnswer) *SetupQuestions[Option] {
-	questions := &SetupQuestions[Option]{t: t, answers: answers}
+func AnswerSetup(t *testing.T, answers ...SetupAnswer) *SetupQuestions {
+	questions := &SetupQuestions{t: t, answers: answers}
 	t.Cleanup(func() {
 		for _, unused := range questions.answers {
 			t.Errorf("the question %q was not asked", unused.Question)
@@ -34,7 +34,7 @@ func AnswerSetup[Option ~struct{ Value, Label string }](t *testing.T, answers ..
 	return questions
 }
 
-func (questions *SetupQuestions[Option]) Tick(question string, options []Option, ticked []string) ([]string, error) {
+func (questions *SetupQuestions) Tick(question string, options []struct{ Value, Label string }, ticked []string) ([]string, error) {
 	questions.t.Helper()
 	questions.Offered, questions.Ticked = options, ticked
 	switch answer := questions.next(question).(type) {
@@ -46,7 +46,7 @@ func (questions *SetupQuestions[Option]) Tick(question string, options []Option,
 	return slices.Clone(ticked), nil
 }
 
-func (questions *SetupQuestions[Option]) Type(question string, check func(answer string) error) (string, error) {
+func (questions *SetupQuestions) Type(question string, check func(answer string) error) (string, error) {
 	questions.t.Helper()
 	for {
 		answer := questions.next(question)
@@ -62,7 +62,7 @@ func (questions *SetupQuestions[Option]) Type(question string, check func(answer
 	}
 }
 
-func (questions *SetupQuestions[Option]) Confirm(question string, yesIsDefault bool) (bool, error) {
+func (questions *SetupQuestions) Confirm(question string, yesIsDefault bool) (bool, error) {
 	questions.t.Helper()
 	switch answer := questions.next(question).(type) {
 	case error:
@@ -73,7 +73,7 @@ func (questions *SetupQuestions[Option]) Confirm(question string, yesIsDefault b
 	return yesIsDefault, nil
 }
 
-func (questions *SetupQuestions[Option]) next(question string) any {
+func (questions *SetupQuestions) next(question string) any {
 	questions.t.Helper()
 	if len(questions.answers) == 0 || !strings.HasPrefix(question, questions.answers[0].Question) {
 		questions.t.Fatalf("unexpected question %q", question)

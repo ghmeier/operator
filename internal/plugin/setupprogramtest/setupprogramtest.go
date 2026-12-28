@@ -22,7 +22,7 @@ func Run(t *testing.T, programs []plugin.SetupProgram, accepted ...string) strin
 		answers[index] = plugintest.SetupAnswer{Question: question, Answer: true}
 	}
 	var output strings.Builder
-	streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: plugintest.AnswerSetup[plugin.SetupOption](t, answers...)}
+	streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: plugintest.AnswerSetup(t, answers...)}
 	plugin.WriteSetup(streams, path, []plugin.Plugin{using(programs)})
 	return output.String()
 }

@@ -43,7 +43,7 @@ func fixReport(t *testing.T, check Check, answers ...plugintest.SetupAnswer) (re
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems, _ = host.writeReport(SetupStreams{Input: typed(t, ""), Output: &output, ErrorOutput: &output, Questions: answering(t, &output, answers...)}, false)
+	problems, _ = host.writeReport(SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, &output, answers...)}, false)
 	return output.String(), problems
 }
 
@@ -116,7 +116,7 @@ func TestSetupEndsAsInterruptedAndSaysHowToCompleteTheFixWhenItsFirstCommandIsIn
 
 	questions := answering(t, &output, yes(fixQuestion))
 
-	_, interrupted := WriteSetup(SetupStreams{Input: typed(t, ""), Output: &output, ErrorOutput: &output, Questions: questions}, path, []Plugin{checkPlugin("first", check)})
+	_, interrupted := WriteSetup(SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, []Plugin{checkPlugin("first", check)})
 
 	left := "To complete the fix by hand: register remove, then: register add\n"
 	if !interrupted || !strings.HasSuffix(output.String(), left) {

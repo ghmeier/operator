@@ -17,7 +17,7 @@ import (
 	"github.com/ghmeier/operator/internal/repositoryname"
 )
 
-type SetupOption struct{ Value, Label string }
+type SetupOption = struct{ Value, Label string }
 
 type SetupQuestions interface {
 	Tick(question string, options []SetupOption, ticked []string) ([]string, error)
