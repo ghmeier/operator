@@ -164,7 +164,7 @@ func TestStartSessionRefusesAPullRequestOutsideAgentTiersAndRunsNothing(t *testi
 func TestStartSessionRefusesWhenALiveSessionWorksOnThePullRequestAndNamesIt(t *testing.T) {
 	fixture, _ := startFixture(t)
 	commands := recordWindowCommands(t)
-	live := fixture.mentioning("storefront-1", fixture.signIn)
+	live := fixture.workingOn("storefront-1", fixture.signIn)
 	client := fixture.servedAfterLoad(t, &fakeProvider{sessions: []Session{live}})
 
 	text, failed := startSession(t, client, fixture.signIn.URL)

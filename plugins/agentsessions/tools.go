@@ -44,7 +44,7 @@ func tools(provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
-			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each has mentioned, the documents, as the agent plans board names them, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
+			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each works on (works_on), the pull requests each has mentioned (pull_requests), which does not mean it works on them, the documents, as the agent plans board names them, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
 			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
@@ -82,6 +82,7 @@ type sessionSummary struct {
 	Status       Status     `json:"status"`
 	LastActive   time.Time  `json:"last_active"`
 	PullRequests []string   `json:"pull_requests"`
+	WorksOn      []string   `json:"works_on"`
 	Documents    []string   `json:"documents"`
 	URL          string     `json:"url,omitempty"`
 	LastReply    string     `json:"last_reply,omitempty"`
@@ -103,7 +104,7 @@ func listSessions(provider Provider) (any, error) {
 		}
 		summaries[index] = sessionSummary{
 			ID: session.ID, Provider: session.Provider, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
-			Status: session.Status, LastActive: session.LastActive, PullRequests: pullRequestNames(session), Documents: documentNames(session),
+			Status: session.Status, LastActive: session.LastActive, PullRequests: pullRequestNames(session.PullRequests), WorksOn: pullRequestNames(session.WorksOn), Documents: documentNames(session),
 			URL: session.URL, LastReply: session.LastReply.Text, Limited: session.Limited, LimitedUntil: limitedUntil,
 		}
 	}

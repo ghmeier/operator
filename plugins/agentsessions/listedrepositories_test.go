@@ -77,18 +77,6 @@ func TestASessionInAListedDirectoryIsNamedWithItsOwnerWhenTwoListedRepositoriesS
 	}
 }
 
-func TestAPullRequestASessionListsIsItsOwnWhateverTheCaseOfTheRepository(t *testing.T) {
-	fixture := newBoardFixture()
-	session := fixture.mentioning("dev", fixture.signIn)
-	session.PullRequests[0].Repository = strings.ToUpper(session.PullRequests[0].Repository)
-
-	worked := worksOnPullRequest(session, fixture.signIn)
-
-	if !worked {
-		t.Fatalf("%v is not matched to %s", session.PullRequests, fixture.signIn.Repository.FullName())
-	}
-}
-
 func TestAGitFailureIsNotAskedAboutAgainOnTheNextRefresh(t *testing.T) {
 	asked := 0
 	original := shell.RunInWithInputContext

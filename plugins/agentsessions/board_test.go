@@ -56,7 +56,7 @@ func TestASessionReportsOnceThatItWaitsForTheUser(t *testing.T) {
 
 func TestViewingASessionShowsWhatItMentionedAndItsLastReply(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	session.Documents = []DocumentReference{{File: "plan/dates.md"}}
 	session.LastReply = Reply{Text: "Rebased it."}
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})

@@ -34,7 +34,7 @@ func openChat(t *testing.T, provider *fakeProvider) *plugin.Model {
 	t.Helper()
 	fixture := newBoardFixture()
 	fixture.chat = true
-	provider.sessions = []Session{fixture.mentioning("storefront-1", fixture.signIn)}
+	provider.sessions = []Session{fixture.workingOn("storefront-1", fixture.signIn)}
 	model := fixture.start(t, provider)
 	plugintest.Press(t, model, "c")
 	return model
@@ -209,7 +209,7 @@ func TestAMessageToASessionWhoseProviderCannotFollowAConversationOpensTheEditorI
 	fixture := newBoardFixture()
 	fixture.chat = true
 	fixture.secondCannotChat = true
-	fixture.second = &fakeProvider{sessions: []Session{fixture.mentioning("storefront-2", fixture.signIn)}}
+	fixture.second = &fakeProvider{sessions: []Session{fixture.workingOn("storefront-2", fixture.signIn)}}
 	model := fixture.start(t, &fakeProvider{})
 	editor := editorWrites(t, "")
 

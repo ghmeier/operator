@@ -25,6 +25,7 @@ type transcript struct {
 	limitedUntil      time.Time
 	lastReply         agentsessions.Reply
 	pullRequests      []agentsessions.PullRequestReference
+	worksOn           []agentsessions.PullRequestReference
 	documents         []agentsessions.DocumentReference
 }
 
@@ -135,7 +136,7 @@ func readTranscript(path string) (transcript, error) {
 	}
 
 	var scanned transcript
-	var mentions agentsessions.Mentions
+	var mentions, links agentsessions.Mentions
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
@@ -143,6 +144,11 @@ func readTranscript(path string) (transcript, error) {
 			if json.Unmarshal(line, &entry) == nil {
 				scanned.read(entry)
 				mentions.Add(entry.mentionedText())
+				// Claude Code does not document the pr-link record, which it writes mostly when a session creates, pushes to,
+				// or edits a pull request.
+				if entry.Type == "pr-link" {
+					links.Add(entry.PullRequestLink)
+				}
 			}
 		}
 		if err != nil {
@@ -150,6 +156,7 @@ func readTranscript(path string) (transcript, error) {
 		}
 	}
 	scanned.pullRequests = mentions.PullRequests()
+	scanned.worksOn = links.PullRequests()
 	scanned.documents = mentions.Documents()
 	return scanned, nil
 }

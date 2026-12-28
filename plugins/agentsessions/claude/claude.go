@@ -132,6 +132,7 @@ func (provider provider) describe(entry agent) (agentsessions.Session, string) {
 	if scan, err := scanTranscript(provider.cache, entry.SessionID); err == nil {
 		session.Branch = scan.branch
 		session.PullRequests = scan.pullRequests
+		session.WorksOn = scan.worksOn
 		session.Documents = scan.documents
 		session.Limited, session.LimitedUntil = scan.limited, scan.limitedUntil
 		session.LastReply = scan.lastReply

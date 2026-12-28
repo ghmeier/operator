@@ -47,7 +47,7 @@ func TestSessionsReadsWhatTheProgramLists(t *testing.T) {
 	expected := []agentsessions.Session{
 		{ID: "a/1", Name: "Sign-in", Repository: "acme/storefront", Branch: "feature/sign-in", Status: agentsessions.StatusBusy,
 			LastActive:   time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC),
-			PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 1}}, Documents: []agentsessions.DocumentReference{{File: "plan/sign-in.md"}, {Repository: "acme/billing", File: "plan/invoices.md"}},
+			PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 1}}, WorksOn: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 1}}, Documents: []agentsessions.DocumentReference{{File: "plan/sign-in.md"}, {Repository: "acme/billing", File: "plan/invoices.md"}},
 			URL: "https://agents.test/a/1", LastReply: agentsessions.Reply{Text: "Done.", At: time.Date(2026, 11, 25, 8, 59, 0, 0, time.UTC)}},
 		{ID: "b", Name: "b", Status: agentsessions.StatusUnknown},
 	}

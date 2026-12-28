@@ -36,9 +36,9 @@ func TestAReplyIsPublishedOnlyForSessionsWhoseProviderDoesNotAnswerThroughTheToo
 	fixture.now = func() time.Time { return time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC) }
 	repliedAt := fixture.now().Add(time.Minute)
 	listener := &eventListener{}
-	reaching := fixture.mentioning("reaching", fixture.signIn)
+	reaching := fixture.workingOn("reaching", fixture.signIn)
 	reaching.LastReply = Reply{Text: "From the transcript.", At: repliedAt}
-	external := fixture.mentioning("external", fixture.tidy)
+	external := fixture.workingOn("external", fixture.tidy)
 	external.LastReply = Reply{Text: "From the external program.", At: repliedAt}
 	fixture.second = &fakeProvider{sessions: []Session{external}, remote: true}
 	client := fixture.serve(t, &fakeProvider{sessions: []Session{reaching}}, listener.plugin())

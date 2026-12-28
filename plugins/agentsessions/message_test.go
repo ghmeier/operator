@@ -23,7 +23,7 @@ func helpLine(model *plugin.Model) string {
 
 func TestMessageActionIsHiddenAndItsKeyDoesNothingWhenNoSessionMentionsThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
+	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
 	model := fixture.start(t, provider)
 	editor := editorWrites(t, "anything")
 
@@ -39,7 +39,7 @@ func TestMessageActionIsHiddenAndItsKeyDoesNothingWhenNoSessionMentionsThePullRe
 
 func TestMessageActionOpensTheEditorOnTheLineNamingThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
-	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
+	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}})
 	editor := editorWrites(t, "")
 
 	plugintest.Press(t, model, "c")
@@ -51,7 +51,7 @@ func TestMessageActionOpensTheEditorOnTheLineNamingThePullRequest(t *testing.T) 
 
 func TestMessageActionSendsTheEditedTextToTheSession(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	provider := &fakeProvider{sessions: []Session{session}}
 	model := fixture.start(t, provider)
 	edited := prefillFor(fixture) + "\n\nPlease rename the helper."
@@ -71,7 +71,7 @@ func TestMessageActionSendsNothingWhenTheTextIsSavedUnchangedOrEmptied(t *testin
 	for name, written := range map[string]string{"unchanged": "", "emptied": " \n"} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newBoardFixture()
-			provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
+			provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
 			model := fixture.start(t, provider)
 			editorWrites(t, written)
 
@@ -86,8 +86,8 @@ func TestMessageActionSendsNothingWhenTheTextIsSavedUnchangedOrEmptied(t *testin
 
 func TestMessageActionAsksWhichSessionWhenSeveralMatchAndSendsToTheChosenOne(t *testing.T) {
 	fixture := newBoardFixture()
-	first := fixture.mentioning("storefront-1", fixture.signIn)
-	second := fixture.mentioning("storefront-2", fixture.signIn)
+	first := fixture.workingOn("storefront-1", fixture.signIn)
+	second := fixture.workingOn("storefront-2", fixture.signIn)
 	second.LastActive = first.LastActive.Add(-1)
 	second.Status = StatusBusy
 	provider := &fakeProvider{sessions: []Session{first, second}}
@@ -114,7 +114,7 @@ func TestMessageActionAsksWhichSessionWhenSeveralMatchAndSendsToTheChosenOne(t *
 
 func TestMessageActionShowsTheFailureWhenTheSendFails(t *testing.T) {
 	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}, sendErr: errors.New("no such session")}
+	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}, sendErr: errors.New("no such session")}
 	model := fixture.start(t, provider)
 	editorWrites(t, prefillFor(fixture)+"\n\nHello.")
 
@@ -127,7 +127,7 @@ func TestMessageActionShowsTheFailureWhenTheSendFails(t *testing.T) {
 
 func TestMessageActionSaysQueuedWhenTheProviderOnlyQueuesMessages(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}, queued: true})
 	editorWrites(t, prefillFor(fixture)+"\n\nHello.")
 

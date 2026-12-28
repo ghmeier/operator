@@ -98,7 +98,7 @@ func (provider *provider) list() ([]agentsessions.Session, error) {
 		sessions[index] = agentsessions.Session{
 			ID: entry.ID, Name: cmp.Or(entry.Name, entry.ID), Repository: entry.Repository, Branch: entry.Branch,
 			Status: statusOf(entry.Status), LastActive: entry.LastActive,
-			PullRequests: entry.PullRequests, Documents: entry.Documents,
+			PullRequests: entry.PullRequests, WorksOn: entry.PullRequests, Documents: entry.Documents,
 			URL: entry.URL, LastReply: agentsessions.Reply{Text: entry.LastReply.Text, At: entry.LastReply.At},
 			Limited: entry.Limited,
 		}

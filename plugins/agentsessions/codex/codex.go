@@ -122,6 +122,7 @@ func (provider provider) describe(file rolloutFile, names map[string]string, now
 		Status:       status,
 		LastActive:   rollout.lastActive,
 		PullRequests: rollout.pullRequests,
+		WorksOn:      rollout.pullRequests,
 		Documents:    rollout.documents,
 		LastReply:    rollout.lastReply,
 		Directory:    rollout.directory,

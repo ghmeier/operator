@@ -64,7 +64,7 @@ func (starter *sessionStarter) handOff(limited Session, providerName string, sub
 		provider:     providerName,
 		repository:   subject.repository,
 		checkout:     checkoutOfHandoff(limited, subject),
-		sessionName:  subject.sessionName + "-" + providerName,
+		sessionName:  handOffSessionName(subject.sessionName, providerName),
 		subject:      limited.Name,
 		introduction: "to continue the work of " + limited.Provider + " session " + limited.Name,
 		result:       map[string]any{},
@@ -74,6 +74,10 @@ func (starter *sessionStarter) handOff(limited Session, providerName string, sub
 		return err
 	}
 	return nil
+}
+
+func handOffSessionName(sessionName, providerName string) string {
+	return sessionName + "-" + providerName
 }
 
 func checkoutOfHandoff(limited Session, subject handoffSubject) string {
@@ -111,9 +115,9 @@ func firstPlanOf(limited Session) string {
 }
 
 func firstPullRequestOf(limited Session) string {
-	if len(limited.PullRequests) == 0 {
+	if len(limited.WorksOn) == 0 {
 		return ""
 	}
-	reference := limited.PullRequests[0]
+	reference := limited.WorksOn[0]
 	return fmt.Sprintf("%s#%d", reference.Repository, reference.Number)
 }

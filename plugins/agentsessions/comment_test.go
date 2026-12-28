@@ -85,7 +85,7 @@ func probedModel(t *testing.T, fixture boardFixture, provider *fakeProvider, pro
 func TestCommentIsNotOfferedWhenNoSessionWorksOnThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
 	probe := &commentProbe{}
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.tidy)}}
+	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-2", fixture.tidy)}}
 	model := probedModel(t, fixture, provider, probe)
 
 	plugintest.Press(t, model, "g")
@@ -98,7 +98,7 @@ func TestCommentIsNotOfferedWhenNoSessionWorksOnThePullRequest(t *testing.T) {
 func TestCommentIsOfferedWhenASessionWorksOnThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
 	probe := &commentProbe{}
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
+	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
 	model := probedModel(t, fixture, provider, probe)
 
 	plugintest.Press(t, model, "g")
@@ -110,7 +110,7 @@ func TestCommentIsOfferedWhenASessionWorksOnThePullRequest(t *testing.T) {
 
 func TestOfferedCommentGoesToTheOnlySessionAtOnceWithoutAnEditor(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	provider := &fakeProvider{sessions: []Session{session}}
 	probe := &commentProbe{label: "send to agent session", comment: fixture.commentOn(fixture.signIn, "Please rename this.")}
 	model := probedModel(t, fixture, provider, probe)
@@ -128,8 +128,8 @@ func TestOfferedCommentGoesToTheOnlySessionAtOnceWithoutAnEditor(t *testing.T) {
 
 func TestOfferedCommentAsksWhichSessionWhenSeveralWorkOnThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
-	first := fixture.mentioning("storefront-1", fixture.signIn)
-	second := fixture.mentioning("storefront-2", fixture.signIn)
+	first := fixture.workingOn("storefront-1", fixture.signIn)
+	second := fixture.workingOn("storefront-2", fixture.signIn)
 	second.LastActive = first.LastActive.Add(-1)
 	provider := &fakeProvider{sessions: []Session{first, second}}
 	probe := &commentProbe{label: "send to agent session", comment: fixture.commentOn(fixture.signIn, "Please rename this.")}
@@ -150,8 +150,8 @@ func TestOfferedCommentAsksWhichSessionWhenSeveralWorkOnThePullRequest(t *testin
 
 func TestEscapingTheSessionChoiceSaysNothingWasSent(t *testing.T) {
 	fixture := newBoardFixture()
-	first := fixture.mentioning("storefront-1", fixture.signIn)
-	second := fixture.mentioning("storefront-2", fixture.signIn)
+	first := fixture.workingOn("storefront-1", fixture.signIn)
+	second := fixture.workingOn("storefront-2", fixture.signIn)
 	provider := &fakeProvider{sessions: []Session{first, second}}
 	probe := &commentProbe{label: "send to agent session", comment: fixture.commentOn(fixture.signIn, "Please rename this.")}
 	model := probedModel(t, fixture, provider, probe)

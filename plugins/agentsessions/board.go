@@ -96,12 +96,12 @@ func fullStatus(session Session) string {
 }
 
 func mentionsOf(session Session) []string {
-	return append(pullRequestNames(session), documentNames(session)...)
+	return append(pullRequestNames(session.PullRequests), documentNames(session)...)
 }
 
-func pullRequestNames(session Session) []string {
-	names := make([]string, len(session.PullRequests))
-	for index, reference := range session.PullRequests {
+func pullRequestNames(references []PullRequestReference) []string {
+	names := make([]string, len(references))
+	for index, reference := range references {
 		names[index] = fmt.Sprintf("%s#%d", reference.Repository, reference.Number)
 	}
 	return names

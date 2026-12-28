@@ -56,7 +56,7 @@ func TestTheSessionsBoardShowsTheWorkingSessionsAndTheExchangesFailure(t *testin
 	useExchange(t, exchange)
 	fixture := newBoardFixture()
 	fixture.noPullRequests = true
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
 
@@ -140,7 +140,7 @@ func TestAMessageTakesTheExchangeOnlyToASessionThatJoinedIt(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			useExchange(t, test.exchange)
 			fixture := newBoardFixture()
-			session := fixture.mentioning("storefront-1", fixture.signIn)
+			session := fixture.workingOn("storefront-1", fixture.signIn)
 			provider := &fakeProvider{sessions: []Session{session}}
 			client := fixture.serve(t, provider)
 

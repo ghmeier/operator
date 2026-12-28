@@ -57,6 +57,7 @@ type Session struct {
 	Status       Status
 	LastActive   time.Time
 	PullRequests []PullRequestReference
+	WorksOn      []PullRequestReference
 	Documents    []DocumentReference
 	URL          string
 	LastReply    Reply
