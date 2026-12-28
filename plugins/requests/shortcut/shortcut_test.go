@@ -17,10 +17,12 @@ import (
 )
 
 const stories = `{"total":2,"next":null,"data":[
-{"id":123,"app_url":"https://example.test/story/123","name":"Retry payments","description":"Retry **twice**.","story_type":"bug","workflow_state_id":500000020,"labels":[{"name":"billing"}],"updated_at":"2026-12-01T10:00:00Z","formatted_vcs_branch_name":"someone/sc-123/retry"},
+{"id":123,"app_url":"https://example.test/story/123","name":"Retry payments","description":"Retry **twice**.","story_type":"bug","workflow_state_id":500000020,"owner_ids":["named","departed","handle-only"],"labels":[{"name":"billing"}],"updated_at":"2026-12-01T10:00:00Z","formatted_vcs_branch_name":"someone/sc-123/retry"},
 {"id":124,"app_url":"https://example.test/story/124","name":"Add export","description":null,"story_type":"feature","workflow_state_id":7,"labels":[],"updated_at":null,"formatted_vcs_branch_name":null}]}`
 
 const workflows = `[{"name":"Engineering","states":[{"id":500000020,"name":"In Progress"}]}]`
+
+const members = `[{"id":"handle-only","profile":{"name":"","mention_name":"sam"}},{"id":"named","profile":{"name":"Pat Example","mention_name":"pat"}}]`
 
 func stubShell(t *testing.T, respond func(arguments []string) ([]byte, error)) func() []string {
 	t.Helper()
@@ -42,8 +44,11 @@ func stubShell(t *testing.T, respond func(arguments []string) ([]byte, error)) f
 
 func answer(search string) func(arguments []string) ([]byte, error) {
 	return func(arguments []string) ([]byte, error) {
-		if arguments[2] == "/workflows" {
+		switch arguments[2] {
+		case "/workflows":
 			return []byte(workflows), nil
+		case "/members":
+			return []byte(members), nil
 		}
 		return []byte(search), nil
 	}
@@ -51,7 +56,7 @@ func answer(search string) func(arguments []string) ([]byte, error) {
 
 var storefrontSource = []requests.Source{{Repository: "acme/storefront", Search: "team:storefront !is:done"}}
 
-func TestListingsReadsStoriesAndNamesTheirWorkflowStates(t *testing.T) {
+func TestListingsReadsStoriesAndNamesTheirWorkflowStatesAndOwners(t *testing.T) {
 	stubShell(t, answer(stories))
 	provider := &provider{sources: storefrontSource}
 
@@ -60,7 +65,7 @@ func TestListingsReadsStoriesAndNamesTheirWorkflowStates(t *testing.T) {
 	expected := []requests.Listing{{Requests: []requests.Request{
 		{
 			ID: "sc-123", URL: "https://example.test/story/123", Key: "sc-123", Repository: "acme/storefront", Branch: "someone/sc-123/retry",
-			Title: "Retry payments", Body: "Retry **twice**.", Type: "bug", Status: "In Progress", Labels: []string{"billing"}, Updated: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
+			Title: "Retry payments", Body: "Retry **twice**.", Type: "bug", Status: "In Progress", Owners: []string{"Pat Example", "sam"}, Labels: []string{"billing"}, Updated: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		},
 		{ID: "sc-124", URL: "https://example.test/story/124", Key: "sc-124", Repository: "acme/storefront", Title: "Add export", Type: "feature"},
 	}}}
@@ -69,7 +74,7 @@ func TestListingsReadsStoriesAndNamesTheirWorkflowStates(t *testing.T) {
 	}
 }
 
-func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsOnce(t *testing.T) {
+func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsAndMembersOnce(t *testing.T) {
 	commands := stubShell(t, answer(stories))
 	provider := &provider{sources: append(slices.Clone(storefrontSource), requests.Source{Repository: "acme/billing", Search: "label:billing"})}
 
@@ -79,7 +84,7 @@ func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsOnce(t *t
 		t.Fatalf("listings = %+v", listings)
 	}
 	const search = "short api /search/stories -f page_size=250 -f query="
-	ran := []string{search + "label:billing", search + "team:storefront !is:done", "short api /workflows"}
+	ran := []string{"short api /members", search + "label:billing", search + "team:storefront !is:done", "short api /workflows"}
 	if got := commands(); !slices.Equal(got, ran) {
 		t.Fatalf("ran = %q", got)
 	}
@@ -87,13 +92,10 @@ func TestListingsSearchesEachSourceForItsRepositoryAndReadsTheWorkflowsOnce(t *t
 
 func TestListingsFailsTheSourceWhoseAnswerHasNoStoriesAndKeepsTheOthers(t *testing.T) {
 	stubShell(t, func(arguments []string) ([]byte, error) {
-		switch {
-		case arguments[2] == "/workflows":
-			return []byte(workflows), nil
-		case arguments[len(arguments)-1] == "query=label:billing":
+		if arguments[len(arguments)-1] == "query=label:billing" {
 			return []byte(`{"message":"Unauthorized"}`), nil
 		}
-		return []byte(stories), nil
+		return answer(stories)(arguments)
 	})
 	provider := &provider{sources: append(slices.Clone(storefrontSource), requests.Source{Repository: "acme/billing", Search: "label:billing"})}
 
@@ -101,6 +103,24 @@ func TestListingsFailsTheSourceWhoseAnswerHasNoStoriesAndKeepsTheOthers(t *testi
 
 	if listings[0].Err != nil || len(listings[0].Requests) != 2 || listings[1].Err == nil || !strings.HasPrefix(listings[1].Err.Error(), "acme/billing: ") {
 		t.Fatalf("listings = %+v", listings)
+	}
+}
+
+func TestListingsFailsEverySourceWhenTheMembersCannotBeRead(t *testing.T) {
+	stubShell(t, func(arguments []string) ([]byte, error) {
+		if arguments[2] == "/members" {
+			return nil, errors.New("Unauthorized")
+		}
+		return answer(stories)(arguments)
+	})
+	provider := &provider{sources: append(slices.Clone(storefrontSource), requests.Source{Repository: "acme/billing", Search: "label:billing"})}
+
+	listings := provider.Listings()
+
+	for _, listing := range listings {
+		if listing.Err == nil || len(listing.Requests) != 0 {
+			t.Fatalf("listings = %+v", listings)
+		}
 	}
 }
 

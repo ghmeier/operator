@@ -15,7 +15,7 @@ import (
 	"github.com/ghmeier/operator/plugins/requests"
 )
 
-const listedIssue = `[{"number":12,"title":"Export drops rows","body":"The last page is missing.","url":"https://example.test/issues/12","labels":[{"name":"billing"}],"updatedAt":"2026-11-10T12:00:00Z"}]`
+const listedIssue = `[{"number":12,"title":"Export drops rows","body":"The last page is missing.","url":"https://example.test/issues/12","assignees":[{"login":"pat"},{"login":"sam-example"}],"labels":[{"name":"billing"}],"updatedAt":"2026-11-10T12:00:00Z"}]`
 
 func stubShell(t *testing.T, respond func(repository string) ([]byte, error)) func() []string {
 	t.Helper()
@@ -48,12 +48,12 @@ func TestListingsRunsOneNarrowedCommandForEachSource(t *testing.T) {
 
 	expected := []requests.Listing{{Requests: []requests.Request{{
 		ID: "acme/storefront#12", URL: "https://example.test/issues/12", Key: "issue-12", KeyRepository: "acme/storefront", ShortID: "#12", Repository: "acme/storefront",
-		Title: "Export drops rows", Body: "The last page is missing.", Status: "open", Labels: []string{"billing"}, Updated: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC),
+		Title: "Export drops rows", Body: "The last page is missing.", Status: "open", Owners: []string{"pat", "sam-example"}, Labels: []string{"billing"}, Updated: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC),
 	}}}, {Requests: []requests.Request{}}}
 	if !reflect.DeepEqual(listings, expected) {
 		t.Fatalf("listings = %+v", listings)
 	}
-	const listing = " --state open --limit 200 --json number,title,body,url,labels,updatedAt"
+	const listing = " --state open --limit 200 --json number,title,body,url,assignees,labels,updatedAt"
 	ran := []string{"gh issue list -R acme/billing" + listing, "gh issue list -R acme/storefront" + listing + " --search label:bug"}
 	if got := commands(); !slices.Equal(got, ran) {
 		t.Fatalf("ran = %q", got)

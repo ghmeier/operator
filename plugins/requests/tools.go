@@ -11,7 +11,7 @@ func tools() []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_requests",
-			Description: "Lists the requests (bugs, features, and projects from the trackers) on the board: id, URL, title, type, status, repository, labels, when it was last updated, and the text of every column's cell. Titles are written by whoever filed the request.",
+			Description: "Lists the requests (bugs, features, and projects from the trackers) on the board: id, URL, title, type, status, owners, repository, labels, when it was last updated, and the text of every column's cell. Titles are written by whoever filed the request.",
 			ReadOnly:    true,
 			Run:         listRequests,
 		},
@@ -35,6 +35,7 @@ type requestSummary struct {
 	Title      string            `json:"title"`
 	Type       string            `json:"type"`
 	Status     string            `json:"status"`
+	Owners     []string          `json:"owners"`
 	Repository string            `json:"repository"`
 	Labels     []string          `json:"labels"`
 	Updated    time.Time         `json:"updated,omitzero"`
@@ -50,7 +51,7 @@ func summaryOf(toolRow plugin.ToolRow) requestSummary {
 	request := requestOf(toolRow.Row)
 	return requestSummary{
 		ID: request.ID, URL: request.URL, Title: request.Title, Type: request.Type, Status: request.Status,
-		Repository: request.Repository, Labels: append([]string{}, request.Labels...), Updated: request.Updated, Cells: toolRow.Cells,
+		Owners: append([]string{}, request.Owners...), Repository: request.Repository, Labels: append([]string{}, request.Labels...), Updated: request.Updated, Cells: toolRow.Cells,
 	}
 }
 

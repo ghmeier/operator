@@ -14,6 +14,7 @@ import (
 const (
 	noValue = "none"
 	noLabel = "no label"
+	noOwner = "no owner"
 )
 
 func requestOf(row plugin.Row) Request { return row.(Row).Request }
@@ -33,6 +34,7 @@ func (board *requestsBoard) spec(display plugin.Display) plugin.Board {
 			plugin.TextColumn("Title", 0, true, func(row plugin.Row) string { return requestOf(row).Title }),
 			plugin.TextColumn("Repository", 20, false, func(row plugin.Row) string { return path.Base(requestOf(row).Repository) }),
 			plugin.TextColumn("Status", 16, false, func(row plugin.Row) string { return requestOf(row).Status }),
+			plugin.TextColumn("Owner", 20, false, func(row plugin.Row) string { return strings.Join(requestOf(row).Owners, ", ") }),
 			plugin.TextColumn("Labels", 30, false, func(row plugin.Row) string { return strings.Join(requestOf(row).Labels, ", ") }),
 			plugin.TextColumn("Updated", 0, false, func(row plugin.Row) string { return updatedAge(requestOf(row)) }),
 		},
@@ -57,17 +59,24 @@ func (board *requestsBoard) spec(display plugin.Display) plugin.Board {
 				Value:           func(row plugin.Row) string { return cmp.Or(requestOf(row).Status, noValue) },
 			},
 			{
+				Title:           "Owner",
+				OptionsFromRows: true,
+				Values:          func(row plugin.Row) []string { return orPlaceholder(requestOf(row).Owners, noOwner) },
+			},
+			{
 				Title:           "Labels",
 				OptionsFromRows: true,
-				Values: func(row plugin.Row) []string {
-					if labels := requestOf(row).Labels; len(labels) > 0 {
-						return labels
-					}
-					return []string{noLabel}
-				},
+				Values:          func(row plugin.Row) []string { return orPlaceholder(requestOf(row).Labels, noLabel) },
 			},
 		},
 	}
+}
+
+func orPlaceholder(values []string, placeholder string) []string {
+	if len(values) == 0 {
+		return []string{placeholder}
+	}
+	return values
 }
 
 func updatedAge(request Request) string {

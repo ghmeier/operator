@@ -90,11 +90,17 @@ func (board *requestsBoard) newRow(request Request) Row {
 	request.Title = oneLine(request.Title)
 	request.Type = oneLine(request.Type)
 	request.Status = oneLine(request.Status)
-	request.Labels = slices.Clone(request.Labels)
-	for index, label := range request.Labels {
-		request.Labels[index] = oneLine(label)
-	}
+	request.Owners = eachOnOneLine(request.Owners)
+	request.Labels = eachOnOneLine(request.Labels)
 	return Row{Request: request, Checkout: board.checkouts.Directory(request.Repository, board.cloneRoot)}
+}
+
+func eachOnOneLine(texts []string) []string {
+	cleaned := slices.Clone(texts)
+	for index, text := range cleaned {
+		cleaned[index] = oneLine(text)
+	}
+	return cleaned
 }
 
 func oneLine(text string) string {
