@@ -17,7 +17,6 @@ make install                       # builds to ~/.local/bin/opr, against the pat
 python3 scripts/ship.py verify     # gofmt (fixes files), go vet, and go test -race on the packages the branch affects
 python3 scripts/ship.py push       # push the branch without overwriting anyone's commits
 python3 scripts/ship.py open-pr --title "<plain sentence>" --notes <file>   # push, then open a draft PR
-./scripts/wait-for-ci.sh <number>  # block until CI is final (Bash run_in_background)
 go test ./internal/plugin/ -run TestName   # one package or one test while iterating
 go run . --config <file> --once    # print every board and exit; read-only
 git tag v0.2.0 && git push origin v0.2.0   # release: builds binaries and updates the Homebrew tap
@@ -115,7 +114,7 @@ comment, saving a description) while verifying; cover those with tests.
 - Worktrees are managed with [worktrunk](https://worktrunk.dev): `wt switch --create <branch>`.
 - Larger work follows the `project-lead` skill, which delegates to the `implementer`,
   `refactorer`, and `code-reviewer` agents. The implementer verifies and pushes, the refactorer
-  verifies and opens the pull request, and the lead waits on CI with `scripts/wait-for-ci.sh`.
+  verifies and opens the pull request, and the lead waits on CI with `gh pr checks --watch`.
 - Open pull requests with `scripts/ship.py`, not `gh pr create`; a hook blocks the latter.
   A pull request title is a plain sentence with no prefix, and the body is the notes followed
   by the verify line.
