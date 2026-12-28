@@ -4,13 +4,17 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
 const (
+	backspace = "\x7f"
 	enter     = "\r"
 	interrupt = "\x03"
 )
@@ -38,6 +42,52 @@ func TestEnterKeepsTheOptionsThatWereTicked(t *testing.T) {
 
 	if err != nil || !slices.Equal(chosen, ticked) {
 		t.Fatalf("chosen = %v, error = %v", chosen, err)
+	}
+}
+
+func TestAnOptionTickedThroughTheFilterJoinsTheTickedOnesItHides(t *testing.T) {
+	options := []plugin.SetupOption{{Value: "apples", Label: "apples"}, {Value: "pears", Label: "pears"}}
+	ticked := []string{options[0].Value}
+	questions := typing("/" + options[1].Label + enter + " " + enter)
+
+	chosen, err := questions.Tick("Which?", options, ticked)
+
+	want := []string{options[0].Value, options[1].Value}
+	if err != nil || !slices.Equal(chosen, want) {
+		t.Fatalf("chosen = %v, error = %v", chosen, err)
+	}
+}
+
+func TestARejectedTextCanBeCorrected(t *testing.T) {
+	rejected, accepted := "pear", "apple"
+	questions := typing(rejected + enter + strings.Repeat(backspace, len(rejected)) + accepted + enter)
+
+	answer, err := questions.Type("Which?", func(answer string) error {
+		if answer != accepted {
+			return errors.New("not that one")
+		}
+		return nil
+	})
+
+	if err != nil || answer != accepted {
+		t.Fatalf("answer = %q, error = %v", answer, err)
+	}
+}
+
+func TestAListLongerThanTheWindowKeepsTheQuestionInView(t *testing.T) {
+	question := "Which?"
+	options := make([]plugin.SetupOption, 40)
+	for index := range options {
+		options[index] = plugin.SetupOption{Value: strconv.Itoa(index), Label: strconv.Itoa(index)}
+	}
+	program := &inline{screen: newTickList(question, options, nil)}
+	window := tea.WindowSizeMsg{Width: 40, Height: 8}
+
+	program.Update(window)
+	lines := strings.Split(program.View(), "\n")
+
+	if len(lines) > window.Height || !strings.Contains(lines[0], question) {
+		t.Fatalf("%d lines:\n%s", len(lines), program.View())
 	}
 }
 
