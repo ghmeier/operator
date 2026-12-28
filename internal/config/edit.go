@@ -65,7 +65,6 @@ func editUnmarked(text string, changes Changes) (string, error) {
 		return "", err
 	}
 	edited := text
-	normalizeRepositories(expected)
 	if len(changes.RemovedRepositories) > 0 {
 		if edited, err = removeRepositories(edited, expected, changes.RemovedRepositories); err != nil {
 			return "", err
@@ -81,7 +80,8 @@ func editUnmarked(text string, changes Changes) (string, error) {
 			listed = nil
 		}
 		for _, replacement := range changes.Replacements {
-			if index := slices.Index(listed, any(replacement.From)); index >= 0 {
+			isReplaced := func(entry any) bool { return writtenAs(entry) == replacement.From }
+			if index := slices.IndexFunc(listed, isReplaced); index >= 0 {
 				listed[index] = replacement.To
 			}
 		}
@@ -107,7 +107,6 @@ func editUnmarked(text string, changes Changes) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the result would not be valid: %w", err)
 	}
-	normalizeRepositories(result)
 	if !reflect.DeepEqual(result, expected) {
 		return "", errors.New("the edit would change more than what was asked")
 	}
@@ -120,24 +119,23 @@ func editUnmarked(text string, changes Changes) (string, error) {
 func decodeTables(text string) (map[string]any, error) {
 	tables := map[string]any{}
 	_, err := toml.Decode(text, &tables)
-	return tables, err
-}
-
-// The decoder gives a list that holds only tables another type than a list with any text in it.
-func normalizeRepositories(tables map[string]any) {
+	// The decoder gives a list that holds only tables another type than a list with any text in it.
 	if list := asList(tables["repositories"]); list != nil {
 		tables["repositories"] = list
 	}
+	return tables, err
+}
+
+func writtenAs(repositoryEntry any) string {
+	if table, ok := repositoryEntry.(map[string]any); ok {
+		repositoryEntry = table["path"]
+	}
+	written, _ := repositoryEntry.(string)
+	return written
 }
 
 func removeRepositories(text string, expected map[string]any, removed []string) (string, error) {
-	unwanted := func(value any) bool {
-		if table, ok := value.(map[string]any); ok {
-			value = table["path"]
-		}
-		written, ok := value.(string)
-		return ok && slices.Contains(removed, written)
-	}
+	unwanted := func(entry any) bool { return slices.Contains(removed, writtenAs(entry)) }
 	if _, _, err := listNamed(text, "repositories"); err != nil {
 		return "", err
 	}
@@ -388,7 +386,7 @@ func editRepositories(text string, changes Changes, placeholderOnly bool) (strin
 	for _, replacement := range changes.Replacements {
 		list = outlineOf(text).values["repositories"]
 		for _, entry := range list.entries {
-			if entryValue(text, entry) == replacement.From {
+			if writtenAs(entryValue(text, entry)) == replacement.From {
 				text = replace(text, entry.span, tomlValue(replacement.To))
 				break
 			}

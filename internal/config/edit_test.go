@@ -83,6 +83,11 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 			changes:  Changes{RemovedRepositories: []string{"~/work/billing"}},
 			expected: "repositories = [\n]\n",
 		},
+		"a table replaced by a name": {
+			text:     "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+			changes:  Changes{Replacements: []Replacement{{From: "~/work/billing", To: "acme/billing"}}},
+			expected: "repositories = [\n  \"acme/billing\",\n]\n",
+		},
 		"a repository taken out and another added": {
 			text:     "repositories = [\"a/one\"]\n",
 			changes:  Changes{RemovedRepositories: []string{"a/one"}, Repositories: []string{"b/two"}},

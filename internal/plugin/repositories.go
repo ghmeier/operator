@@ -95,16 +95,19 @@ func (host *Host) Checkouts() Checkouts {
 	return checkouts
 }
 
-func (host *Host) readEntries(entries []config.RepositoryEntry) ([]sharedRepository, []*leftOutDirectory) {
+func (host *Host) readEntries(entries []config.RepositoryEntry, atOnce int) ([]sharedRepository, []*leftOutDirectory) {
 	read := make([]sharedRepository, len(entries))
 	leftOut := make([]*leftOutDirectory, len(entries))
+	slots := make(chan struct{}, atOnce)
 	var group sync.WaitGroup
 	for index, entry := range entries {
 		if entry.Directory == "" {
 			read[index] = sharedRepository{written: entry.Name, name: entry.Name}
 			continue
 		}
+		slots <- struct{}{}
 		group.Go(func() {
+			defer func() { <-slots }()
 			read[index], leftOut[index] = host.readDirectory(entry)
 		})
 	}
@@ -113,7 +116,7 @@ func (host *Host) readEntries(entries []config.RepositoryEntry) ([]sharedReposit
 }
 
 func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
-	read, leftOut := host.readEntries(entries)
+	read, leftOut := host.readEntries(entries, len(entries))
 	var failures []error
 	for index, repository := range read {
 		if leftOut[index] != nil {

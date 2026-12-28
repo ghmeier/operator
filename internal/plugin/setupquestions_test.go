@@ -509,30 +509,34 @@ func TestSetupQuestionsRemoveOnlyTheEntryThatIsUnticked(t *testing.T) {
 	}
 }
 
-func TestSetupQuestionsTickARepositoryThatIsTypedInsteadOfTicked(t *testing.T) {
+func TestSetupQuestionsWriteARepositoryAsItIsTyped(t *testing.T) {
 	home, directory := cloneInHome(t, "copy", "acme/storefront")
 	neighbor := plugintest.Clone(t, filepath.Join(home, "git", "reports"))
 	plugintest.ReplaceRemotes(t, map[string]map[string]string{
 		directory: {"origin": "git@example.test:acme/storefront"},
 		neighbor:  {"origin": "git@example.test:acme/reports"},
 	})
+	const listedClone = "repositories = [\n  { path = \"~/copy\", remote = \"origin\" },\n]\n"
 	cases := map[string]struct {
+		text     string
 		ticked   []string
 		typed    string
 		expected []string
+		written  bool
 	}{
-		"an unticked entry":                 {nil, "ACME/Storefront", []string{"acme/storefront"}},
-		"an unticked name by its clone":     {nil, directory, []string{"~/copy"}},
-		"an offered clone by its name":      {[]string{"acme/storefront"}, "acme/reports", []string{"~/git/reports", "acme/storefront"}},
-		"an offered clone by its directory": {[]string{"acme/storefront"}, neighbor, []string{"~/git/reports", "acme/storefront"}},
+		"an unticked entry as it is written":   {existingText, nil, "acme/storefront", []string{"acme/storefront"}, false},
+		"an unticked entry in other letters":   {existingText, nil, "ACME/Storefront", []string{"ACME/Storefront"}, true},
+		"an unticked name by its clone":        {existingText, nil, directory, []string{"~/copy"}, true},
+		"an unticked clone by its name":        {listedClone, nil, "acme/storefront", []string{"acme/storefront"}, true},
+		"an offered clone that was not ticked": {existingText, []string{"acme/storefront"}, "acme/reports", []string{"acme/reports", "acme/storefront"}, true},
 	}
 
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			path := existingConfiguration(t, existingText)
+			path := existingConfiguration(t, test.text)
 
 			answers := []plugintest.SetupAnswer{keepTicked(), tickRepositories(test.ticked...), addAnother(), add(test.typed), noMore()}
-			if !slices.Equal(test.expected, []string{"acme/storefront"}) {
+			if test.written {
 				answers = append(answers, write(true))
 			}
 

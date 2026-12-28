@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ghmeier/operator/internal/config"
@@ -33,6 +32,13 @@ func (choice repositoryChoice) note() string {
 	return ""
 }
 
+func columnLabel(value, note string, width int) string {
+	if note == "" {
+		return value
+	}
+	return fmt.Sprintf("%-*s   %s", width, value, note)
+}
+
 func tickRepositories(streams SetupStreams, choices []repositoryChoice) ([]string, error) {
 	width := 0
 	for _, choice := range choices {
@@ -43,11 +49,7 @@ func tickRepositories(streams SetupStreams, choices []repositoryChoice) ([]strin
 	options := make([]SetupOption, len(choices))
 	var ticked []string
 	for index, choice := range choices {
-		label := choice.written
-		if note := choice.note(); note != "" {
-			label = fmt.Sprintf("%-*s   %s", width, choice.written, note)
-		}
-		options[index] = SetupOption{Value: choice.written, Label: label}
+		options[index] = SetupOption{Value: choice.written, Label: columnLabel(choice.written, choice.note(), width)}
 		if choice.inFile {
 			ticked = append(ticked, choice.written)
 		}
@@ -56,9 +58,9 @@ func tickRepositories(streams SetupStreams, choices []repositoryChoice) ([]strin
 }
 
 func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []repositoryChoice {
-	read, leftOut := host.readEntries(entries)
+	read, leftOut := host.readEntries(entries, len(entries))
 	var choices []repositoryChoice
-	listedNames, listedDirectories, listedTexts := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	listedNames, listedDirectories := map[string]bool{}, map[string]bool{}
 	var parents []string
 	for index, entry := range entries {
 		choice := repositoryChoice{sharedRepository: read[index], inFile: true}
@@ -73,8 +75,7 @@ func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []reposito
 			}
 		}
 		listedNames[strings.ToLower(choice.name)] = true
-		if !listedTexts[choice.written] {
-			listedTexts[choice.written] = true
+		if !slices.ContainsFunc(choices, func(other repositoryChoice) bool { return other.written == choice.written }) {
 			choices = append(choices, choice)
 		}
 	}
@@ -82,9 +83,10 @@ func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []reposito
 		parents = usualCloneParents()
 	}
 
-	for _, neighbor := range host.readClonesIn(parents) {
+	slices.Sort(parents)
+	for _, neighbor := range host.readClonesIn(slices.Compact(parents), listedDirectories) {
 		name := strings.ToLower(neighbor.name)
-		if listedNames[name] || listedDirectories[filepath.Clean(neighbor.directory)] {
+		if listedNames[name] {
 			continue
 		}
 		listedNames[name] = true
@@ -110,31 +112,22 @@ func usualCloneParents() []string {
 	return parents
 }
 
-func (host *Host) readClonesIn(parents []string) []sharedRepository {
+func (host *Host) readClonesIn(parents []string, listedDirectories map[string]bool) []sharedRepository {
 	var directories []string
 	for _, parent := range parents {
 		for _, clone := range mainClonesWithinTimeLimit(parent) {
-			if directory, err := directoryToList(clone); err == nil {
+			if directory, err := directoryToList(clone); err == nil && !listedDirectories[clone] {
 				directories = append(directories, directory)
 			}
 		}
 	}
 	slices.Sort(directories)
-	directories = slices.Compact(directories)
-
-	read := make([]sharedRepository, len(directories))
-	leftOut := make([]*leftOutDirectory, len(directories))
-	slots := make(chan struct{}, clonesReadAtOnce)
-	var group sync.WaitGroup
+	entries := make([]config.RepositoryEntry, len(directories))
 	for index, directory := range directories {
-		slots <- struct{}{}
-		group.Go(func() {
-			defer func() { <-slots }()
-			read[index], leftOut[index] = host.readDirectory(config.RepositoryEntry{Directory: directory})
-		})
+		entries[index] = config.RepositoryEntry{Directory: directory}
 	}
-	group.Wait()
 
+	read, leftOut := host.readEntries(entries, clonesReadAtOnce)
 	var usable []sharedRepository
 	for index, repository := range read {
 		if leftOut[index] == nil {
