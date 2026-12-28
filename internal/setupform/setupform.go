@@ -74,6 +74,7 @@ func (questions *Questions) record(question, answer string) {
 type screen interface {
 	resize(width, height int)
 	update(message tea.Msg) (answered bool, command tea.Cmd)
+	takesEscape() bool
 	view() string
 }
 
@@ -106,7 +107,7 @@ func (program *inline) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		program.screen.resize(message.Width, message.Height)
 		return program, nil
 	case tea.KeyMsg:
-		if message.Type == tea.KeyCtrlC {
+		if message.Type == tea.KeyCtrlC || message.Type == tea.KeyEscape && !program.screen.takesEscape() {
 			program.over = true
 			return program, tea.Quit
 		}

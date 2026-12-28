@@ -135,6 +135,10 @@ func (ticking *tickList) update(message tea.Msg) (answered bool, command tea.Cmd
 	return false, nil
 }
 
+func (ticking *tickList) takesEscape() bool {
+	return ticking.list.FilterState() != list.Unfiltered
+}
+
 func (ticking *tickList) filterNow() {
 	position := ticking.list.FilterInput.Position()
 	ticking.list.SetFilterText(ticking.list.FilterInput.Value())
@@ -163,17 +167,17 @@ func (ticking *tickList) view() string {
 func (ticking *tickList) help() string {
 	if ticking.list.SettingFilter() {
 		if ticking.list.FilterValue() == "" {
-			return ui.HelpLine("esc", "cancel")
+			return ui.HelpLine("esc", "clear filter")
 		}
-		return ui.HelpLine("enter", "apply filter", "esc", "cancel")
+		return ui.HelpLine("enter", "apply filter", "esc", "clear filter")
 	}
 	keys := []string{"↑/↓", "move", "space", "tick"}
 	if ticking.list.Paginator.TotalPages > 1 {
 		keys = append(keys, "←/→", "page")
 	}
-	keys = append(keys, "/", "filter")
+	keys = append(keys, "/", "filter", "enter", "accept")
 	if ticking.list.IsFiltered() {
-		keys = append(keys, "esc", "clear filter")
+		return ui.HelpLine(append(keys, "esc", "clear filter")...)
 	}
-	return ui.HelpLine(append(keys, "enter", "accept")...)
+	return ui.HelpLine(append(keys, "esc", "cancel")...)
 }

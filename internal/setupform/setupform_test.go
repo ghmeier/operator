@@ -17,6 +17,7 @@ const (
 	backspace = "\x7f"
 	enter     = "\r"
 	interrupt = "\x03"
+	escape    = "\x1b"
 )
 
 func typing(keys string) *Questions {
@@ -24,12 +25,30 @@ func typing(keys string) *Questions {
 }
 
 func TestAnInterruptedQuestionEndsAsSetupInterrupted(t *testing.T) {
-	questions := typing(interrupt)
+	for name, key := range map[string]string{"ctrl+c": interrupt, "escape": escape} {
+		t.Run(name, func(t *testing.T) {
+			questions := typing(key)
 
-	_, err := questions.Confirm("Go on?", true)
+			_, err := questions.Confirm("Go on?", true)
 
-	if !errors.Is(err, plugin.ErrSetupInterrupted) {
-		t.Fatalf("error = %v", err)
+			if !errors.Is(err, plugin.ErrSetupInterrupted) {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+func TestEscapeClearsTheFilterBeforeItCancelsTheQuestion(t *testing.T) {
+	options := []plugin.SetupOption{{Value: "apples", Label: "apples"}, {Value: "pears", Label: "pears"}}
+	program := &inline{screen: newTickList("Which?", options, nil)}
+	program.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/" + options[0].Label)})
+
+	program.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	overAfterFirst := program.over
+	program.Update(tea.KeyMsg{Type: tea.KeyEscape})
+
+	if overAfterFirst || !program.over {
+		t.Fatalf("over after the first escape = %v, after the second = %v", overAfterFirst, program.over)
 	}
 }
 

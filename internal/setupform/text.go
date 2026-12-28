@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/ui"
 )
@@ -50,11 +51,16 @@ func (field *textField) update(message tea.Msg) (answered bool, command tea.Cmd)
 	return false, command
 }
 
+func (field *textField) takesEscape() bool {
+	return false
+}
+
 func (field *textField) view() string {
 	lines := styled(wrapped(field.question, field.width), ui.BoldStyle.Render)
 	lines = append(lines, field.input.View())
 	if field.rejection != "" {
 		lines = append(lines, styled(wrapped(ui.Printable(field.rejection), field.width), ui.RedStyle.Render)...)
 	}
+	lines = append(lines, ansi.Truncate(ui.HelpLine("enter", "accept", "esc", "cancel"), field.width, "…"))
 	return strings.Join(lines, "\n")
 }

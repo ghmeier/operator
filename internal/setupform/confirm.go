@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/ui"
 )
@@ -38,6 +39,10 @@ func (choice *yesOrNo) update(message tea.Msg) (answered bool, command tea.Cmd) 
 	return false, nil
 }
 
+func (choice *yesOrNo) takesEscape() bool {
+	return false
+}
+
 func (choice *yesOrNo) view() string {
 	button := func(label string, current bool) string {
 		if current {
@@ -47,5 +52,6 @@ func (choice *yesOrNo) view() string {
 	}
 	lines := styled(wrapped(choice.question, choice.width), ui.BoldStyle.Render)
 	lines = append(lines, button("Yes", choice.yes)+"  "+button("No", !choice.yes))
+	lines = append(lines, ansi.Truncate(ui.HelpLine("←/→", "choose", "enter", "accept", "esc", "cancel"), choice.width, "…"))
 	return strings.Join(lines, "\n")
 }
