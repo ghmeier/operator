@@ -11,7 +11,7 @@ updated: 2026-12-28
 
 ## Context
 
-`plan/2026-12-28-labels-setup-owners-session-links.md`: five things the user noticed while using opr. Pull requests #114 to #119 are
+`plan/2026-12-28-labels-setup-owners-session-links.md`: five things the user noticed while using opr. Pull requests #114 to #120 are
 merged.
 
 ## Done
@@ -20,8 +20,8 @@ merged.
 - **Request owners (#115).** `Request.Owners`, a column, and a filter. Shortcut reads `/members` once per refresh.
 - **Session links (#116).** `Session.WorksOn` is what a session works on, `PullRequests` what it mentioned. The rule is
   `worksOnPullRequest` in `plugins/agentsessions/pullrequests.go`: recorded by the provider, on the head branch, or named for it.
-- **Setup forms (#117, #119).** The host asks through `plugin.SetupQuestions`; `internal/setupform` implements it with Bubbles components (it was `huh` until the
-  `setup-bubbles-components` branch); tests use
+- **Setup forms (#117, #119, #120).** The host asks through `plugin.SetupQuestions`; `internal/setupform` implements it with Bubbles components (it was `huh` until
+  #120); tests use
   `plugintest.AnswerSetup`. `internal/plugin/setupchoices.go` finds neighboring clones. `config.Changes.Repositories` is the whole list
   that should remain.
 - **Input (#118).** `internal/terminalinput` completes an escape sequence cut at the end of a read.
