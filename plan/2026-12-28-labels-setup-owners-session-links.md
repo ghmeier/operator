@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: Try step 4 in a terminal after its refactor pass, then step 5 from it. scroll-does-not-switch-tabs is with an implementer.
+next_step: Refactor pass and terminal check for setup-form-repositories and scroll-does-not-switch-tabs when their implementers report. Pull request 117 waits for the user to merge.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
@@ -58,7 +58,7 @@ code and get the same rule, which replaces the hourly retry that `TestMembersTha
   check, and yes or no. It is nil without a terminal, where the report stays as now. `huh` implements it in its own package,
   `internal/setupform`. Tests use a fake that answers.
 - What to show: a list to tick, with what each plugin adds.
-- Repositories: a list to tick, holding the ones in the file and the clones next to them, or next to the current directory when the file
+- Repositories: a list to tick, holding the ones in the file and the clones next to them, or in ~/git and next to the current clone when the file
   has none. "Add another" opens a field that takes a directory or `owner/name` and shows a mistake under it while typing goes on.
   Unticking one in the file removes it, so `config.Changes` gains `RemovedRepositories`.
 - Writing the file, installing programs, and running fixes: yes or no buttons, with the same defaults as now.
