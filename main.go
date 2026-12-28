@@ -15,6 +15,7 @@ import (
 	"github.com/ghmeier/operator/internal/migration"
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/setupform"
+	"github.com/ghmeier/operator/internal/terminalinput"
 	_ "github.com/ghmeier/operator/plugins/agentplans"
 	_ "github.com/ghmeier/operator/plugins/agentplans/apl"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
@@ -134,7 +135,11 @@ func main() {
 		output := images.NewLockedOutput(os.Stdout)
 		host.EnableImages(output)
 		stopServingTools := model.ServeTools()
-		_, err = tea.NewProgram(model, tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+		options := []tea.ProgramOption{tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()}
+		if term.IsTerminal(int(os.Stdin.Fd())) {
+			options = append(options, tea.WithInput(terminalinput.NewReader(os.Stdin)))
+		}
+		_, err = tea.NewProgram(model, options...).Run()
 		stopServingTools()
 		model.Shutdown()
 	}

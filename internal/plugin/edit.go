@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/internal/ui"
@@ -16,7 +17,11 @@ import (
 var RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	command := exec.Command(editor[0], append(editor[1:], path)...)
-	// os/exec gives a command a pipe, not the terminal, unless its output is an *os.File.
+	// os/exec gives a command a pipe, not the terminal, unless its input and output are each an
+	// *os.File, which the program's own input and output are not.
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		command.Stdin = os.Stdin
+	}
 	command.Stdout = os.Stdout
 	return tea.ExecProcess(command, finished)
 }
