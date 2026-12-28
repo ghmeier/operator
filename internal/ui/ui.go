@@ -96,6 +96,10 @@ func Fit(text string, width int) string {
 	return text + strings.Repeat(" ", max(0, width-lipgloss.Width(text)))
 }
 
+func ContainsIgnoringCase(text, part string) bool {
+	return strings.Contains(strings.ToLower(text), strings.ToLower(part))
+}
+
 func HelpLine(keysAndLabels ...string) string {
 	var parts []string
 	for index := 0; index < len(keysAndLabels); index += 2 {

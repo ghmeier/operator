@@ -4,70 +4,61 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
-	"github.com/charmbracelet/huh"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/ui"
 )
 
 type Questions struct {
 	input  io.Reader
 	output io.Writer
-	theme  *huh.Theme
 }
 
 func New(input io.Reader, output io.Writer) *Questions {
-	return &Questions{input: input, output: output, theme: huh.ThemeCharm()}
+	return &Questions{input: input, output: output}
 }
 
 func (questions *Questions) Tick(question string, options []plugin.SetupOption, ticked []string) ([]string, error) {
-	choices := make([]huh.Option[string], len(options))
-	for index, option := range options {
-		choices[index] = huh.NewOption(option.Label, option.Value)
-	}
-	chosen := slices.Clone(ticked)
-	// A value set before the options scrolls the list to the first ticked one and hides those above it.
-	field := huh.NewMultiSelect[string]().Title(question).Options(choices...).Filterable(false).Value(&chosen)
-	// huh draws a list longer than the window one line too tall, and the line cut off is the top one. A
-	// blank title gives it one to spare before the question.
-	if err := questions.ask(huh.NewGroup(field).Title(" ")); err != nil {
+	list := newTickList(question, options, ticked)
+	if err := questions.ask(list); err != nil {
 		return nil, err
 	}
+	chosen := list.chosen()
 	questions.record(question, strings.Join(chosen, ", "))
 	return chosen, nil
 }
 
 func (questions *Questions) Type(question string, check func(answer string) error) (string, error) {
-	var answer string
-	if err := questions.ask(huh.NewGroup(huh.NewInput().Title(question).Validate(check).Value(&answer))); err != nil {
+	field := newTextField(question, check)
+	if err := questions.ask(field); err != nil {
 		return "", err
 	}
+	answer := field.input.Value()
 	questions.record(question, answer)
 	return answer, nil
 }
 
 func (questions *Questions) Confirm(question string, yesIsDefault bool) (bool, error) {
-	yes := yesIsDefault
-	if err := questions.ask(huh.NewGroup(huh.NewConfirm().Title(question).Value(&yes))); err != nil {
+	choice := &yesOrNo{question: question, yes: yesIsDefault}
+	if err := questions.ask(choice); err != nil {
 		return false, err
 	}
 	answer := "No"
-	if yes {
+	if choice.yes {
 		answer = "Yes"
 	}
 	questions.record(question, answer)
-	return yes, nil
+	return choice.yes, nil
 }
 
-func (questions *Questions) ask(group *huh.Group) error {
-	err := huh.NewForm(group).
-		WithTheme(questions.theme).
-		WithInput(questions.input).
-		WithOutput(questions.output).
-		Run()
-	if errors.Is(err, huh.ErrUserAborted) {
+func (questions *Questions) ask(screen screen) error {
+	program := &inline{screen: screen}
+	_, err := tea.NewProgram(program, tea.WithInput(questions.input), tea.WithOutput(questions.output)).Run()
+	if errors.Is(err, tea.ErrInterrupted) || err == nil && !program.answered {
 		return plugin.ErrSetupInterrupted
 	}
 	return err
@@ -77,5 +68,73 @@ func (questions *Questions) record(question, answer string) {
 	if strings.TrimSpace(answer) == "" {
 		answer = "none"
 	}
-	fmt.Fprintln(questions.output, question+" "+questions.theme.Focused.SelectedOption.Render(answer))
+	fmt.Fprintln(questions.output, question+" "+ui.GreenStyle.Render(answer))
+}
+
+type screen interface {
+	resize(width, height int)
+	update(message tea.Msg) (answered bool, command tea.Cmd)
+	takesEscape() bool
+	view() string
+}
+
+type inline struct {
+	screen   screen
+	sized    bool
+	over     bool
+	answered bool
+}
+
+func (program *inline) Init() tea.Cmd {
+	return nil
+}
+
+func (program *inline) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	if program.over {
+		return program, nil
+	}
+	if keys := ui.KeysTypedTogether(message); keys != nil {
+		var commands []tea.Cmd
+		for _, key := range keys {
+			_, command := program.Update(key)
+			commands = append(commands, command)
+		}
+		return program, tea.Batch(commands...)
+	}
+	switch message := message.(type) {
+	case tea.WindowSizeMsg:
+		program.sized = true
+		program.screen.resize(message.Width, message.Height)
+		return program, nil
+	case tea.KeyMsg:
+		if message.Type == tea.KeyCtrlC || message.Type == tea.KeyEscape && !program.screen.takesEscape() {
+			program.over = true
+			return program, tea.Quit
+		}
+	}
+	answered, command := program.screen.update(message)
+	if answered {
+		program.over, program.answered = true, true
+		return program, tea.Quit
+	}
+	return program, command
+}
+
+func (program *inline) View() string {
+	// A frame drawn before the window size is known can be taller than the window.
+	if program.over || !program.sized {
+		return ""
+	}
+	return program.screen.view()
+}
+
+func wrapped(text string, width int) []string {
+	return strings.Split(ansi.Wrap(text, max(width, 1), ""), "\n")
+}
+
+func styled(lines []string, render func(...string) string) []string {
+	for index, line := range lines {
+		lines[index] = render(line)
+	}
+	return lines
 }

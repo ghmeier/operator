@@ -107,7 +107,7 @@ func main() {
 	if *setup {
 		fmt.Println("opr", version)
 		streams := plugin.SetupStreams{Input: os.Stdin, Output: os.Stdout, ErrorOutput: os.Stderr}
-		// With TERM=dumb, huh asks with typed prompts of its own, where the end of the input accepts the default.
+		// Bubble Tea moves the cursor whatever TERM says, and a dumb terminal shows those sequences as text.
 		if os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
 			streams.Questions = setupform.New(os.Stdin, os.Stdout)
 		}
