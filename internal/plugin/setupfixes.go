@@ -17,7 +17,11 @@ func offerFixes(streams SetupStreams, checks []Check, results [][]Finding) (late
 		}
 		fmt.Fprintln(streams.Output)
 		question := fmt.Sprintf("%s Run %s now?", finding.Text, commandsInOrder(finding.FixCommands))
-		if !confirm(streams, question, false) {
+		accepted, interrupted := confirm(streams, question, false)
+		if interrupted {
+			return nil, true
+		}
+		if !accepted {
 			continue
 		}
 		if runFix(streams, finding.FixCommands) {

@@ -221,10 +221,16 @@ const referenceLine = "Every setting, with comments: opr --reference"
 func WriteSetup(streams SetupStreams, path string, available []Plugin) (problems, interrupted bool) {
 	out := streams.Output
 	asked := false
-	if streams.Interactive {
+	if streams.Questions != nil {
 		if opened, openErr := openConfiguration(path); openErr == nil {
-			ends, failed := askSetupQuestions(streams, opened, available)
-			if ends {
+			ends, failed, err := askSetupQuestions(streams, opened, available)
+			switch {
+			case errors.Is(err, ErrSetupInterrupted):
+				return false, true
+			case err != nil:
+				writeFindings(out, problemFindings(err))
+				return true, false
+			case ends:
 				return failed, false
 			}
 			asked = true
@@ -343,7 +349,7 @@ func (host *Host) writeReport(streams SetupStreams, suggestsPlugins bool) (probl
 	if suggestsPlugins {
 		host.writePluginsThatAreOff(streams.Output)
 	}
-	if streams.Interactive {
+	if streams.Questions != nil {
 		results, interrupted = offerFixes(streams, checks, results)
 	}
 	return slices.ContainsFunc(results, hasProblem), interrupted

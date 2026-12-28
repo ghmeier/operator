@@ -8,16 +8,21 @@ import (
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
-func Run(t *testing.T, programs []plugin.SetupProgram, typed string) string {
+func Run(t *testing.T, programs []plugin.SetupProgram, accepted ...string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte(`plugins = ["using"]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	answers := make([]plugintest.SetupAnswer, len(accepted))
+	for index, question := range accepted {
+		answers[index] = plugintest.SetupAnswer{Question: question, Answer: true}
+	}
 	var output strings.Builder
-	streams := plugin.SetupStreams{Input: strings.NewReader(typed), Output: &output, ErrorOutput: &output, Interactive: true}
+	streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: plugintest.AnswerSetup[plugin.SetupOption](t, answers...)}
 	plugin.WriteSetup(streams, path, []plugin.Plugin{using(programs)})
 	return output.String()
 }
