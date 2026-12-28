@@ -11,12 +11,21 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/repositoryname"
 )
+
+type SetupOption = struct{ Value, Label string }
+
+type SetupQuestions interface {
+	Tick(question string, options []SetupOption, ticked []string) ([]string, error)
+	Type(question string, check func(answer string) error) (string, error)
+	Confirm(question string, yesIsDefault bool) (bool, error)
+}
+
+var ErrSetupInterrupted = errors.New("setup was interrupted")
 
 type openedConfiguration struct {
 	path  string
@@ -40,7 +49,7 @@ func openConfiguration(path string) (openedConfiguration, error) {
 	return opened, err
 }
 
-func askSetupQuestions(streams SetupStreams, opened openedConfiguration, available []Plugin) (ends, problems bool) {
+func askSetupQuestions(streams SetupStreams, opened openedConfiguration, available []Plugin) (ends, problems bool, err error) {
 	out := streams.Output
 	note := ""
 	if opened.isNew {
@@ -48,7 +57,10 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 	}
 	writeConfigurationPath(out, opened.path, note)
 
-	wanted, offered := askPlugins(streams, available, opened.file.Plugins)
+	wanted, offered, err := askPlugins(streams, available, opened.file.Plugins)
+	if err != nil {
+		return false, false, err
+	}
 	var changes config.Changes
 	var needingToolServer []string
 	readsRepositories := false
@@ -64,7 +76,10 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 		}
 	}
 	if readsRepositories {
-		answered := askRepositories(streams, opened.file)
+		answered, err := askRepositories(streams, opened.file)
+		if err != nil {
+			return false, false, err
+		}
 		changes.Repositories, changes.Replacements = answered.added, answered.replaced
 		if !answered.any {
 			writeNothingWithoutRepositories(out, opened.file, available, wanted)
@@ -84,7 +99,7 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 		if offered || readsRepositories {
 			fmt.Fprintln(out)
 		}
-		return false, false
+		return false, false, nil
 	}
 
 	writeChanges(out, opened, changes, needingToolServer)
@@ -130,16 +145,16 @@ func isPlaceholder(entry config.RepositoryEntry) bool {
 	return entry.Name == config.PlaceholderRepository
 }
 
-func writeConfiguration(streams SetupStreams, opened openedConfiguration, changes config.Changes) (ends, problems bool) {
+func writeConfiguration(streams SetupStreams, opened openedConfiguration, changes config.Changes) (ends, problems bool, err error) {
 	out := streams.Output
 	edited, err := config.Edit(opened.text, changes)
 	if err != nil {
 		if opened.isNew {
 			writeFindings(out, problemFindings(err))
-			return true, true
+			return true, true, nil
 		}
 		writeByHand(out, fmt.Sprintf("Could not edit %s safely (%v).", opened.path, err), changes)
-		return false, false
+		return false, false, nil
 	}
 	written := opened.path
 	if !opened.isNew {
@@ -148,15 +163,19 @@ func writeConfiguration(streams SetupStreams, opened openedConfiguration, change
 		}
 		if err := unwritable(written); err != nil {
 			writeByHand(out, fmt.Sprintf("%s cannot be written: %v.", written, err), changes)
-			return false, false
+			return false, false, nil
 		}
 	}
-	if !confirm(streams, fmt.Sprintf("Write this to %s?", opened.path), true) {
+	accepted, err := streams.Questions.Confirm(fmt.Sprintf("Write this to %s?", opened.path), true)
+	if err != nil {
+		return false, false, err
+	}
+	if !accepted {
 		fmt.Fprintln(out, "Nothing was written.")
 		if !opened.isNew {
 			fmt.Fprintln(out)
 		}
-		return opened.isNew, false
+		return opened.isNew, false, nil
 	}
 
 	if opened.isNew {
@@ -167,7 +186,7 @@ func writeConfiguration(streams SetupStreams, opened openedConfiguration, change
 	switch {
 	case errors.Is(err, config.ErrAlreadyExists) || errors.Is(err, errChangedMeanwhile):
 		fmt.Fprintf(out, "%s changed while setup was asking, so nothing was written. Run opr --setup again.\n", opened.path)
-		return true, true
+		return true, true, nil
 	case err != nil:
 		// The path in the error is that of a temporary file.
 		var pathError *fs.PathError
@@ -175,10 +194,10 @@ func writeConfiguration(streams SetupStreams, opened openedConfiguration, change
 			err = pathError.Err
 		}
 		writeByHand(out, fmt.Sprintf("%s could not be written: %v.", written, err), changes)
-		return true, true
+		return true, true, nil
 	}
 	fmt.Fprintln(out)
-	return false, false
+	return false, false, nil
 }
 
 func writeByHand(out io.Writer, why string, changes config.Changes) {
@@ -225,7 +244,7 @@ func overwriteUnchanged(path, previous, content string) error {
 	return replaceFile(resolved, []byte(content), info.Mode().Perm())
 }
 
-func askPlugins(streams SetupStreams, available []Plugin, listed []string) (wanted []string, offered bool) {
+func askPlugins(streams SetupStreams, available []Plugin, listed []string) (wanted []string, offered bool, err error) {
 	position := func(plugin Plugin) int {
 		if index := slices.Index(listed, plugin.Name()); index >= 0 {
 			return index
@@ -243,58 +262,34 @@ func askPlugins(streams SetupStreams, available []Plugin, listed []string) (want
 			width = max(width, len(plugin.Name()))
 		}
 	}
-	ticked := map[string]bool{}
-	for _, name := range listed {
-		ticked[name] = true
-	}
 
-	for len(names) > 0 {
-		fmt.Fprintln(streams.Output, "What should opr show?")
+	var chosen []string
+	if len(names) > 0 {
+		options := make([]SetupOption, len(names))
+		var ticked []string
 		for index, name := range names {
-			mark := " "
-			if ticked[name] {
-				mark = "x"
+			options[index] = SetupOption{Value: name, Label: fmt.Sprintf("%-*s   %s", width, name, adds[index])}
+			if slices.Contains(listed, name) {
+				ticked = append(ticked, name)
 			}
-			fmt.Fprintf(streams.Output, "  %d [%s] %-*s   %s\n", index+1, mark, width, name, adds[index])
 		}
-		answer, _ := ask(streams, "Type numbers to switch them on or off, or press enter to go on: ")
-		if answer == "" {
-			break
-		}
-		numbers, ok := numbersUpTo(answer, len(names))
-		if !ok {
-			fmt.Fprintf(streams.Output, "Type numbers from 1 to %d, separated by spaces or commas.\n", len(names))
-			continue
-		}
-		for _, number := range numbers {
-			ticked[names[number-1]] = !ticked[names[number-1]]
+		if chosen, err = streams.Questions.Tick("What should opr show?", options, ticked); err != nil {
+			return nil, false, err
 		}
 	}
 
 	wanted = []string{}
 	for _, name := range listed {
-		if ticked[name] || !slices.Contains(names, name) {
+		if slices.Contains(chosen, name) || !slices.Contains(names, name) {
 			wanted = append(wanted, name)
 		}
 	}
 	for _, name := range names {
-		if ticked[name] && !slices.Contains(listed, name) {
+		if slices.Contains(chosen, name) && !slices.Contains(listed, name) {
 			wanted = append(wanted, name)
 		}
 	}
-	return wanted, len(names) > 0
-}
-
-func numbersUpTo(answer string, highest int) ([]int, bool) {
-	var numbers []int
-	for _, field := range strings.FieldsFunc(answer, func(character rune) bool { return character == ',' || character == ' ' || character == '\t' }) {
-		number, err := strconv.Atoi(field)
-		if err != nil || number < 1 || number > highest {
-			return nil, false
-		}
-		numbers = append(numbers, number)
-	}
-	return numbers, len(numbers) > 0
+	return wanted, len(names) > 0, nil
 }
 
 func writeNothingWithoutRepositories(out io.Writer, file *config.File, available []Plugin, wanted []string) {
@@ -333,7 +328,7 @@ type answeredRepositories struct {
 	any      bool
 }
 
-func askRepositories(streams SetupStreams, file *config.File) answeredRepositories {
+func askRepositories(streams SetupStreams, file *config.File) (answeredRepositories, error) {
 	out := streams.Output
 	entries := slices.DeleteFunc(slices.Clone(file.Repositories), isPlaceholder)
 	host := &Host{file: file}
@@ -349,25 +344,26 @@ func askRepositories(streams SetupStreams, file *config.File) answeredRepositori
 	}
 	answered := answeredRepositories{}
 	for {
-		typed, _ := ask(streams, "Add a repository: the directory of a clone, or owner/name (enter to go on): ")
-		if typed == "" {
+		var repository sharedRepository
+		var index int
+		typed, err := streams.Questions.Type("Add a repository: the directory of a clone, or owner/name (enter to go on)", func(typed string) (err error) {
+			if strings.TrimSpace(typed) == "" {
+				return nil
+			}
+			repository, index, err = host.readRepositoryToAdd(typed, listed)
+			return err
+		})
+		if err != nil {
+			return answered, err
+		}
+		if strings.TrimSpace(typed) == "" {
 			answered.any = len(entries) > 0 || len(answered.added) > 0
-			return answered
+			return answered, nil
 		}
-		repository, rejection := host.readTypedRepository(cleanedAnswer(typed))
-		if rejection != "" {
-			fmt.Fprintln(out, "  "+rejection)
-			continue
-		}
-		index := slices.IndexFunc(listed, func(other sharedRepository) bool { return strings.EqualFold(other.name, repository.name) })
-		switch {
-		case index < 0:
+		if index < 0 {
 			listed = append(listed, repository)
 			answered.added = append(answered.added, repository.written)
-		case repository.directory == "" || listed[index].directory != "":
-			fmt.Fprintf(out, "  %s is listed already\n", repository.name)
-			continue
-		default:
+		} else {
 			if added := slices.Index(answered.added, listed[index].written); added >= 0 {
 				answered.added[added] = repository.written
 			} else {
@@ -381,6 +377,18 @@ func askRepositories(streams SetupStreams, file *config.File) answeredRepositori
 			fmt.Fprintf(out, "  %s is %s\n", repository.written, repository.name)
 		}
 	}
+}
+
+func (host *Host) readRepositoryToAdd(typed string, listed []sharedRepository) (repository sharedRepository, replaces int, err error) {
+	repository, rejection := host.readTypedRepository(cleanedAnswer(typed))
+	if rejection != "" {
+		return repository, -1, errors.New(rejection)
+	}
+	replaces = slices.IndexFunc(listed, func(other sharedRepository) bool { return strings.EqualFold(other.name, repository.name) })
+	if replaces >= 0 && (repository.directory == "" || listed[replaces].directory != "") {
+		return repository, replaces, fmt.Errorf("%s is listed already", repository.name)
+	}
+	return repository, replaces, nil
 }
 
 func cleanedAnswer(typed string) string {

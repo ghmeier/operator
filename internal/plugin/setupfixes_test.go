@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 const (
@@ -34,38 +36,38 @@ func registrationCheck(t *testing.T) (check Check, ran func() string) {
 	return check, ran
 }
 
-func fixReport(t *testing.T, answers string, interactive bool, check Check) (report string, problems bool) {
+func fixReport(t *testing.T, check Check, answers ...plugintest.SetupAnswer) (report string, problems bool) {
 	t.Helper()
 	host, err := buildHost(t, `plugins = ["first"]`, checkPlugin("first", check))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	problems, _ = host.writeReport(SetupStreams{Input: typed(t, answers), Output: &output, ErrorOutput: &output, Interactive: interactive}, false)
+	problems, _ = host.writeReport(SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, &output, answers...)}, false)
 	return output.String(), problems
 }
 
-const fixQuestion = fixText + " Run register remove, then: register add now? [y/N] "
+const fixQuestion = fixText + " Run register remove, then: register add now?"
 
 func TestSetupRunsTheFixCommandsInOrderOnAYesAndReportsWhatTheCheckFindsThen(t *testing.T) {
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, problems := fixReport(t, "y\n", true, check)
+	report, problems := fixReport(t, check, yes(fixQuestion))
 
 	if problems || ran() != "remove\nadd\n" {
 		t.Fatalf("problems = %v, ran = %q, report:\n%s", problems, ran(), report)
 	}
-	assertInOrder(t, report, []string{fixQuestion + "ran remove\nran add\n\nPassed\n  pears are registered.\n"})
+	assertInOrder(t, report, []string{fixQuestion + "\nran remove\nran add\n\nPassed\n  pears are registered.\n"})
 }
 
 func TestSetupRunsNoFixCommandWhenTheAnswerIsEnter(t *testing.T) {
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, problems := fixReport(t, "\n", true, check)
+	report, problems := fixReport(t, check, enter(fixQuestion))
 
-	if !problems || ran() != "" || !strings.HasSuffix(report, fixQuestion) {
+	if !problems || ran() != "" || !strings.HasSuffix(report, fixQuestion+"\n") {
 		t.Fatalf("problems = %v, ran = %q, report:\n%s", problems, ran(), report)
 	}
 }
@@ -74,9 +76,16 @@ func TestSetupWithoutATerminalPrintsTheFixCommandsAndAsksNothing(t *testing.T) {
 	useScripts(t, map[string]string{"register": registerScript})
 	check, ran := registrationCheck(t)
 
-	report, _ := fixReport(t, "y\n", false, check)
+	host, err := buildHost(t, `plugins = ["first"]`, checkPlugin("first", check))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
 
-	if ran() != "" || strings.Contains(report, "[y/N]") {
+	host.writeReport(SetupStreams{Output: &output}, false)
+
+	report := output.String()
+	if ran() != "" {
 		t.Fatalf("ran = %q, report:\n%s", ran(), report)
 	}
 	assertInOrder(t, report, []string{fixText + "\n    Fix: Run: register remove, then: register add\n"})
@@ -87,7 +96,7 @@ func TestSetupNamesTheFixCommandThatFailedAndWhatIsLeftToRun(t *testing.T) {
 	t.Setenv("FAIL_ADD", "yes")
 	check, _ := registrationCheck(t)
 
-	report, problems := fixReport(t, "y\n", true, check)
+	report, problems := fixReport(t, check, yes(fixQuestion))
 
 	if !problems {
 		t.Fatalf("report:\n%s", report)
@@ -105,7 +114,9 @@ func TestSetupEndsAsInterruptedAndSaysHowToCompleteTheFixWhenItsFirstCommandIsIn
 	}
 	var output bytes.Buffer
 
-	_, interrupted := WriteSetup(SetupStreams{Input: typed(t, "y\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{checkPlugin("first", check)})
+	questions := answering(t, &output, yes(fixQuestion))
+
+	_, interrupted := WriteSetup(SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, []Plugin{checkPlugin("first", check)})
 
 	left := "To complete the fix by hand: register remove, then: register add\n"
 	if !interrupted || !strings.HasSuffix(output.String(), left) {

@@ -2,7 +2,6 @@ package plugin_test
 
 import (
 	"flag"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,6 +39,8 @@ var (
 	sample        = offeredPlugin{name: "sample", description: plugin.Description{Adds: "samples", Example: true}}
 )
 
+const referenceStart = "Every setting"
+
 const existingText = "# mine\nplugins = [\"pull_requests\"]\nrepositories = [\"acme/storefront\"]\n"
 
 func existingConfiguration(t *testing.T, text string) string {
@@ -55,15 +56,39 @@ func newConfigurationPath(t *testing.T) string {
 	return filepath.Join(t.TempDir(), "opr", "config.toml")
 }
 
-func answer(t *testing.T, path string, input io.Reader, offered ...plugin.Plugin) (string, bool) {
-	t.Helper()
-	var output strings.Builder
-	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Input: input, Output: &output, ErrorOutput: &output, Interactive: true}, path, offered)
-	return output.String(), problems
+const (
+	pluginsQuestion    = "What should opr show?"
+	repositoryQuestion = "Add a repository:"
+	writeQuestion      = "Write this to "
+)
+
+func answering(t *testing.T, answers ...plugintest.SetupAnswer) *plugintest.SetupQuestions {
+	return plugintest.AnswerSetup(t, answers...)
 }
 
-func typedAnswers(lines ...string) io.Reader {
-	return strings.NewReader(strings.Join(lines, "\n") + "\n")
+func keepTicked() plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: pluginsQuestion}
+}
+
+func tick(names ...string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: pluginsQuestion, Answer: append([]string{}, names...)}
+}
+
+func add(typed string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: repositoryQuestion, Answer: typed}
+}
+
+func goOn() plugintest.SetupAnswer { return add("") }
+
+func write(accepted bool) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: writeQuestion, Answer: accepted}
+}
+
+func answer(t *testing.T, path string, questions *plugintest.SetupQuestions, offered ...plugin.Plugin) (string, bool) {
+	t.Helper()
+	var output strings.Builder
+	problems, _ := plugin.WriteSetup(plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, offered)
+	return output.String(), problems
 }
 
 func textOf(t *testing.T, path string) string {
@@ -105,7 +130,7 @@ func TestSetupQuestionsWriteTheAnswersIntoANewFile(t *testing.T) {
 	_, directory := cloneInHome(t, "storefront", "acme/storefront")
 	path := newConfigurationPath(t)
 
-	output, problems := answer(t, path, typedAnswers("2", "", directory, "acme/reports", "", ""), starterPlugin, vegetables)
+	output, problems := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), add(directory), add("acme/reports"), goOn(), write(true)), starterPlugin, vegetables)
 
 	file := loaded(t, path)
 	if problems || !slices.Equal(file.Plugins, []string{starterPlugin.name, vegetables.name}) || !slices.Equal(writtenRepositories(file), []string{"~/storefront", "acme/reports"}) || file.MCP.Address == "" {
@@ -119,39 +144,63 @@ func TestSetupQuestionsWriteTheAnswersIntoANewFile(t *testing.T) {
 func TestSetupQuestionsSayThatTheExampleRepositoryGoes(t *testing.T) {
 	path := existingConfiguration(t, config.Starter())
 
-	output, _ := answer(t, path, typedAnswers("1", "", "n"), starterPlugin, vegetables)
+	output, _ := answer(t, path, answering(t, tick(), write(false)), starterPlugin, vegetables)
 
 	if !strings.Contains(output, "Remove the example repository: "+config.PlaceholderRepository) {
 		t.Fatalf("output:\n%s", output)
 	}
 }
 
-func TestSetupQuestionsLeaveAFileAloneAndAskNothingToWriteWhenEnterIsPressedThroughout(t *testing.T) {
+func TestSetupQuestionsLeaveAFileAloneAndAskNothingToWriteWhenEveryAnswerIsTheDefault(t *testing.T) {
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, typedAnswers("", ""), starterPlugin, vegetables)
+	output, _ := answer(t, path, answering(t, keepTicked(), goOn()), starterPlugin, vegetables)
 
-	if textOf(t, path) != existingText || strings.Contains(output, "Write this to") {
+	if textOf(t, path) != existingText {
 		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
 	}
 }
 
 func TestSetupQuestionsWriteNothingWhenTheChangesAreNotAccepted(t *testing.T) {
-	cases := map[string]string{"declined": "2\n\n\nn\n", "end of input": "2\n\n\n"}
+	existing := existingConfiguration(t, existingText)
+	missing := newConfigurationPath(t)
+	declined := func() *plugintest.SetupQuestions {
+		return answering(t, tick(starterPlugin.name, vegetables.name), goOn(), write(false))
+	}
 
-	for name, typed := range cases {
+	answer(t, existing, declined(), starterPlugin, vegetables)
+	output, problems := answer(t, missing, declined(), starterPlugin, vegetables)
+
+	if textOf(t, existing) != existingText {
+		t.Fatalf("the file changed:\n%s", textOf(t, existing))
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) || problems || !strings.HasSuffix(output, "Nothing was written.\n") {
+		t.Fatalf("problems = %v, stat error = %v, output:\n%s", problems, err, output)
+	}
+}
+
+func TestSetupQuestionsWriteNothingWhenOneIsInterrupted(t *testing.T) {
+	interrupt := func(answer plugintest.SetupAnswer) plugintest.SetupAnswer {
+		answer.Answer = plugin.ErrSetupInterrupted
+		return answer
+	}
+	both := tick(starterPlugin.name, vegetables.name)
+	cases := map[string][]plugintest.SetupAnswer{
+		"the plugins":      {interrupt(both)},
+		"a repository":     {both, interrupt(goOn())},
+		"writing the file": {both, goOn(), interrupt(write(true))},
+	}
+
+	for name, answers := range cases {
 		t.Run(name, func(t *testing.T) {
-			existing := existingConfiguration(t, existingText)
-			missing := newConfigurationPath(t)
+			path := newConfigurationPath(t)
+			var output strings.Builder
+			streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, answers...)}
 
-			answer(t, existing, strings.NewReader(typed), starterPlugin, vegetables)
-			output, problems := answer(t, missing, strings.NewReader(typed), starterPlugin, vegetables)
+			_, interrupted := plugin.WriteSetup(streams, path, []plugin.Plugin{starterPlugin, vegetables})
 
-			if textOf(t, existing) != existingText {
-				t.Fatalf("the file changed:\n%s", textOf(t, existing))
-			}
-			if _, err := os.Stat(missing); !os.IsNotExist(err) || problems || !strings.HasSuffix(output, "Nothing was written.\n") {
-				t.Fatalf("problems = %v, stat error = %v, output:\n%s", problems, err, output)
+			if _, err := os.Stat(path); !interrupted || !os.IsNotExist(err) || strings.Contains(output.String(), referenceStart) {
+				t.Fatalf("interrupted = %v, stat error = %v, output:\n%s", interrupted, err, output.String())
 			}
 		})
 	}
@@ -160,11 +209,17 @@ func TestSetupQuestionsWriteNothingWhenTheChangesAreNotAccepted(t *testing.T) {
 func TestSetupQuestionsKeepTheOrderOfThePluginsAndLeaveOnOnesTheyDoNotOffer(t *testing.T) {
 	path := existingConfiguration(t, "plugins = [\"sample\", \"pull_requests\"]\n")
 
-	output, _ := answer(t, path, typedAnswers("9", "2", "", "", "y"), starterPlugin, vegetables, sample)
+	questions := answering(t, tick(starterPlugin.name, vegetables.name), goOn(), write(true))
+
+	output, _ := answer(t, path, questions, starterPlugin, vegetables, sample)
 
 	expected := []string{sample.name, starterPlugin.name, vegetables.name}
-	if !slices.Equal(loaded(t, path).Plugins, expected) || !strings.Contains(output, "Type numbers from 1 to 2") || strings.Contains(output, sample.description.Adds) {
-		t.Fatalf("plugins = %v, expected %v, output:\n%s", loaded(t, path).Plugins, expected, output)
+	offered := []plugin.SetupOption{
+		{Value: starterPlugin.name, Label: starterPlugin.name + "   " + starterPlugin.description.Adds},
+		{Value: vegetables.name, Label: vegetables.name + "      " + vegetables.description.Adds},
+	}
+	if !slices.Equal(loaded(t, path).Plugins, expected) || !slices.Equal(questions.Offered, offered) || !slices.Equal(questions.Ticked, []string{starterPlugin.name}) {
+		t.Fatalf("plugins = %v, offered = %q, ticked = %v, output:\n%s", loaded(t, path).Plugins, questions.Offered, questions.Ticked, output)
 	}
 }
 
@@ -184,10 +239,12 @@ func TestSetupQuestionsDoNotAddARepositoryThatCannotBeUsedOrIsListed(t *testing.
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, existingText)
 
-			output, _ := answer(t, path, typedAnswers("", test.typed, ""), starterPlugin)
+			questions := answering(t, keepTicked(), add(test.typed), goOn())
 
-			if textOf(t, path) != existingText || !strings.Contains(output, test.expected) {
-				t.Fatalf("expected %q, file:\n%s\noutput:\n%s", test.expected, textOf(t, path), output)
+			output, _ := answer(t, path, questions, starterPlugin)
+
+			if textOf(t, path) != existingText || len(questions.Rejections) != 1 || !strings.Contains(questions.Rejections[0], test.expected) {
+				t.Fatalf("expected %q, rejections = %q, file:\n%s\noutput:\n%s", test.expected, questions.Rejections, textOf(t, path), output)
 			}
 		})
 	}
@@ -198,7 +255,7 @@ func TestSetupQuestionsReadARelativeDirectoryFromTheWorkingDirectory(t *testing.
 	t.Chdir(home)
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, typedAnswers("", "./storefront", "", "y"), starterPlugin)
+	output, _ := answer(t, path, answering(t, keepTicked(), add("./storefront"), goOn(), write(true)), starterPlugin)
 
 	expected := []string{"~/storefront", "acme/storefront"}
 	if !slices.Equal(writtenRepositories(loaded(t, path)), expected) {
@@ -216,7 +273,7 @@ func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	answer(t, link, typedAnswers("", "acme/reports", "", "y"), starterPlugin)
+	answer(t, link, answering(t, keepTicked(), add("acme/reports"), goOn(), write(true)), starterPlugin)
 
 	pointed, linkErr := os.Readlink(link)
 	info, err := os.Stat(target)
@@ -225,25 +282,21 @@ func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 	}
 }
 
-type readerFunc func([]byte) (int, error)
-
-func (read readerFunc) Read(buffer []byte) (int, error) { return read(buffer) }
-
 func TestSetupQuestionsLeaveAFileThatChangedWhileTheyWereAsked(t *testing.T) {
 	const changed = "# edited elsewhere\n"
 	for name, path := range map[string]string{"existing": existingConfiguration(t, existingText), "new": newConfigurationPath(t)} {
 		t.Run(name, func(t *testing.T) {
-			editElsewhere := readerFunc(func([]byte) (int, error) {
+			writeAfterEditingElsewhere := write(true)
+			writeAfterEditingElsewhere.Before = func() {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					return 0, err
+					t.Fatal(err)
 				}
 				if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
-					return 0, err
+					t.Fatal(err)
 				}
-				return 0, io.EOF
-			})
+			}
 
-			output, problems := answer(t, path, io.MultiReader(typedAnswers("", "acme/reports", ""), editElsewhere, typedAnswers("y")), starterPlugin)
+			output, problems := answer(t, path, answering(t, keepTicked(), add("acme/reports"), goOn(), writeAfterEditingElsewhere), starterPlugin)
 
 			if textOf(t, path) != changed || !problems || !strings.Contains(output, "Run opr --setup again") {
 				t.Fatalf("problems = %v, file:\n%s\noutput:\n%s", problems, textOf(t, path), output)
@@ -256,7 +309,7 @@ func TestSetupQuestionsSayWhatToChangeByHandWhenTheFileCannotBeEdited(t *testing
 	const text = "mcp = {}\n"
 	path := existingConfiguration(t, text)
 
-	output, _ := answer(t, path, typedAnswers("2", "", ""), starterPlugin, vegetables)
+	output, _ := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), goOn()), starterPlugin, vegetables)
 
 	if textOf(t, path) != text || !strings.Contains(output, "Could not edit "+path+" safely") || !strings.Contains(output, `make plugins read: plugins = ["pull_requests", "vegetables"]`) {
 		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
@@ -273,7 +326,7 @@ func TestSetupQuestionsDoNotReplaceAReadOnlyFileAndNameIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output, _ := answer(t, link, typedAnswers("", "acme/reports", "", "y"), starterPlugin)
+	output, _ := answer(t, link, answering(t, keepTicked(), add("acme/reports"), goOn()), starterPlugin)
 
 	resolved, err := filepath.EvalSymlinks(target)
 	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `Add "acme/reports"`) {
@@ -288,7 +341,7 @@ func TestSetupNamesTheTargetOfALinkToAFileThatDoesNotExist(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output, problems := answer(t, link, typedAnswers(""), starterPlugin)
+	output, problems := answer(t, link, answering(t), starterPlugin)
 
 	if !problems || !strings.Contains(output, "is a link to "+target+", which does not exist") {
 		t.Fatalf("problems = %v, output:\n%s", problems, output)
@@ -324,7 +377,7 @@ func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, "repositories = []\n")
 
-			output, _ := answer(t, path, typedAnswers("", test.typed, "", "y"), starterPlugin)
+			output, _ := answer(t, path, answering(t, keepTicked(), add(test.typed), goOn(), write(true)), starterPlugin)
 
 			if !slices.Equal(writtenRepositories(loaded(t, path)), []string{test.expected}) {
 				t.Fatalf("repositories = %v, expected %q, output:\n%s", writtenRepositories(loaded(t, path)), test.expected, output)
@@ -336,18 +389,24 @@ func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
 func TestSetupQuestionsReplaceAListedNameByItsClone(t *testing.T) {
 	_, directory := cloneInHome(t, "copy", "Acme/Storefront")
 	cases := map[string]struct {
-		text    string
-		answers []string
+		text  string
+		typed []string
 	}{
-		"listed in the file":   {existingText, []string{"", directory, "", "y"}},
-		"added just before it": {"repositories = []\n", []string{"", "acme/storefront", directory, "", "y"}},
+		"listed in the file":   {existingText, []string{directory}},
+		"added just before it": {"repositories = []\n", []string{"acme/storefront", directory}},
 	}
 
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, test.text)
 
-			output, _ := answer(t, path, typedAnswers(test.answers...), starterPlugin)
+			answers := []plugintest.SetupAnswer{keepTicked()}
+			for _, typed := range test.typed {
+				answers = append(answers, add(typed))
+			}
+			answers = append(answers, goOn(), write(true))
+
+			output, _ := answer(t, path, answering(t, answers...), starterPlugin)
 
 			if !slices.Equal(writtenRepositories(loaded(t, path)), []string{"~/copy"}) {
 				t.Fatalf("repositories = %v, output:\n%s", writtenRepositories(loaded(t, path)), output)
@@ -362,11 +421,14 @@ func TestSetupQuestionsGiveTheLineForACloneWithOnlyOtherRemotes(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, typedAnswers("", directory, ""), starterPlugin)
+	questions := answering(t, keepTicked(), add(directory), goOn())
 
+	answer(t, path, questions, starterPlugin)
+
+	rejected := strings.Join(questions.Rejections, "\n")
 	expected := `add this line to repositories in the file: { path = "` + directory + `", remote = "company" },`
-	if !strings.Contains(output, expected) || strings.Contains(output, "take it out") {
-		t.Fatalf("expected %q in:\n%s", expected, output)
+	if !strings.Contains(rejected, expected) || strings.Contains(rejected, "take it out") {
+		t.Fatalf("expected %q in:\n%s", expected, rejected)
 	}
 }
 
@@ -383,11 +445,16 @@ func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testi
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, test.text)
 
-			output, _ := answer(t, path, typedAnswers("1", "", "", "n"), starterPlugin)
+			var output strings.Builder
+			beforeWriting := ""
+			declineWriting := write(false)
+			declineWriting.Before = func() { beforeWriting = output.String() }
+			streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, tick(starterPlugin.name), goOn(), declineWriting)}
 
-			note := strings.Index(output, "so pull_requests has nothing to show")
-			if (note >= 0) != test.noted || note > strings.Index(output, "Write this to") {
-				t.Fatalf("output:\n%s", output)
+			plugin.WriteSetup(streams, path, []plugin.Plugin{starterPlugin})
+
+			if strings.Contains(beforeWriting, "so pull_requests has nothing to show") != test.noted {
+				t.Fatalf("output:\n%s", output.String())
 			}
 		})
 	}
@@ -396,7 +463,7 @@ func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testi
 func TestSetupQuestionsSayThatNothingTickedShowsNothing(t *testing.T) {
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, typedAnswers("1", "", "n"), starterPlugin)
+	output, _ := answer(t, path, answering(t, tick(), write(false)), starterPlugin)
 
 	if !strings.Contains(output, "opr will have nothing to show") {
 		t.Fatalf("output:\n%s", output)
@@ -416,7 +483,7 @@ func TestSetupQuestionsAreNotFollowedBySuggestionsToTurnOnPlugins(t *testing.T) 
 	advising := advisingOfferedPlugin{offeredPlugin: vegetables, advice: plugin.Finding{Severity: plugin.Suggestion, Text: "vegetables are ripe"}}
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, typedAnswers("", ""), starterPlugin, advising)
+	output, _ := answer(t, path, answering(t, keepTicked(), goOn()), starterPlugin, advising)
 
 	if strings.Contains(output, advising.advice.Text) || strings.Contains(output, "Plugins that are off") || !strings.Contains(output, "Every setting") {
 		t.Fatalf("output:\n%s", output)
