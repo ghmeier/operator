@@ -117,13 +117,19 @@ deadline=$((SECONDS + timeout_minutes * 60))
 
 while true; do
   # mergeable flips to UNKNOWN while GitHub recomputes merge state; only CONFLICTING is final.
-  if pr_fields=$(gh pr view "$pr_number" --json state,mergeable,headRefOid \
-    --jq '[.state, .mergeable, .headRefOid] | @tsv' 2>&1); then
-    IFS=$'\t' read -r pr_state mergeable head_sha <<<"$pr_fields"
+  if pr_fields=$(gh pr view "$pr_number" --json state,mergeable,headRefOid,headRefName \
+    --jq '[.state, .mergeable, .headRefOid, .headRefName] | @tsv' 2>&1); then
+    IFS=$'\t' read -r pr_state mergeable head_sha head_branch <<<"$pr_fields"
     case "$pr_state" in
       MERGED) finish merged 3 ;;
       CLOSED) finish closed 4 ;;
     esac
+    # For a while after a push, GitHub's API still describes the previous commit.
+    pushed_sha=$(git ls-remote origin "refs/heads/$head_branch" 2>/dev/null | cut -f1)
+    if [[ -n "$pushed_sha" && "$pushed_sha" != "$head_sha" ]] && ((SECONDS < deadline)); then
+      sleep "$poll_seconds"
+      continue
+    fi
     if [[ "$mergeable" == "CONFLICTING" ]]; then
       finish conflicting 5 "CI cannot start until PR #$pr_number stops conflicting with its base. Merge or rebase the base branch into the PR branch, resolve the conflicts, run python3 scripts/ship.py verify, and push. Tell the user if the conflicts are not mechanical."
     fi
