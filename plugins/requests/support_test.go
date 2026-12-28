@@ -23,7 +23,7 @@ var lastWeek = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 var exportBug = Request{
 	ID: "acme/storefront#12", URL: "https://example.test/storefront/issues/12", Key: "issue-12", KeyRepository: "acme/storefront", ShortID: "#12",
 	Repository: "acme/storefront", Title: "Export drops rows", Body: "The last page of the export is missing.",
-	Status: "open", Labels: []string{"billing", "urgent"}, Updated: lastWeek,
+	Status: "open", Owners: []string{"pat", "sam-example"}, Labels: []string{"billing", "urgent"}, Updated: lastWeek,
 }
 
 var darkMode = Request{

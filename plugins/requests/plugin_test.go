@@ -30,7 +30,7 @@ func TestBoardShowsEveryProvidersRequestsNewestFirst(t *testing.T) {
 	if newest < 0 || middle < newest || oldest < middle {
 		t.Fatalf("screen:\n%s", shown)
 	}
-	for _, expected := range []string{exportBug.ID, strings.Join(exportBug.Labels, ", "), retries.Status, retries.Type} {
+	for _, expected := range []string{exportBug.ID, strings.Join(exportBug.Owners, ", "), strings.Join(exportBug.Labels, ", "), retries.Status, retries.Type} {
 		if !strings.Contains(shown, expected) {
 			t.Errorf("expected %q on the screen:\n%s", expected, shown)
 		}
@@ -41,6 +41,7 @@ func TestControlSequencesAndLineBreaksInWhatATrackerSaysDoNotReachTheTerminal(t 
 	const sequence = "\x1b]0;x\a"
 	hostile := exportBug
 	hostile.Title, hostile.Type, hostile.Status, hostile.Labels = sequence+"two\n\nwords", sequence+"a\nbug", sequence+"still\nopen", []string{sequence + "top\nlabel"}
+	hostile.Owners = []string{sequence + "some\none"}
 	model := startedModel(t, map[string]*fakeProvider{"first": listing(hostile)})
 
 	board := model.View()
@@ -52,10 +53,21 @@ func TestControlSequencesAndLineBreaksInWhatATrackerSaysDoNotReachTheTerminal(t 
 			t.Errorf("screen: %q", shown)
 		}
 	}
-	for _, expected := range []string{"two words", "a bug", "still open", "top label"} {
+	for _, expected := range []string{"two words", "a bug", "still open", "some one", "top label"} {
 		if !strings.Contains(ansi.Strip(board), expected) {
 			t.Errorf("expected %q on one line:\n%s", expected, ansi.Strip(board))
 		}
+	}
+}
+
+func TestOwnerFilterOffersNoOwnerForRequestsNobodyOwns(t *testing.T) {
+	model := startedModel(t, map[string]*fakeProvider{"first": listing(exportBug, darkMode)})
+
+	plugintest.Press(t, model, "f", "5", "esc")
+
+	shown := screen(model)
+	if !strings.Contains(shown, exportBug.Title) || strings.Contains(shown, darkMode.Title) {
+		t.Fatalf("screen:\n%s", shown)
 	}
 }
 

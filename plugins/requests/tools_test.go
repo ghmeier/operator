@@ -2,6 +2,7 @@ package requests
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
@@ -26,7 +27,7 @@ func TestToolsListRequestsWithoutBodiesAndReadOneWithIts(t *testing.T) {
 	if err := json.Unmarshal([]byte(readText), &read); readFailed || err != nil {
 		t.Fatalf("read = %q, error = %v", readText, err)
 	}
-	if read.ID != exportBug.ID || read.Body != exportBug.Body {
+	if read.ID != exportBug.ID || read.Body != exportBug.Body || !slices.Equal(read.Owners, exportBug.Owners) {
 		t.Errorf("read = %+v", read)
 	}
 }

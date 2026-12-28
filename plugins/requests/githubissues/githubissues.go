@@ -78,6 +78,9 @@ type issue struct {
 	Labels []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
+	Assignees []struct {
+		Login string `json:"login"`
+	} `json:"assignees"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
@@ -102,7 +105,7 @@ func (provider *provider) Listings() []requests.Listing {
 
 func openIssues(source requests.Source) ([]requests.Request, error) {
 	repository := source.Repository
-	arguments := []string{"gh", "issue", "list", "-R", repository, "--state", "open", "--limit", listingLimit, "--json", "number,title,body,url,labels,updatedAt"}
+	arguments := []string{"gh", "issue", "list", "-R", repository, "--state", "open", "--limit", listingLimit, "--json", "number,title,body,url,assignees,labels,updatedAt"}
 	if source.Search != "" {
 		arguments = append(arguments, "--search", source.Search)
 	}
@@ -116,6 +119,10 @@ func openIssues(source requests.Source) ([]requests.Request, error) {
 	}
 	listed := make([]requests.Request, len(issues))
 	for index, found := range issues {
+		var owners []string
+		for _, assignee := range found.Assignees {
+			owners = append(owners, assignee.Login)
+		}
 		var labels []string
 		for _, label := range found.Labels {
 			labels = append(labels, label.Name)
@@ -130,6 +137,7 @@ func openIssues(source requests.Source) ([]requests.Request, error) {
 			Title:         found.Title,
 			Body:          found.Body,
 			Status:        "open",
+			Owners:        owners,
 			Labels:        labels,
 			Updated:       found.UpdatedAt,
 		}

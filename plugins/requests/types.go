@@ -17,6 +17,7 @@ type Request struct {
 	Body          string
 	Type          string
 	Status        string
+	Owners        []string
 	Labels        []string
 	Updated       time.Time
 }
