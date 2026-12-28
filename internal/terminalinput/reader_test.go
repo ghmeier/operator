@@ -28,21 +28,21 @@ type recorder struct {
 	keys        []string
 }
 
-func (r *recorder) Init() tea.Cmd { return nil }
+func (events *recorder) Init() tea.Cmd { return nil }
 
-func (r *recorder) View() string { return "" }
+func (events *recorder) View() string { return "" }
 
-func (r *recorder) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+func (events *recorder) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := message.(type) {
 	case tea.MouseMsg:
-		r.mouseEvents++
+		events.mouseEvents++
 	case tea.KeyMsg:
 		if message.Type == tea.KeyEnter {
-			return r, tea.Quit
+			return events, tea.Quit
 		}
-		r.keys = append(r.keys, message.String())
+		events.keys = append(events.keys, message.String())
 	}
-	return r, nil
+	return events, nil
 }
 
 func TestReaderDeliversEveryEventOfAFastScrollAsAMouseMessage(t *testing.T) {
@@ -72,6 +72,7 @@ func TestReaderEndsAReadOnAWholeSequence(t *testing.T) {
 		later   string
 	}{
 		{name: "a short read ending in escape does not wait", limit: 16, written: "a\x1b"},
+		{name: "a short read ending in alt+[ does not wait", limit: 16, written: "a\x1b["},
 		{name: "a cut character", limit: 4, written: "abcé"},
 		{name: "a cut arrow key", limit: 3, written: "ab\x1b[A"},
 		{name: "a mouse event that is still arriving", limit: 16, written: "\x1b[<64;4", later: "0;9M"},
