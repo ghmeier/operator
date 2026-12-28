@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: After the refactor pass of setup-form-repositories, have the config edits reviewed, try it in a terminal, and open the pull request.
+next_step: The user merges the pull request from setup-form-repositories; then set this plan to completed.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
