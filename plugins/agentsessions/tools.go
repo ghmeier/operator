@@ -44,7 +44,7 @@ func tools(provider Provider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
-			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each works on (works_on), the pull requests each has mentioned (pull_requests), which does not mean it works on them, the documents, as the agent plans board names them, and, when the provider knows them, its page and its last reply. A session that stopped at its usage limit has limited true and, when known, limited_until.",
+			Description: "Lists the live agent sessions: id, provider, name, repository, branch, status, when each was last active, the pull requests each is recorded as working on (works_on), the pull requests each has mentioned (pull_requests), which does not mean it works on them, the documents, as the agent plans board names them, and, when the provider knows them, its page and its last reply. A session on a pull request's branch works on it too, even when works_on does not list it; the Session cell of list_pull_requests counts both. A session that stopped at its usage limit has limited true and, when known, limited_until.",
 			ReadOnly:    true,
 			Run: func(plugin.ToolCall) plugin.ToolResult {
 				return plugin.ToolResult{Command: func() (any, error) { return listSessions(provider) }}
