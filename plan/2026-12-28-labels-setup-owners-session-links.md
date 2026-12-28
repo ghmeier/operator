@@ -1,10 +1,9 @@
 ---
 title: Labels that stay, a setup form, request owners, and tighter session links
-status: active
+status: completed
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: The user merges the pull request from setup-form-repositories; then set this plan to completed.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links

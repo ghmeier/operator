@@ -11,8 +11,8 @@ updated: 2026-12-28
 
 ## Context
 
-`plan/2026-12-28-labels-setup-owners-session-links.md`: five things the user noticed while using opr. Pull requests #114 to #118 are
-merged. #119, the repository list in setup, waits for the user.
+`plan/2026-12-28-labels-setup-owners-session-links.md`: five things the user noticed while using opr. Pull requests #114 to #119 are
+merged.
 
 ## Done
 
@@ -27,7 +27,6 @@ merged. #119, the repository list in setup, waits for the user.
 
 ## Next steps
 
-- After #119 merges, set the plan to `completed` and this handoff to `closed`.
 - `ase` could report `pr-link` records, so that sessions on other devices follow the same rule. A change in agent-session.
 - `pr-link` records older than the last 2 MiB of a transcript are missed: 139 of 449 over 30 days.
 
