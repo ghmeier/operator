@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: Review step 4 (setup-form-questions) when its implementer reports, then step 5 from step 4.
+next_step: Try step 4 in a terminal after its refactor pass, then step 5 from it. scroll-does-not-switch-tabs is with an implementer.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
