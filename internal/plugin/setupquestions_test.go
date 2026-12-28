@@ -57,9 +57,12 @@ func newConfigurationPath(t *testing.T) string {
 }
 
 const (
-	pluginsQuestion    = "What should opr show?"
-	repositoryQuestion = "Add a repository:"
-	writeQuestion      = "Write this to "
+	pluginsQuestion      = "What should opr show?"
+	repositoriesQuestion = "Which repositories should opr use?"
+	firstQuestion        = "Add a repository?"
+	anotherQuestion      = "Add another repository?"
+	repositoryQuestion   = "Add a repository:"
+	writeQuestion        = "Write this to "
 )
 
 func answering(t *testing.T, answers ...plugintest.SetupAnswer) *plugintest.SetupQuestions {
@@ -73,6 +76,22 @@ func keepTicked() plugintest.SetupAnswer {
 func tick(names ...string) plugintest.SetupAnswer {
 	return plugintest.SetupAnswer{Question: pluginsQuestion, Answer: append([]string{}, names...)}
 }
+
+func keepListed() plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: repositoriesQuestion}
+}
+
+func tickRepositories(written ...string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: repositoriesQuestion, Answer: append([]string{}, written...)}
+}
+
+func addFirst() plugintest.SetupAnswer { return plugintest.SetupAnswer{Question: firstQuestion} }
+
+func addAnother() plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: anotherQuestion, Answer: true}
+}
+
+func noMore() plugintest.SetupAnswer { return plugintest.SetupAnswer{Question: anotherQuestion} }
 
 func add(typed string) plugintest.SetupAnswer {
 	return plugintest.SetupAnswer{Question: repositoryQuestion, Answer: typed}
@@ -117,10 +136,17 @@ func writtenRepositories(file *config.File) []string {
 	return written
 }
 
+func isolatedHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(home)
+	return home
+}
+
 func cloneInHome(t *testing.T, name, repository string) (home, directory string) {
 	t.Helper()
-	home = t.TempDir()
-	t.Setenv("HOME", home)
+	home = isolatedHome(t)
 	directory = plugintest.Clone(t, filepath.Join(home, name))
 	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"origin": "git@example.test:" + repository}})
 	return home, directory
@@ -130,7 +156,7 @@ func TestSetupQuestionsWriteTheAnswersIntoANewFile(t *testing.T) {
 	_, directory := cloneInHome(t, "storefront", "acme/storefront")
 	path := newConfigurationPath(t)
 
-	output, problems := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), add(directory), add("acme/reports"), goOn(), write(true)), starterPlugin, vegetables)
+	output, problems := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), addFirst(), add(directory), addAnother(), add("acme/reports"), noMore(), write(true)), starterPlugin, vegetables)
 
 	file := loaded(t, path)
 	if problems || !slices.Equal(file.Plugins, []string{starterPlugin.name, vegetables.name}) || !slices.Equal(writtenRepositories(file), []string{"~/storefront", "acme/reports"}) || file.MCP.Address == "" {
@@ -142,19 +168,33 @@ func TestSetupQuestionsWriteTheAnswersIntoANewFile(t *testing.T) {
 }
 
 func TestSetupQuestionsSayThatTheExampleRepositoryGoes(t *testing.T) {
-	path := existingConfiguration(t, config.Starter())
+	isolatedHome(t)
+	cases := map[string]struct {
+		text    string
+		answers []plugintest.SetupAnswer
+	}{
+		"alone, with no plugin that reads it": {config.Starter(), []plugintest.SetupAnswer{tick()}},
+		"beside another entry":                {"repositories = [\"" + config.PlaceholderRepository + "\", \"acme/reports\"]\n", []plugintest.SetupAnswer{tick(starterPlugin.name), keepListed(), noMore()}},
+	}
 
-	output, _ := answer(t, path, answering(t, tick(), write(false)), starterPlugin, vegetables)
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
 
-	if !strings.Contains(output, "Remove the example repository: "+config.PlaceholderRepository) {
-		t.Fatalf("output:\n%s", output)
+			output, _ := answer(t, path, answering(t, append(test.answers, write(true))...), starterPlugin)
+
+			if !strings.Contains(output, "Remove the example repository: "+config.PlaceholderRepository) || slices.Contains(writtenRepositories(loaded(t, path)), config.PlaceholderRepository) {
+				t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+			}
+		})
 	}
 }
 
 func TestSetupQuestionsLeaveAFileAloneAndAskNothingToWriteWhenEveryAnswerIsTheDefault(t *testing.T) {
+	isolatedHome(t)
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, answering(t, keepTicked(), goOn()), starterPlugin, vegetables)
+	output, _ := answer(t, path, answering(t, keepTicked(), keepListed(), noMore()), starterPlugin, vegetables)
 
 	if textOf(t, path) != existingText {
 		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
@@ -162,14 +202,13 @@ func TestSetupQuestionsLeaveAFileAloneAndAskNothingToWriteWhenEveryAnswerIsTheDe
 }
 
 func TestSetupQuestionsWriteNothingWhenTheChangesAreNotAccepted(t *testing.T) {
+	isolatedHome(t)
 	existing := existingConfiguration(t, existingText)
 	missing := newConfigurationPath(t)
-	declined := func() *plugintest.SetupQuestions {
-		return answering(t, tick(starterPlugin.name, vegetables.name), goOn(), write(false))
-	}
+	both := tick(starterPlugin.name, vegetables.name)
 
-	answer(t, existing, declined(), starterPlugin, vegetables)
-	output, problems := answer(t, missing, declined(), starterPlugin, vegetables)
+	answer(t, existing, answering(t, both, keepListed(), noMore(), write(false)), starterPlugin, vegetables)
+	output, problems := answer(t, missing, answering(t, both, addFirst(), goOn(), write(false)), starterPlugin, vegetables)
 
 	if textOf(t, existing) != existingText {
 		t.Fatalf("the file changed:\n%s", textOf(t, existing))
@@ -180,6 +219,7 @@ func TestSetupQuestionsWriteNothingWhenTheChangesAreNotAccepted(t *testing.T) {
 }
 
 func TestSetupQuestionsWriteNothingWhenOneIsInterrupted(t *testing.T) {
+	isolatedHome(t)
 	interrupt := func(answer plugintest.SetupAnswer) plugintest.SetupAnswer {
 		answer.Answer = plugin.ErrSetupInterrupted
 		return answer
@@ -187,8 +227,8 @@ func TestSetupQuestionsWriteNothingWhenOneIsInterrupted(t *testing.T) {
 	both := tick(starterPlugin.name, vegetables.name)
 	cases := map[string][]plugintest.SetupAnswer{
 		"the plugins":      {interrupt(both)},
-		"a repository":     {both, interrupt(goOn())},
-		"writing the file": {both, goOn(), interrupt(write(true))},
+		"a repository":     {both, addFirst(), interrupt(goOn())},
+		"writing the file": {both, addFirst(), goOn(), interrupt(write(true))},
 	}
 
 	for name, answers := range cases {
@@ -207,9 +247,10 @@ func TestSetupQuestionsWriteNothingWhenOneIsInterrupted(t *testing.T) {
 }
 
 func TestSetupQuestionsKeepTheOrderOfThePluginsAndLeaveOnOnesTheyDoNotOffer(t *testing.T) {
+	isolatedHome(t)
 	path := existingConfiguration(t, "plugins = [\"sample\", \"pull_requests\"]\n")
 
-	questions := answering(t, tick(starterPlugin.name, vegetables.name), goOn(), write(true))
+	questions := answering(t, tick(starterPlugin.name, vegetables.name), addFirst(), goOn(), write(true))
 
 	output, _ := answer(t, path, questions, starterPlugin, vegetables, sample)
 
@@ -224,6 +265,7 @@ func TestSetupQuestionsKeepTheOrderOfThePluginsAndLeaveOnOnesTheyDoNotOffer(t *t
 }
 
 func TestSetupQuestionsDoNotAddARepositoryThatCannotBeUsedOrIsListed(t *testing.T) {
+	isolatedHome(t)
 	missing := filepath.Join(t.TempDir(), "missing")
 	cases := map[string]struct {
 		typed    string
@@ -239,7 +281,7 @@ func TestSetupQuestionsDoNotAddARepositoryThatCannotBeUsedOrIsListed(t *testing.
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, existingText)
 
-			questions := answering(t, keepTicked(), add(test.typed), goOn())
+			questions := answering(t, keepTicked(), keepListed(), addAnother(), add(test.typed), goOn())
 
 			output, _ := answer(t, path, questions, starterPlugin)
 
@@ -255,7 +297,7 @@ func TestSetupQuestionsReadARelativeDirectoryFromTheWorkingDirectory(t *testing.
 	t.Chdir(home)
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, answering(t, keepTicked(), add("./storefront"), goOn(), write(true)), starterPlugin)
+	output, _ := answer(t, path, answering(t, keepTicked(), keepListed(), addAnother(), add("./storefront"), noMore(), write(true)), starterPlugin)
 
 	expected := []string{"~/storefront", "acme/storefront"}
 	if !slices.Equal(writtenRepositories(loaded(t, path)), expected) {
@@ -264,6 +306,7 @@ func TestSetupQuestionsReadARelativeDirectoryFromTheWorkingDirectory(t *testing.
 }
 
 func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
+	isolatedHome(t)
 	target := existingConfiguration(t, existingText)
 	if err := os.Chmod(target, 0o640); err != nil {
 		t.Fatal(err)
@@ -273,7 +316,7 @@ func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	answer(t, link, answering(t, keepTicked(), add("acme/reports"), goOn(), write(true)), starterPlugin)
+	answer(t, link, answering(t, keepTicked(), keepListed(), addAnother(), add("acme/reports"), noMore(), write(true)), starterPlugin)
 
 	pointed, linkErr := os.Readlink(link)
 	info, err := os.Stat(target)
@@ -283,9 +326,18 @@ func TestSetupQuestionsKeepALinkedFileALinkWithItsMode(t *testing.T) {
 }
 
 func TestSetupQuestionsLeaveAFileThatChangedWhileTheyWereAsked(t *testing.T) {
+	isolatedHome(t)
 	const changed = "# edited elsewhere\n"
-	for name, path := range map[string]string{"existing": existingConfiguration(t, existingText), "new": newConfigurationPath(t)} {
+	cases := map[string]struct {
+		path         string
+		repositories []plugintest.SetupAnswer
+	}{
+		"existing": {existingConfiguration(t, existingText), []plugintest.SetupAnswer{keepListed(), addAnother()}},
+		"new":      {newConfigurationPath(t), []plugintest.SetupAnswer{addFirst()}},
+	}
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
+			path := test.path
 			writeAfterEditingElsewhere := write(true)
 			writeAfterEditingElsewhere.Before = func() {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -296,7 +348,10 @@ func TestSetupQuestionsLeaveAFileThatChangedWhileTheyWereAsked(t *testing.T) {
 				}
 			}
 
-			output, problems := answer(t, path, answering(t, keepTicked(), add("acme/reports"), goOn(), writeAfterEditingElsewhere), starterPlugin)
+			answers := append([]plugintest.SetupAnswer{keepTicked()}, test.repositories...)
+			answers = append(answers, add("acme/reports"), noMore(), writeAfterEditingElsewhere)
+
+			output, problems := answer(t, path, answering(t, answers...), starterPlugin)
 
 			if textOf(t, path) != changed || !problems || !strings.Contains(output, "Run opr --setup again") {
 				t.Fatalf("problems = %v, file:\n%s\noutput:\n%s", problems, textOf(t, path), output)
@@ -306,10 +361,11 @@ func TestSetupQuestionsLeaveAFileThatChangedWhileTheyWereAsked(t *testing.T) {
 }
 
 func TestSetupQuestionsSayWhatToChangeByHandWhenTheFileCannotBeEdited(t *testing.T) {
+	isolatedHome(t)
 	const text = "mcp = {}\n"
 	path := existingConfiguration(t, text)
 
-	output, _ := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), goOn()), starterPlugin, vegetables)
+	output, _ := answer(t, path, answering(t, tick(starterPlugin.name, vegetables.name), addFirst(), goOn()), starterPlugin, vegetables)
 
 	if textOf(t, path) != text || !strings.Contains(output, "Could not edit "+path+" safely") || !strings.Contains(output, `make plugins read: plugins = ["pull_requests", "vegetables"]`) {
 		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
@@ -317,6 +373,7 @@ func TestSetupQuestionsSayWhatToChangeByHandWhenTheFileCannotBeEdited(t *testing
 }
 
 func TestSetupQuestionsDoNotReplaceAReadOnlyFileAndNameIt(t *testing.T) {
+	isolatedHome(t)
 	target := existingConfiguration(t, existingText)
 	if err := os.Chmod(target, 0o400); err != nil {
 		t.Fatal(err)
@@ -326,10 +383,10 @@ func TestSetupQuestionsDoNotReplaceAReadOnlyFileAndNameIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output, _ := answer(t, link, answering(t, keepTicked(), add("acme/reports"), goOn()), starterPlugin)
+	output, _ := answer(t, link, answering(t, keepTicked(), keepListed(), addAnother(), add("acme/reports"), noMore()), starterPlugin)
 
 	resolved, err := filepath.EvalSymlinks(target)
-	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `Add "acme/reports"`) {
+	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `repositories = ["acme/storefront", "acme/reports"]`) {
 		t.Fatalf("error = %v, file:\n%s\noutput:\n%s", err, textOf(t, target), output)
 	}
 }
@@ -349,9 +406,7 @@ func TestSetupNamesTheTargetOfALinkToAFileThatDoesNotExist(t *testing.T) {
 }
 
 func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Chdir(home)
+	home := isolatedHome(t)
 	spaced := plugintest.Clone(t, filepath.Join(home, "my store"))
 	relative := plugintest.Clone(t, filepath.Join(home, "git", "fork"))
 	plugintest.ReplaceRemotes(t, map[string]map[string]string{
@@ -377,7 +432,7 @@ func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, "repositories = []\n")
 
-			output, _ := answer(t, path, answering(t, keepTicked(), add(test.typed), goOn(), write(true)), starterPlugin)
+			output, _ := answer(t, path, answering(t, keepTicked(), keepListed(), addAnother(), add(test.typed), noMore(), write(true)), starterPlugin)
 
 			if !slices.Equal(writtenRepositories(loaded(t, path)), []string{test.expected}) {
 				t.Fatalf("repositories = %v, expected %q, output:\n%s", writtenRepositories(loaded(t, path)), test.expected, output)
@@ -389,22 +444,19 @@ func TestSetupQuestionsReadARepositoryInTheFormsItIsPasted(t *testing.T) {
 func TestSetupQuestionsReplaceAListedNameByItsClone(t *testing.T) {
 	_, directory := cloneInHome(t, "copy", "Acme/Storefront")
 	cases := map[string]struct {
-		text  string
-		typed []string
+		text    string
+		answers []plugintest.SetupAnswer
 	}{
-		"listed in the file":   {existingText, []string{directory}},
-		"added just before it": {"repositories = []\n", []string{"acme/storefront", directory}},
+		"listed in the file":   {existingText, []plugintest.SetupAnswer{keepListed(), addAnother(), add(directory)}},
+		"added just before it": {"repositories = []\n", []plugintest.SetupAnswer{addFirst(), add("acme/storefront"), addAnother(), add(directory)}},
 	}
 
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := existingConfiguration(t, test.text)
 
-			answers := []plugintest.SetupAnswer{keepTicked()}
-			for _, typed := range test.typed {
-				answers = append(answers, add(typed))
-			}
-			answers = append(answers, goOn(), write(true))
+			answers := append([]plugintest.SetupAnswer{keepTicked()}, test.answers...)
+			answers = append(answers, noMore(), write(true))
 
 			output, _ := answer(t, path, answering(t, answers...), starterPlugin)
 
@@ -415,13 +467,130 @@ func TestSetupQuestionsReplaceAListedNameByItsClone(t *testing.T) {
 	}
 }
 
+func TestSetupQuestionsOfferTheMainClonesBesideTheListedOnes(t *testing.T) {
+	home := isolatedHome(t)
+	clones := filepath.Join(home, "git")
+	listed := plugintest.Clone(t, filepath.Join(clones, "storefront"))
+	neighbor := plugintest.Clone(t, filepath.Join(clones, "reports"))
+	secondOfListed := plugintest.Clone(t, filepath.Join(clones, "storefront-copy"))
+	secondOfNeighbor := plugintest.Clone(t, filepath.Join(clones, "reports-copy"))
+	hidden := plugintest.Clone(t, filepath.Join(clones, ".cache"))
+	worktree := filepath.Join(clones, "billing-worktree")
+	if err := os.MkdirAll(worktree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	remote := func(repository string) map[string]string {
+		return map[string]string{"origin": "git@example.test:" + repository}
+	}
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{
+		listed:           remote("acme/storefront"),
+		neighbor:         remote("acme/reports"),
+		secondOfListed:   remote("acme/storefront"),
+		secondOfNeighbor: remote("acme/reports"),
+		hidden:           remote("acme/cache"),
+		worktree:         remote("acme/billing"),
+	})
+	path := existingConfiguration(t, "repositories = [\"~/git/storefront\"]\n")
+
+	questions := answering(t, keepTicked(), keepListed(), noMore())
+
+	output, _ := answer(t, path, questions, starterPlugin)
+
+	var offered []string
+	for _, option := range questions.Offered {
+		offered = append(offered, option.Value)
+	}
+	expected := []string{"~/git/storefront", "~/git/reports"}
+	if !slices.Equal(offered, expected) || !slices.Equal(questions.Ticked, expected[:1]) {
+		t.Fatalf("offered = %v, ticked = %v, output:\n%s", offered, questions.Ticked, output)
+	}
+}
+
+func TestSetupQuestionsRemoveOnlyTheEntryThatIsUnticked(t *testing.T) {
+	home := isolatedHome(t)
+	directory := plugintest.Clone(t, filepath.Join(home, "git", "three"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {
+		"origin":  "git@example.test:acme/three",
+		"company": "git@example.test:company/three",
+	}})
+	const head = "# mine\nplugins = [\"pull_requests\"]\nrepositories = [\n"
+	const tail = "]\nimages = \"off\"\n"
+	const plain = "  \"~/git/three\",\n"
+	const table = "  { path = \"~/git/three\", remote = \"company\" },\n"
+	cases := map[string]struct {
+		text     string
+		ticked   string
+		expected string
+		removed  string
+	}{
+		"a name":                         {head + "  \"acme/reports\", # weekly\n  \"acme/storefront\",\n" + tail, "acme/reports", head + "  \"acme/reports\", # weekly\n" + tail, "acme/storefront"},
+		"a clone with a named remote":    {head + table + plain + tail, "~/git/three", head + plain + tail, "~/git/three (remote company)"},
+		"a clone without a named remote": {head + table + plain + tail, `{ path = "~/git/three", remote = "company" }`, head + table + tail, "~/git/three"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
+
+			output, _ := answer(t, path, answering(t, keepTicked(), tickRepositories(test.ticked), noMore(), write(true)), starterPlugin)
+
+			if textOf(t, path) != test.expected || !strings.Contains(output, "Remove repositories: "+test.removed+"\n") {
+				t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+			}
+		})
+	}
+}
+
+func TestSetupQuestionsWriteARepositoryAsItIsTyped(t *testing.T) {
+	home, directory := cloneInHome(t, "copy", "acme/storefront")
+	neighbor := plugintest.Clone(t, filepath.Join(home, "git", "reports"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{
+		directory: {"origin": "git@example.test:acme/storefront"},
+		neighbor:  {"origin": "git@example.test:acme/reports"},
+	})
+	const listedClone = "repositories = [\n  { path = \"~/copy\", remote = \"origin\" },\n]\n"
+	cases := map[string]struct {
+		text     string
+		ticked   []string
+		typed    string
+		expected []string
+		written  bool
+	}{
+		"an unticked entry as it is written":   {existingText, nil, "acme/storefront", []string{"acme/storefront"}, false},
+		"an unticked entry in other letters":   {existingText, nil, "ACME/Storefront", []string{"ACME/Storefront"}, true},
+		"an unticked name by its clone":        {existingText, nil, directory, []string{"~/copy"}, true},
+		"an unticked clone by its name":        {listedClone, nil, "acme/storefront", []string{"acme/storefront"}, true},
+		"an offered clone that was not ticked": {existingText, []string{"acme/storefront"}, "acme/reports", []string{"acme/reports", "acme/storefront"}, true},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
+
+			answers := []plugintest.SetupAnswer{keepTicked(), tickRepositories(test.ticked...), addAnother(), add(test.typed), noMore()}
+			if test.written {
+				answers = append(answers, write(true))
+			}
+
+			output, _ := answer(t, path, answering(t, answers...), starterPlugin)
+
+			if !slices.Equal(writtenRepositories(loaded(t, path)), test.expected) {
+				t.Fatalf("repositories = %v, expected %v, output:\n%s", writtenRepositories(loaded(t, path)), test.expected, output)
+			}
+		})
+	}
+}
+
 func TestSetupQuestionsGiveTheLineForACloneWithOnlyOtherRemotes(t *testing.T) {
 	directory := plugintest.Clone(t, filepath.Join(t.TempDir(), "storefront"))
 	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {"company": "git@example.test:acme/storefront"}})
-	t.Setenv("HOME", t.TempDir())
+	isolatedHome(t)
 	path := existingConfiguration(t, existingText)
 
-	questions := answering(t, keepTicked(), add(directory), goOn())
+	questions := answering(t, keepTicked(), keepListed(), addAnother(), add(directory), goOn())
 
 	answer(t, path, questions, starterPlugin)
 
@@ -433,12 +602,16 @@ func TestSetupQuestionsGiveTheLineForACloneWithOnlyOtherRemotes(t *testing.T) {
 }
 
 func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testing.T) {
+	isolatedHome(t)
+	none := []plugintest.SetupAnswer{addFirst(), goOn()}
 	cases := map[string]struct {
-		text  string
-		noted bool
+		text    string
+		answers []plugintest.SetupAnswer
+		noted   bool
 	}{
-		"none listed":        {"plugins = []\n", true},
-		"the plugin has own": {"plugins = []\n[github]\nrepositories = [\"acme/reports\"]\n", false},
+		"none listed":        {"plugins = []\n", none, true},
+		"every one unticked": {"plugins = []\nrepositories = [\"acme/storefront\"]\n", []plugintest.SetupAnswer{tickRepositories(), noMore()}, true},
+		"the plugin has own": {"plugins = []\n[github]\nrepositories = [\"acme/reports\"]\n", none, false},
 	}
 
 	for name, test := range cases {
@@ -449,7 +622,8 @@ func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testi
 			beforeWriting := ""
 			declineWriting := write(false)
 			declineWriting.Before = func() { beforeWriting = output.String() }
-			streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, tick(starterPlugin.name), goOn(), declineWriting)}
+			answers := append([]plugintest.SetupAnswer{tick(starterPlugin.name)}, test.answers...)
+			streams := plugin.SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, append(answers, declineWriting)...)}
 
 			plugin.WriteSetup(streams, path, []plugin.Plugin{starterPlugin})
 
@@ -461,6 +635,7 @@ func TestSetupQuestionsSayBeforeWritingThatAPluginHasNoRepositoryToShow(t *testi
 }
 
 func TestSetupQuestionsSayThatNothingTickedShowsNothing(t *testing.T) {
+	isolatedHome(t)
 	path := existingConfiguration(t, existingText)
 
 	output, _ := answer(t, path, answering(t, tick(), write(false)), starterPlugin)
@@ -480,10 +655,11 @@ func (advising advisingOfferedPlugin) Advice() []plugin.Finding {
 }
 
 func TestSetupQuestionsAreNotFollowedBySuggestionsToTurnOnPlugins(t *testing.T) {
+	isolatedHome(t)
 	advising := advisingOfferedPlugin{offeredPlugin: vegetables, advice: plugin.Finding{Severity: plugin.Suggestion, Text: "vegetables are ripe"}}
 	path := existingConfiguration(t, existingText)
 
-	output, _ := answer(t, path, answering(t, keepTicked(), goOn()), starterPlugin, advising)
+	output, _ := answer(t, path, answering(t, keepTicked(), keepListed(), noMore()), starterPlugin, advising)
 
 	if strings.Contains(output, advising.advice.Text) || strings.Contains(output, "Plugins that are off") || !strings.Contains(output, "Every setting") {
 		t.Fatalf("output:\n%s", output)

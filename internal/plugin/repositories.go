@@ -55,6 +55,7 @@ type sharedRepository struct {
 	name      string
 	directory string
 	remote    string
+	entry     config.RepositoryEntry
 }
 
 type leftOutDirectory struct {
@@ -95,21 +96,28 @@ func (host *Host) Checkouts() Checkouts {
 	return checkouts
 }
 
-func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
+func (host *Host) readEntries(entries []config.RepositoryEntry, atOnce int) ([]sharedRepository, []*leftOutDirectory) {
 	read := make([]sharedRepository, len(entries))
 	leftOut := make([]*leftOutDirectory, len(entries))
+	slots := make(chan struct{}, atOnce)
 	var group sync.WaitGroup
 	for index, entry := range entries {
 		if entry.Directory == "" {
-			read[index] = sharedRepository{written: entry.Name, name: entry.Name}
+			read[index] = sharedRepository{written: entry.Name, name: entry.Name, entry: entry}
 			continue
 		}
+		slots <- struct{}{}
 		group.Go(func() {
+			defer func() { <-slots }()
 			read[index], leftOut[index] = host.readDirectory(entry)
 		})
 	}
 	group.Wait()
+	return read, leftOut
+}
 
+func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
+	read, leftOut := host.readEntries(entries, len(entries))
 	var failures []error
 	for index, repository := range read {
 		if leftOut[index] != nil {
@@ -229,7 +237,7 @@ func inspectDirectory(ctx context.Context, directory string, entry config.Reposi
 	if !readable {
 		return leftOut(fmt.Sprintf("the address of the %s remote does not end in an owner and a name", remote), "Set remote to another remote, or list the repository as \"owner/name\".", "Type owner/name instead.")
 	}
-	return sharedRepository{written: entry.Directory, name: name, directory: directory, remote: remote}, nil
+	return sharedRepository{written: entry.Directory, name: name, directory: directory, remote: remote, entry: entry}, nil
 }
 
 func (host *Host) directoriesCheck() (Check, bool) {

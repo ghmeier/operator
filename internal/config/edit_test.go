@@ -6,8 +6,20 @@ import (
 	"testing"
 )
 
+func entries(written ...string) []RepositoryEntry {
+	listed := []RepositoryEntry{}
+	for _, text := range written {
+		entry, _ := RepositoryFromText(text)
+		listed = append(listed, entry)
+	}
+	return listed
+}
+
+var billing = RepositoryEntry{Directory: "~/work/billing", Remote: "company"}
+
 func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 	const address = "127.0.0.1:7341"
+	const twoRemotes = "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n  \"~/work/billing\",\n]\n"
 	cases := map[string]struct {
 		text     string
 		changes  Changes
@@ -15,58 +27,98 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 	}{
 		"a one line list with a comment": {
 			text:     "repositories = [\"a/one\"]  # mine\n",
-			changes:  Changes{Repositories: []string{"b/two", "b/three"}},
+			changes:  Changes{Repositories: entries("a/one", "b/two", "b/three")},
 			expected: "repositories = [\"b/two\", \"b/three\", \"a/one\"]  # mine\n",
 		},
 		"an empty list": {
 			text:     "repositories = []\n",
-			changes:  Changes{Repositories: []string{"b/two"}},
+			changes:  Changes{Repositories: entries("b/two")},
 			expected: "repositories = [\"b/two\"]\n",
 		},
 		"a list over several lines with comments": {
 			text:     "repositories = [ # mine\n    \"a/one\", # first\n    # \"a/two\",\n]\nimages = \"off\"\n",
-			changes:  Changes{Repositories: []string{"b/two", "~/git/three"}},
+			changes:  Changes{Repositories: entries("a/one", "b/two", "~/git/three")},
 			expected: "repositories = [ # mine\n    \"b/two\",\n    \"~/git/three\",\n    \"a/one\", # first\n    # \"a/two\",\n]\nimages = \"off\"\n",
 		},
 		"a list that starts on the line of its bracket": {
 			text:     "repositories = [\"a/one\",\n  \"a/two\"]\n",
-			changes:  Changes{Repositories: []string{"b/two"}},
+			changes:  Changes{Repositories: entries("a/one", "a/two", "b/two")},
 			expected: "repositories = [\n  \"b/two\",\n  \"a/one\",\n  \"a/two\"]\n",
 		},
 		"entries that are tables": {
 			text:     "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
-			changes:  Changes{Repositories: []string{"b/two"}},
+			changes:  Changes{Repositories: append(entries("b/two"), billing)},
 			expected: "repositories = [\n  \"b/two\",\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
 		},
 		"the placeholder alone": {
 			text:     "repositories = [\"your-organization/your-repository\"] # change me\n",
-			changes:  Changes{Repositories: []string{"b/two"}},
+			changes:  Changes{Repositories: entries("b/two")},
 			expected: "repositories = [\"b/two\"] # change me\n",
 		},
 		"the placeholder with nothing to add": {
 			text:     "repositories = [\"your-organization/your-repository\"]\n",
-			changes:  Changes{},
+			changes:  Changes{Repositories: entries()},
 			expected: "repositories = []\n",
+		},
+		"the placeholder beside another entry": {
+			text:     "repositories = [\"your-organization/your-repository\", \"a/one\"]\n",
+			changes:  Changes{Repositories: entries("a/one")},
+			expected: "repositories = [\"a/one\"]\n",
 		},
 		"missing keys": {
 			text:     "# notes\n[editor]\nname = \"Editor\"\n",
-			changes:  Changes{Plugins: []string{"pull_requests"}, Repositories: []string{"b/two"}},
+			changes:  Changes{Plugins: []string{"pull_requests"}, Repositories: entries("b/two")},
 			expected: "plugins = [\"pull_requests\"]\nrepositories = [\"b/two\"]\n# notes\n[editor]\nname = \"Editor\"\n",
 		},
 		"the placeholder with notes beside it": {
 			text:     "repositories = [\n  # mine\n  \"your-organization/your-repository\", # change me\n]\n",
-			changes:  Changes{Repositories: []string{"b/two", "b/three"}},
-			expected: "repositories = [\n  # mine\n  \"b/two\", # change me\n  \"b/three\",\n]\n",
+			changes:  Changes{Repositories: entries("b/two", "b/three")},
+			expected: "repositories = [\n  \"b/two\",\n  \"b/three\",\n  # mine\n  # change me\n]\n",
 		},
 		"the placeholder taken out from between notes": {
 			text:     "repositories = [\n  # mine\n  \"your-organization/your-repository\", # change me\n]\n",
-			changes:  Changes{},
+			changes:  Changes{Repositories: entries()},
 			expected: "repositories = [\n  # mine\n  # change me\n]\n",
 		},
-		"an entry replaced by another": {
+		"a repository taken out of a one line list": {
 			text:     "repositories = [\"a/one\", \"a/two\"] # mine\n",
-			changes:  Changes{Replacements: []Replacement{{From: "a/two", To: "~/git/two"}}},
-			expected: "repositories = [\"a/one\", \"~/git/two\"] # mine\n",
+			changes:  Changes{Repositories: entries("a/one")},
+			expected: "repositories = [\"a/one\"] # mine\n",
+		},
+		"repositories taken out of a list with comments": {
+			text:     "repositories = [\n  # work\n  \"a/one\", # first\n  { path = \"~/work/billing\", remote = \"company\" },\n  \"a/two\",\n]\n",
+			changes:  Changes{Repositories: []RepositoryEntry{billing}},
+			expected: "repositories = [\n  # work\n  # first\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+		},
+		"the last repository": {
+			text:     "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+			changes:  Changes{Repositories: entries()},
+			expected: "repositories = [\n]\n",
+		},
+		"the plain entry of a clone that is also listed with a remote": {
+			text:     twoRemotes,
+			changes:  Changes{Repositories: []RepositoryEntry{billing}},
+			expected: "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+		},
+		"the table of a clone that is also listed without a remote": {
+			text:     twoRemotes,
+			changes:  Changes{Repositories: entries(billing.Directory)},
+			expected: "repositories = [\n  \"~/work/billing\",\n]\n",
+		},
+		"a table added beside its path": {
+			text:     "repositories = [\"~/work/billing\"]\n",
+			changes:  Changes{Repositories: append(entries(billing.Directory), billing)},
+			expected: "repositories = [{ path = \"~/work/billing\", remote = \"company\" }, \"~/work/billing\"]\n",
+		},
+		"every copy of an entry": {
+			text:     "repositories = [\"a/one\", \"a/two\", \"a/one\"]\n",
+			changes:  Changes{Repositories: entries("a/two")},
+			expected: "repositories = [\"a/two\"]\n",
+		},
+		"a repository taken out and another added": {
+			text:     "repositories = [\"a/one\"]\n",
+			changes:  Changes{Repositories: entries("b/two")},
+			expected: "repositories = [\"b/two\"]\n",
 		},
 		"a plugin added to a list with a comment": {
 			text:     "plugins = [\n  \"pull_requests\" # first\n]\n",
@@ -85,7 +137,7 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 		},
 		"a file with Windows line endings": {
 			text:     "plugins = [\r\n  \"pull_requests\",\r\n]\r\n",
-			changes:  Changes{Plugins: []string{"pull_requests", "events"}, Repositories: []string{"b/two"}, MCPAddress: address},
+			changes:  Changes{Plugins: []string{"pull_requests", "events"}, Repositories: entries("b/two"), MCPAddress: address},
 			expected: "repositories = [\"b/two\"]\r\nplugins = [\r\n  \"pull_requests\",\r\n  \"events\",\r\n]\r\n\r\n[mcp]\r\naddress = \"127.0.0.1:7341\"\r\n",
 		},
 		"a byte order mark": {
@@ -120,7 +172,7 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 		},
 		"text that needs quoting": {
 			text:     "repositories = []\n",
-			changes:  Changes{Repositories: []string{`/a "quoted" \ directory`}},
+			changes:  Changes{Repositories: entries(`/a "quoted" \ directory`)},
 			expected: "repositories = [\"/a \\\"quoted\\\" \\\\ directory\"]\n",
 		},
 	}
@@ -144,7 +196,7 @@ func TestEditRefusesAChangeItCannotMakeSafely(t *testing.T) {
 	}{
 		"a quoted table name that reads like mcp": {"[\"m cp\"]\naddress = \"x\"\n", Changes{MCPAddress: "127.0.0.1:7341"}, "more than what was asked"},
 		"an mcp table written inline":             {"mcp = {}\n", Changes{MCPAddress: "127.0.0.1:7341"}, "not be valid"},
-		"a result that does not load":             {"", Changes{Repositories: []string{"not a repository"}}, "owner/name"},
+		"a result that does not load":             {"", Changes{Repositories: []RepositoryEntry{{Name: "not a repository"}}}, "owner/name"},
 	}
 
 	for name, test := range cases {
@@ -161,10 +213,10 @@ func TestEditRefusesAChangeItCannotMakeSafely(t *testing.T) {
 func TestEditOfTheStarterGivesAFileWithTheChoices(t *testing.T) {
 	everything := []string{"pull_requests", "requests", "agent_plans", "agent_sessions", "workflows", "events", "operator"}
 	cases := map[string]Changes{
-		"the default":           {Plugins: []string{"pull_requests"}, Repositories: []string{"acme/reports"}},
-		"everything":            {Plugins: everything, Repositories: []string{"~/git/storefront", "acme/reports"}, MCPAddress: "127.0.0.1:7341"},
-		"without pull_requests": {Plugins: everything[1:], MCPAddress: "127.0.0.1:7341"},
-		"nothing":               {Plugins: []string{}},
+		"the default":           {Plugins: []string{"pull_requests"}, Repositories: entries("acme/reports")},
+		"everything":            {Plugins: everything, Repositories: entries("~/git/storefront", "acme/reports"), MCPAddress: "127.0.0.1:7341"},
+		"without pull_requests": {Plugins: everything[1:], Repositories: entries(), MCPAddress: "127.0.0.1:7341"},
+		"nothing":               {Plugins: []string{}, Repositories: entries()},
 	}
 
 	for name, changes := range cases {
@@ -179,12 +231,8 @@ func TestEditOfTheStarterGivesAFileWithTheChoices(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var repositories []string
-			for _, entry := range file.Repositories {
-				repositories = append(repositories, entry.Written())
-			}
-			if !slices.Equal(file.Plugins, changes.Plugins) || !slices.Equal(repositories, changes.Repositories) || file.MCP.Address != changes.MCPAddress {
-				t.Fatalf("plugins = %v, repositories = %v, address = %q, expected %+v", file.Plugins, repositories, file.MCP.Address, changes)
+			if !slices.Equal(file.Plugins, changes.Plugins) || !slices.Equal(file.Repositories, changes.Repositories) || file.MCP.Address != changes.MCPAddress {
+				t.Fatalf("plugins = %v, repositories = %v, address = %q, expected %+v", file.Plugins, file.Repositories, file.MCP.Address, changes)
 			}
 		})
 	}
@@ -193,14 +241,14 @@ func TestEditOfTheStarterGivesAFileWithTheChoices(t *testing.T) {
 func TestTheLinesOfChangesSayWhatToPutWithoutWritingASecondTableOrList(t *testing.T) {
 	changes := Changes{
 		Plugins:      []string{"events"},
-		Repositories: []string{"acme/reports"},
-		Replacements: []Replacement{{From: "acme/storefront", To: "~/git/storefront"}},
+		Repositories: append(entries("acme/reports"), billing),
 		MCPAddress:   "127.0.0.1:7341",
 	}
 
 	lines := changes.Lines()
 
-	for _, value := range []string{changes.Plugins[0], changes.Repositories[0], changes.Replacements[0].From, changes.Replacements[0].To, changes.MCPAddress} {
+	list := `repositories = ["` + changes.Repositories[0].Name + `", { path = "` + billing.Directory + `", remote = "` + billing.Remote + `" }]`
+	for _, value := range []string{changes.Plugins[0], list, changes.MCPAddress} {
 		if !strings.Contains(lines, value) {
 			t.Fatalf("expected %q in:\n%s", value, lines)
 		}

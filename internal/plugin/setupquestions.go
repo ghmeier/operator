@@ -76,12 +76,14 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 		}
 	}
 	if readsRepositories {
-		answered, err := askRepositories(streams, opened.file)
+		listed, err := askRepositories(streams, opened.file)
 		if err != nil {
 			return false, false, err
 		}
-		changes.Repositories, changes.Replacements = answered.added, answered.replaced
-		if !answered.any {
+		if !slices.Equal(listed, opened.file.Repositories) {
+			changes.Repositories = listed
+		}
+		if len(listed) == 0 {
 			writeNothingWithoutRepositories(out, opened.file, available, wanted)
 		}
 	}
@@ -95,7 +97,11 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 	if opened.isNew || !slices.Equal(wanted, opened.file.Plugins) {
 		changes.Plugins = wanted
 	}
-	if changes.Plugins == nil && len(changes.Repositories) == 0 && len(changes.Replacements) == 0 && changes.MCPAddress == "" {
+	onlyTheExample := len(opened.file.Repositories) == 1 && isPlaceholder(opened.file.Repositories[0])
+	if !readsRepositories && onlyTheExample && changes.Lines() != "" {
+		changes.Repositories = []config.RepositoryEntry{}
+	}
+	if changes.Lines() == "" {
 		if offered || readsRepositories {
 			fmt.Fprintln(out)
 		}
@@ -123,14 +129,8 @@ func writeChanges(out io.Writer, opened openedConfiguration, changes config.Chan
 			fmt.Fprintln(out, "Turn off: "+strings.Join(removed, ", "))
 		}
 	}
-	if !opened.isNew && slices.ContainsFunc(opened.file.Repositories, isPlaceholder) && len(opened.file.Repositories) == 1 {
-		fmt.Fprintln(out, "Remove the example repository: "+config.PlaceholderRepository)
-	}
-	for _, replacement := range changes.Replacements {
-		fmt.Fprintf(out, "Use the clone for %s: %s\n", replacement.From, replacement.To)
-	}
-	if len(changes.Repositories) > 0 {
-		fmt.Fprintln(out, "Add repositories: "+strings.Join(changes.Repositories, ", "))
+	if changes.Repositories != nil {
+		writeRepositoryChanges(out, opened, changes.Repositories)
 	}
 	if changes.MCPAddress != "" {
 		needs := "needs"
@@ -139,6 +139,29 @@ func writeChanges(out io.Writer, opened openedConfiguration, changes config.Chan
 		}
 		fmt.Fprintf(out, "Set [mcp] address to %q, which %s %s\n", changes.MCPAddress, strings.Join(needingToolServer, " and "), needs)
 	}
+}
+
+func writeRepositoryChanges(out io.Writer, opened openedConfiguration, listed []config.RepositoryEntry) {
+	before := opened.file.Repositories
+	if !opened.isNew && slices.ContainsFunc(before, isPlaceholder) && !slices.ContainsFunc(listed, isPlaceholder) {
+		fmt.Fprintln(out, "Remove the example repository: "+config.PlaceholderRepository)
+	}
+	if removed := describeMissing(slices.DeleteFunc(slices.Clone(before), isPlaceholder), listed); len(removed) > 0 {
+		fmt.Fprintln(out, "Remove repositories: "+strings.Join(removed, ", "))
+	}
+	if added := describeMissing(listed, before); len(added) > 0 {
+		fmt.Fprintln(out, "Add repositories: "+strings.Join(added, ", "))
+	}
+}
+
+func describeMissing(entries, from []config.RepositoryEntry) []string {
+	var missing []string
+	for _, entry := range entries {
+		if description := describeEntry(entry); !slices.Contains(from, entry) && !slices.Contains(missing, description) {
+			missing = append(missing, description)
+		}
+	}
+	return missing
 }
 
 func isPlaceholder(entry config.RepositoryEntry) bool {
@@ -268,7 +291,7 @@ func askPlugins(streams SetupStreams, available []Plugin, listed []string) (want
 		options := make([]SetupOption, len(names))
 		var ticked []string
 		for index, name := range names {
-			options[index] = SetupOption{Value: name, Label: fmt.Sprintf("%-*s   %s", width, name, adds[index])}
+			options[index] = SetupOption{Value: name, Label: columnLabel(name, adds[index], width)}
 			if slices.Contains(listed, name) {
 				ticked = append(ticked, name)
 			}
@@ -322,61 +345,73 @@ func listsItsOwnRepositories(file *config.File, plugin Plugin) bool {
 	})
 }
 
-type answeredRepositories struct {
-	added    []string
-	replaced []config.Replacement
-	any      bool
-}
-
-func askRepositories(streams SetupStreams, file *config.File) (answeredRepositories, error) {
+func askRepositories(streams SetupStreams, file *config.File) ([]config.RepositoryEntry, error) {
 	out := streams.Output
 	entries := slices.DeleteFunc(slices.Clone(file.Repositories), isPlaceholder)
 	host := &Host{file: file}
-	_ = host.readRepositories(entries)
-	listed := slices.Clone(host.repositories)
+	choices := host.repositoryChoices(entries)
+	var listed []sharedRepository
 
 	fmt.Fprintln(out)
-	if len(entries) > 0 {
-		fmt.Fprintln(out, "Repositories in the file:")
-		for _, entry := range entries {
-			fmt.Fprintln(out, "  "+entry.Written())
+	question, yesIsDefault := "Add a repository?", true
+	if len(choices) > 0 {
+		question, yesIsDefault = "Add another repository?", false
+		var err error
+		if listed, err = tickRepositories(streams, choices); err != nil {
+			return nil, err
 		}
 	}
-	answered := answeredRepositories{}
+
 	for {
-		var repository sharedRepository
-		var index int
-		typed, err := streams.Questions.Type("Add a repository: the directory of a clone, or owner/name (enter to go on)", func(typed string) (err error) {
-			if strings.TrimSpace(typed) == "" {
-				return nil
-			}
-			repository, index, err = host.readRepositoryToAdd(typed, listed)
-			return err
-		})
+		repository, replaces, given, err := host.askRepositoryToAdd(streams, question, yesIsDefault, listed)
 		if err != nil {
-			return answered, err
+			return nil, err
 		}
-		if strings.TrimSpace(typed) == "" {
-			answered.any = len(entries) > 0 || len(answered.added) > 0
-			return answered, nil
+		if !given {
+			return finalEntries(entries, listed), nil
 		}
-		if index < 0 {
+		if replaces < 0 {
 			listed = append(listed, repository)
-			answered.added = append(answered.added, repository.written)
 		} else {
-			if added := slices.Index(answered.added, listed[index].written); added >= 0 {
-				answered.added[added] = repository.written
-			} else {
-				answered.replaced = append(answered.replaced, config.Replacement{From: listed[index].written, To: repository.written})
-			}
-			listed[index] = repository
+			listed[replaces] = repository
 		}
 		if repository.directory == "" {
 			fmt.Fprintf(out, "  %s, without a clone\n", repository.name)
 		} else {
 			fmt.Fprintf(out, "  %s is %s\n", repository.written, repository.name)
 		}
+		question, yesIsDefault = "Add another repository?", false
 	}
+}
+
+func finalEntries(inFile []config.RepositoryEntry, listed []sharedRepository) []config.RepositoryEntry {
+	final := []config.RepositoryEntry{}
+	for _, entry := range inFile {
+		if slices.ContainsFunc(listed, func(repository sharedRepository) bool { return repository.entry == entry }) {
+			final = append(final, entry)
+		}
+	}
+	for _, repository := range listed {
+		if !slices.Contains(inFile, repository.entry) {
+			final = append(final, repository.entry)
+		}
+	}
+	return final
+}
+
+func (host *Host) askRepositoryToAdd(streams SetupStreams, question string, yesIsDefault bool, listed []sharedRepository) (repository sharedRepository, replaces int, given bool, err error) {
+	adding, err := streams.Questions.Confirm(question, yesIsDefault)
+	if err != nil || !adding {
+		return repository, -1, false, err
+	}
+	typed, err := streams.Questions.Type("Add a repository: the directory of a clone, or owner/name (enter to go on)", func(typed string) (err error) {
+		if strings.TrimSpace(typed) == "" {
+			return nil
+		}
+		repository, replaces, err = host.readRepositoryToAdd(typed, listed)
+		return err
+	})
+	return repository, replaces, strings.TrimSpace(typed) != "", err
 }
 
 func (host *Host) readRepositoryToAdd(typed string, listed []sharedRepository) (repository sharedRepository, replaces int, err error) {
@@ -409,10 +444,10 @@ func (host *Host) readTypedRepository(answer string) (repository sharedRepositor
 	switch {
 	case answer == "." || answer == ".." || parsed.Directory != "" || err == nil && isCheckout(answer):
 	case err == nil:
-		return sharedRepository{written: answer, name: answer}, ""
+		return sharedRepository{written: answer, name: answer, entry: parsed}, ""
 	default:
 		if name, ok := repositoryOfAddress(answer); ok {
-			return sharedRepository{written: name, name: name}, ""
+			return sharedRepository{written: name, name: name, entry: config.RepositoryEntry{Name: name}}, ""
 		}
 		return sharedRepository{}, fmt.Sprintf("%q does not name a repository. Type owner/name, or a directory that starts with ~, /, ./, or ../", answer)
 	}
