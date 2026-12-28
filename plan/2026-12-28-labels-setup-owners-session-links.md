@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: Refactor pass and terminal check for setup-form-repositories and scroll-does-not-switch-tabs when their implementers report. Pull request 117 waits for the user to merge.
+next_step: When setup-form-repositories is reported, rebase it onto main (117 was squashed), then refactor pass, terminal check, and pull request. Pull request 118 waits for the user to merge.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
