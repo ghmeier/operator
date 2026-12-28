@@ -65,7 +65,7 @@ func (exchange) Sessions() ([]agentsessions.Session, error) {
 		sessions[index] = agentsessions.Session{
 			ID: session.ID, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
 			Status: statusOf(session.Status), LastActive: session.LastActive, LastReply: agentsessions.Reply(session.LastReply),
-			PullRequests: session.PullRequests, Documents: session.Documents,
+			PullRequests: session.PullRequests, WorksOn: session.PullRequests, Documents: session.Documents,
 		}
 	}
 	return sessions, nil

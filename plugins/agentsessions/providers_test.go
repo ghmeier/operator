@@ -23,8 +23,8 @@ func providerNames(members []namedProvider) []string {
 
 func TestSessionsFromSeveralProvidersMarkTheirPullRequestsAndMessagesGoToTheirOwnProvider(t *testing.T) {
 	fixture := newBoardFixture()
-	first := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
-	fixture.second = &fakeProvider{sessions: []Session{fixture.mentioning("storefront-2", fixture.tidy)}}
+	first := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
+	fixture.second = &fakeProvider{sessions: []Session{fixture.workingOn("storefront-2", fixture.tidy)}}
 	model := fixture.start(t, first)
 	editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
 
@@ -63,7 +63,7 @@ func TestSessionsOfTheWorkingProvidersStillShowWhenAnotherProviderFails(t *testi
 	fixture := newBoardFixture()
 	fixture.second = &fakeProvider{listErr: errors.New("the second tool is broken")}
 
-	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
+	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}})
 
 	if line := lineWith(model, fixture.signIn.Title); !strings.Contains(line, defaultMark) {
 		t.Fatalf("line = %q, expected the mark", line)
@@ -77,7 +77,7 @@ func TestTheSessionsBoardNamesEverySourceThatFails(t *testing.T) {
 	fixture.noPullRequests = true
 	fixture.second = &fakeProvider{listErr: errors.New("the second tool is broken")}
 
-	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}})
+	model := fixture.start(t, &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}})
 
 	if notice := statusLine(model); !strings.Contains(notice, fixture.second.listErr.Error()) || !strings.Contains(notice, exchange.listErr.Error()) {
 		t.Fatalf("screen:\n%s", strings.Join(screenLines(model), "\n"))

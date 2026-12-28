@@ -117,11 +117,13 @@ func newBoardFixture() boardFixture {
 	}
 }
 
-func (fixture boardFixture) mentioning(name string, pullRequest pullrequests.PullRequest) Session {
+func (fixture boardFixture) workingOn(name string, pullRequest pullrequests.PullRequest) Session {
+	reference := PullRequestReference{Repository: fixture.source.FullName(), Number: pullRequest.Number}
 	return Session{
 		ID: "id-" + name, Name: name, Repository: fixture.source.Name, Branch: "main", Status: StatusIdle,
 		LastActive:   time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC),
-		PullRequests: []PullRequestReference{{Repository: fixture.source.Owner + "/" + fixture.source.Name, Number: pullRequest.Number}},
+		PullRequests: []PullRequestReference{reference},
+		WorksOn:      []PullRequestReference{reference},
 	}
 }
 

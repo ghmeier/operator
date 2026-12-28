@@ -10,9 +10,9 @@ import (
 
 func TestOpenSessionOpensThePageOfTheSessionAndIsOfferedOnlyForASessionWithAPage(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	session.URL = "https://agents.test/41"
-	withoutPage := fixture.mentioning("storefront-2", fixture.tidy)
+	withoutPage := fixture.workingOn("storefront-2", fixture.tidy)
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session, withoutPage}})
 	commands := recordWindowCommands(t)
 

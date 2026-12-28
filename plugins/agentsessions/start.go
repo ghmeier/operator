@@ -141,7 +141,7 @@ func pullRequestTarget(call plugin.ToolCall, url string) (startTarget, error) {
 		return startTarget{
 			repository:   pullRequest.Repository.FullName(),
 			checkout:     row.Checkout,
-			sessionName:  fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
+			sessionName:  pullRequestSessionName(pullRequest),
 			subject:      url,
 			introduction: "for " + url,
 			cooldownKey:  url,

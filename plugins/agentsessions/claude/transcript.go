@@ -3,6 +3,7 @@ package claude
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
@@ -25,6 +26,7 @@ type transcript struct {
 	limitedUntil      time.Time
 	lastReply         agentsessions.Reply
 	pullRequests      []agentsessions.PullRequestReference
+	worksOn           []agentsessions.PullRequestReference
 	documents         []agentsessions.DocumentReference
 }
 
@@ -66,11 +68,17 @@ func (entry transcriptEntry) conversationText() string {
 	return strings.Join(said, "\n")
 }
 
-func (entry transcriptEntry) mentionedText() string {
-	if entry.Type == "pr-link" {
-		return entry.PullRequestLink
+// Claude Code does not document the pr-link record, which it writes mostly when a session creates, pushes to,
+// or edits a pull request.
+func (entry transcriptEntry) linkedPullRequest() string {
+	if entry.Type != "pr-link" {
+		return ""
 	}
-	return entry.conversationText()
+	return entry.PullRequestLink
+}
+
+func (entry transcriptEntry) mentionedText() string {
+	return cmp.Or(entry.linkedPullRequest(), entry.conversationText())
 }
 
 // The name of a transcript's directory follows an undocumented rule, so the file is found by session id.
@@ -135,7 +143,7 @@ func readTranscript(path string) (transcript, error) {
 	}
 
 	var scanned transcript
-	var mentions agentsessions.Mentions
+	var mentions, links agentsessions.Mentions
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
@@ -143,6 +151,7 @@ func readTranscript(path string) (transcript, error) {
 			if json.Unmarshal(line, &entry) == nil {
 				scanned.read(entry)
 				mentions.Add(entry.mentionedText())
+				links.Add(entry.linkedPullRequest())
 			}
 		}
 		if err != nil {
@@ -150,6 +159,7 @@ func readTranscript(path string) (transcript, error) {
 		}
 	}
 	scanned.pullRequests = mentions.PullRequests()
+	scanned.worksOn = links.PullRequests()
 	scanned.documents = mentions.Documents()
 	return scanned, nil
 }

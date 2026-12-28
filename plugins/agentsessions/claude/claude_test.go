@@ -123,18 +123,22 @@ func TestSessionsCountOnlyWhatTheConversationSaysAsMentions(t *testing.T) {
 	}
 }
 
-func TestSessionsCountAPullRequestLinkEntryAsAMention(t *testing.T) {
+func TestSessionsWorkOnOnlyThePullRequestsClaudeCodeLinkedThemTo(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
-	fake.writeTranscript(t, "id-1", rawEntry("/launch", "main", startedAt, map[string]any{
-		"type": "pr-link", "prNumber": 21, "prUrl": "https://github.com/acme/storefront/pull/21", "prRepository": "acme/storefront",
-	}))
+	fake.writeTranscript(t, "id-1",
+		entry("/launch", "main", startedAt, "for reference, https://github.com/acme/billing/pull/7"),
+		rawEntry("/launch", "main", startedAt, map[string]any{
+			"type": "pr-link", "prNumber": 21, "prUrl": "https://github.com/acme/storefront/pull/21", "prRepository": "acme/storefront",
+		}),
+	)
 
 	sessions := sessionsOf(t)
 
-	expected := []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 21}}
-	if !slices.Equal(sessions[0].PullRequests, expected) {
-		t.Fatalf("pull requests = %v, expected %v", sessions[0].PullRequests, expected)
+	linked := agentsessions.PullRequestReference{Repository: "acme/storefront", Number: 21}
+	mentioned := []agentsessions.PullRequestReference{linked, {Repository: "acme/billing", Number: 7}}
+	if !slices.Equal(sessions[0].PullRequests, mentioned) || !slices.Equal(sessions[0].WorksOn, []agentsessions.PullRequestReference{linked}) {
+		t.Fatalf("pull requests = %v, works on = %v, expected %v and only %v", sessions[0].PullRequests, sessions[0].WorksOn, mentioned, linked)
 	}
 }
 

@@ -10,9 +10,9 @@ import (
 	"github.com/ghmeier/operator/internal/ui"
 )
 
-func TestSessionColumnMarksThePullRequestThatASessionHasMentionedThePullRequest(t *testing.T) {
+func TestSessionColumnMarksThePullRequestThatASessionWorksOn(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
 
@@ -55,8 +55,8 @@ func TestSessionColumnIgnoresASessionOnTheSameBranchInAnotherRepositoryAndASessi
 
 func TestSessionColumnShowsTheMarkOnceHoweverManySessionsMatch(t *testing.T) {
 	fixture := newBoardFixture()
-	older := fixture.mentioning("storefront-1", fixture.signIn)
-	newer := fixture.mentioning("storefront-2", fixture.signIn)
+	older := fixture.workingOn("storefront-1", fixture.signIn)
+	newer := fixture.workingOn("storefront-2", fixture.signIn)
 	newer.LastActive = older.LastActive.Add(time.Hour)
 
 	model := fixture.start(t, &fakeProvider{sessions: []Session{older, newer}})
@@ -69,7 +69,7 @@ func TestSessionColumnShowsTheMarkOnceHoweverManySessionsMatch(t *testing.T) {
 
 func TestSavedSessionColumnValuesAreRestoredToTheTypeTheColumnDraws(t *testing.T) {
 	fixture := newBoardFixture()
-	matched := map[string]any{fixture.signIn.URL: matchedSessions{fixture.mentioning("storefront-1", fixture.signIn)}}
+	matched := map[string]any{fixture.signIn.URL: matchedSessions{fixture.workingOn("storefront-1", fixture.signIn)}}
 	saved, err := json.Marshal(matched)
 	if err != nil {
 		t.Fatal(err)
@@ -94,11 +94,40 @@ func TestSessionCellShowsTheMarkAndWhetherTheSessionIsWorkingOrWaitingForYou(t *
 	}
 }
 
-func TestWorksOnPullRequestTellsOwnersApartWhenTheSessionNamesOne(t *testing.T) {
-	pullRequest := newBoardFixture().signIn
-	for repository, expected := range map[string]bool{pullRequest.Repository.Name: true, pullRequest.Repository.FullName(): true, "someone/" + pullRequest.Repository.Name: false} {
-		if found := worksOnPullRequest(onBranch("session", repository, pullRequest.HeadBranch), pullRequest); found != expected {
-			t.Errorf("a session in %s works on it = %v", repository, found)
+func TestWorksOnPullRequestCountsWhatASessionWorksOnAndNotWhatItMentions(t *testing.T) {
+	fixture := newBoardFixture()
+	pullRequest := fixture.signIn
+	repository, otherOwner := pullRequest.Repository.Name, "someone/"+pullRequest.Repository.Name
+	reference := PullRequestReference{Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number}
+	onHeadBranch := func(repository string) Session { return onBranch("session", repository, pullRequest.HeadBranch) }
+	named := func(name, repository string) Session { return onBranch(name, repository, "main") }
+	working := func(reference PullRequestReference) Session {
+		session := named("session", repository)
+		session.WorksOn = []PullRequestReference{reference}
+		return session
+	}
+	mentioning := named("session", repository)
+	mentioning.PullRequests = []PullRequestReference{reference}
+	handedOff := named(handOffSessionName(pullRequestSessionName(pullRequest), "claude"), repository)
+	handedOff.Provider = "claude"
+
+	for name, tested := range map[string]struct {
+		session  Session
+		expected bool
+	}{
+		"works on it": {working(reference), true},
+		"works on it, repository in another case":      {working(PullRequestReference{Repository: strings.ToUpper(reference.Repository), Number: reference.Number}), true},
+		"works on that number in another repository":   {working(PullRequestReference{Repository: otherOwner, Number: reference.Number}), false},
+		"only mentions it":                             {mentioning, false},
+		"on its head branch":                           {onHeadBranch(repository), true},
+		"on its head branch, repository with an owner": {onHeadBranch(pullRequest.Repository.FullName()), true},
+		"on its head branch in another owner's":        {onHeadBranch(otherOwner), false},
+		"named for it":                                 {named(pullRequestSessionName(pullRequest), repository), true},
+		"named for it by a hand off":                   {handedOff, true},
+		"named for it in another owner's":              {named(pullRequestSessionName(pullRequest), otherOwner), false},
+	} {
+		if found := worksOnPullRequest(tested.session, pullRequest); found != tested.expected {
+			t.Errorf("%s: worksOnPullRequest = %v, expected %v", name, found, tested.expected)
 		}
 	}
 }

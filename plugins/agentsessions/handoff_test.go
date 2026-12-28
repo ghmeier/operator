@@ -10,7 +10,7 @@ import (
 )
 
 func limitedSession(fixture boardFixture, until time.Time) Session {
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	session.Limited = true
 	session.LimitedUntil = until
 	session.LastReply = Reply{Text: "The lint step still fails in sign_in.go.", At: session.LastActive}

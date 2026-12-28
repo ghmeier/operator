@@ -38,7 +38,7 @@ func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 		ID: "one", Name: "claude in acme/storefront on issue-12, desktop", Repository: "acme/storefront", Branch: "issue-12",
 		Status: agentsessions.StatusBusy, LastActive: time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC),
 		LastReply:    agentsessions.Reply{Text: "Done.", At: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)},
-		PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 7}}, Documents: []agentsessions.DocumentReference{{File: "plan/dates.md"}},
+		PullRequests: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 7}}, WorksOn: []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 7}}, Documents: []agentsessions.DocumentReference{{File: "plan/dates.md"}},
 	}, {ID: "two", Status: agentsessions.StatusUnknown}}
 	if err != nil || !reflect.DeepEqual(sessions, expected) {
 		t.Fatalf("sessions = %+v, %v", sessions, err)

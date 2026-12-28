@@ -88,10 +88,11 @@ func TestReplyPublishesASessionReplyEventWithTheFullTextInDetailAndRefusesABlank
 
 func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	fixture := newBoardFixture()
-	older := fixture.mentioning("storefront-1", fixture.signIn)
-	newer := fixture.mentioning("storefront-2", fixture.tidy)
+	older := fixture.workingOn("storefront-1", fixture.signIn)
+	newer := fixture.workingOn("storefront-2", fixture.tidy)
 	newer.LastActive = older.LastActive.Add(time.Hour)
 	newer.Status = StatusBusy
+	newer.WorksOn = nil
 	newer.URL = "https://agents.test/newer"
 	newer.LastReply = Reply{Text: "Rebased it.", At: newer.LastActive}
 	newer.Documents = []DocumentReference{{File: "plan/2026-11-25-sign-in.md"}, {Repository: "acme/billing", File: "plan/invoices.md"}}
@@ -110,6 +111,10 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	if len(listed[0].PullRequests) != 1 || listed[0].PullRequests[0] != mention {
 		t.Fatalf("pull requests = %v, expected %q", listed[0].PullRequests, mention)
 	}
+	workedOn := fmt.Sprintf("%s#%d", fixture.source.FullName(), fixture.signIn.Number)
+	if listed[0].WorksOn == nil || len(listed[0].WorksOn) != 0 || !slices.Equal(listed[1].WorksOn, []string{workedOn}) {
+		t.Fatalf("works on = %v and %v, expected none and %q", listed[0].WorksOn, listed[1].WorksOn, workedOn)
+	}
 	if !slices.Equal(listed[0].Documents, []string{newer.Documents[0].String(), newer.Documents[1].String()}) || len(listed[1].Documents) != 0 {
 		t.Fatalf("documents = %v and %v, expected %v and none", listed[0].Documents, listed[1].Documents, newer.Documents)
 	}
@@ -120,8 +125,8 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 
 func TestMessageSessionSendsToTheSessionWithTheIdAndEndsWithTheReplyLine(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
-	other := fixture.mentioning("storefront-2", fixture.tidy)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
+	other := fixture.workingOn("storefront-2", fixture.tidy)
 	provider := &fakeProvider{sessions: []Session{session, other}}
 	client := fixture.serve(t, provider)
 
@@ -137,7 +142,7 @@ func TestMessageSessionSendsToTheSessionWithTheIdAndEndsWithTheReplyLine(t *test
 
 func TestMessageSessionNamesAnIdNoSessionHasAndSendsNothing(t *testing.T) {
 	fixture := newBoardFixture()
-	provider := &fakeProvider{sessions: []Session{fixture.mentioning("storefront-1", fixture.signIn)}}
+	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
 	client := fixture.serve(t, provider)
 
 	text, failed := client.Call(t, "message_session", map[string]any{"session_id": "id-missing", "message": "Hello."})
@@ -160,7 +165,7 @@ func TestMessageActionEndsWithTheReplyLineOnlyWhenTheSessionCanReachTheToolServe
 		t.Run(name, func(t *testing.T) {
 			fixture := newBoardFixture()
 			fixture.toolAddress = server.address
-			session := fixture.mentioning("storefront-1", fixture.signIn)
+			session := fixture.workingOn("storefront-1", fixture.signIn)
 			provider := &fakeProvider{sessions: []Session{session}, remote: server.remote}
 			model := fixture.start(t, provider)
 			editorWrites(t, prefillFor(fixture)+"\n\nPlease rename the helper.")
@@ -183,7 +188,7 @@ func TestMessageActionEndsWithTheReplyLineOnlyWhenTheSessionCanReachTheToolServe
 
 func TestMessageSessionSaysQueuedForWhenTheProviderOnlyQueuesTheMessage(t *testing.T) {
 	fixture := newBoardFixture()
-	session := fixture.mentioning("storefront-1", fixture.signIn)
+	session := fixture.workingOn("storefront-1", fixture.signIn)
 	client := fixture.serve(t, &fakeProvider{sessions: []Session{session}, queued: true})
 
 	text, failed := client.Call(t, "message_session", map[string]any{"session_id": session.ID, "message": "Please rebase."})

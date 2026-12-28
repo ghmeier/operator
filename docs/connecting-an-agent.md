@@ -56,7 +56,7 @@ when your parent process is gone.
 
 | To link | Print |
 | --- | --- |
-| A session to a pull request | The pull request in the session's `pull_requests`, or its head branch in `branch` along with `repository` |
+| A session to a pull request | The pull request in the session's `pull_requests`, or its head branch in `branch` along with `repository`, or, for a session that `start` opened for it, the name it was given along with `repository` |
 | A session to a document | The same `file` in the session's `documents`, with a `repository` when it differs from the session's: the checkout's directory name under `[agent_plans] repositories`, and otherwise the repository's name, or `owner/name` when two of yours share the name |
 
 If your agent only knows pull request numbers, look the branch up, for example with `gh`.
@@ -151,8 +151,8 @@ resumes; leave `resets_at` out when it is not known. Both are optional.
 `file` is its path within `.apl`, and it needs a `repository` only when that is not the session's. `url` is the
 session's page, and `s` on the pull request board and `o` on the plans board open it. A `last_reply` that is
 newer than the start of `opr` becomes a `session_reply` event, once, the next time a board refreshes.
-A session matches a pull request it lists, or one on its `branch` in its `repository`. When the program exits
-with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
+A session matches a pull request it lists, or one in its `repository` that is on its `branch` or that its `name`
+was made for by `start`, such as `storefront-1`. When the program exits with an error, `opr` shows what it printed to standard error. Messages to these sessions do not ask them to
 answer with the `reply` tool, because a session may run on another machine.
 
 Set `chat = true` in `[agent_sessions]` to make `c` open a chat with a session that `external` provides, in place

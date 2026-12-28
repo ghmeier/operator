@@ -12,12 +12,19 @@ import (
 
 func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) bool {
 	repository := pullRequest.Repository.FullName()
-	if slices.ContainsFunc(session.PullRequests, func(reference PullRequestReference) bool {
+	if slices.ContainsFunc(session.WorksOn, func(reference PullRequestReference) bool {
 		return reference.Number == pullRequest.Number && strings.EqualFold(reference.Repository, repository)
 	}) {
 		return true
 	}
-	return session.Branch != "" && session.Branch == pullRequest.HeadBranch && repositoryname.Same(session.Repository, repository)
+	name := pullRequestSessionName(pullRequest)
+	onHeadBranch := session.Branch != "" && session.Branch == pullRequest.HeadBranch
+	namedForIt := session.Name == name || session.Name == handOffSessionName(name, session.Provider)
+	return (onHeadBranch || namedForIt) && repositoryname.Same(session.Repository, repository)
+}
+
+func pullRequestSessionName(pullRequest pullrequests.PullRequest) string {
+	return fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number)
 }
 
 func pullRequestColumn(provider combinedProvider, mark string) plugin.Column {
@@ -30,7 +37,7 @@ func pullRequestHandoff(row plugin.Row, limited Session) handoffSubject {
 	pullRequestRow := row.(pullrequests.Row)
 	pullRequest := pullRequestRow.PullRequest
 	return handoffSubject{
-		sessionName: fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number),
+		sessionName: pullRequestSessionName(pullRequest),
 		repository:  pullRequest.Repository.FullName(),
 		checkout:    pullRequestRow.Checkout,
 		branch:      pullRequest.HeadBranch,
