@@ -68,6 +68,26 @@ func TestEditChangesOnlyTheValuesItIsAskedTo(t *testing.T) {
 			changes:  Changes{Replacements: []Replacement{{From: "a/two", To: "~/git/two"}}},
 			expected: "repositories = [\"a/one\", \"~/git/two\"] # mine\n",
 		},
+		"a repository taken out of a one line list": {
+			text:     "repositories = [\"a/one\", \"a/two\"] # mine\n",
+			changes:  Changes{RemovedRepositories: []string{"a/two"}},
+			expected: "repositories = [\"a/one\"] # mine\n",
+		},
+		"repositories taken out of a list with comments": {
+			text:     "repositories = [\n  # work\n  \"a/one\", # first\n  { path = \"~/work/billing\", remote = \"company\" },\n  \"a/two\",\n]\n",
+			changes:  Changes{RemovedRepositories: []string{"a/one", "a/two"}},
+			expected: "repositories = [\n  # work\n  # first\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+		},
+		"the last repository": {
+			text:     "repositories = [\n  { path = \"~/work/billing\", remote = \"company\" },\n]\n",
+			changes:  Changes{RemovedRepositories: []string{"~/work/billing"}},
+			expected: "repositories = [\n]\n",
+		},
+		"a repository taken out and another added": {
+			text:     "repositories = [\"a/one\"]\n",
+			changes:  Changes{RemovedRepositories: []string{"a/one"}, Repositories: []string{"b/two"}},
+			expected: "repositories = [\"b/two\"]\n",
+		},
 		"a plugin added to a list with a comment": {
 			text:     "plugins = [\n  \"pull_requests\" # first\n]\n",
 			changes:  Changes{Plugins: []string{"pull_requests", "events"}},
@@ -192,15 +212,16 @@ func TestEditOfTheStarterGivesAFileWithTheChoices(t *testing.T) {
 
 func TestTheLinesOfChangesSayWhatToPutWithoutWritingASecondTableOrList(t *testing.T) {
 	changes := Changes{
-		Plugins:      []string{"events"},
-		Repositories: []string{"acme/reports"},
-		Replacements: []Replacement{{From: "acme/storefront", To: "~/git/storefront"}},
-		MCPAddress:   "127.0.0.1:7341",
+		Plugins:             []string{"events"},
+		Repositories:        []string{"acme/reports"},
+		Replacements:        []Replacement{{From: "acme/storefront", To: "~/git/storefront"}},
+		RemovedRepositories: []string{"acme/billing"},
+		MCPAddress:          "127.0.0.1:7341",
 	}
 
 	lines := changes.Lines()
 
-	for _, value := range []string{changes.Plugins[0], changes.Repositories[0], changes.Replacements[0].From, changes.Replacements[0].To, changes.MCPAddress} {
+	for _, value := range []string{changes.Plugins[0], changes.Repositories[0], changes.Replacements[0].From, changes.Replacements[0].To, changes.RemovedRepositories[0], changes.MCPAddress} {
 		if !strings.Contains(lines, value) {
 			t.Fatalf("expected %q in:\n%s", value, lines)
 		}

@@ -95,7 +95,7 @@ func (host *Host) Checkouts() Checkouts {
 	return checkouts
 }
 
-func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
+func (host *Host) readEntries(entries []config.RepositoryEntry) ([]sharedRepository, []*leftOutDirectory) {
 	read := make([]sharedRepository, len(entries))
 	leftOut := make([]*leftOutDirectory, len(entries))
 	var group sync.WaitGroup
@@ -109,7 +109,11 @@ func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
 		})
 	}
 	group.Wait()
+	return read, leftOut
+}
 
+func (host *Host) readRepositories(entries []config.RepositoryEntry) []error {
+	read, leftOut := host.readEntries(entries)
 	var failures []error
 	for index, repository := range read {
 		if leftOut[index] != nil {

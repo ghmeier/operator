@@ -25,7 +25,9 @@ opr --setup
 ```
 
 In a terminal, `opr --setup` asks what to show and which repositories you work on, shows the changes, and writes
-`~/.config/opr/config.toml` when you agree. Then it checks your machine and says what to fix. It can also offer to
+`~/.config/opr/config.toml` when you agree. Repositories are a list to tick: the ones in the file, and the clones
+it finds in the directories that hold them, or in `~/git` and beside the clone you are in when the file has none.
+Unticking one removes it from the file. Then it checks your machine and says what to fix. It can also offer to
 install and set up [`ase`](https://github.com/ghmeier/agent-session) or [`apl`](https://github.com/ghmeier/agent-plan)
 for the plugins that use them. Run it again at any time.
 

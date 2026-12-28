@@ -80,7 +80,7 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 		if err != nil {
 			return false, false, err
 		}
-		changes.Repositories, changes.Replacements = answered.added, answered.replaced
+		changes.Repositories, changes.Replacements, changes.RemovedRepositories = answered.added, answered.replaced, answered.removed
 		if !answered.any {
 			writeNothingWithoutRepositories(out, opened.file, available, wanted)
 		}
@@ -95,7 +95,7 @@ func askSetupQuestions(streams SetupStreams, opened openedConfiguration, availab
 	if opened.isNew || !slices.Equal(wanted, opened.file.Plugins) {
 		changes.Plugins = wanted
 	}
-	if changes.Plugins == nil && len(changes.Repositories) == 0 && len(changes.Replacements) == 0 && changes.MCPAddress == "" {
+	if changes.Plugins == nil && len(changes.Repositories) == 0 && len(changes.Replacements) == 0 && len(changes.RemovedRepositories) == 0 && changes.MCPAddress == "" {
 		if offered || readsRepositories {
 			fmt.Fprintln(out)
 		}
@@ -125,6 +125,9 @@ func writeChanges(out io.Writer, opened openedConfiguration, changes config.Chan
 	}
 	if !opened.isNew && slices.ContainsFunc(opened.file.Repositories, isPlaceholder) && len(opened.file.Repositories) == 1 {
 		fmt.Fprintln(out, "Remove the example repository: "+config.PlaceholderRepository)
+	}
+	if len(changes.RemovedRepositories) > 0 {
+		fmt.Fprintln(out, "Remove repositories: "+strings.Join(changes.RemovedRepositories, ", "))
 	}
 	for _, replacement := range changes.Replacements {
 		fmt.Fprintf(out, "Use the clone for %s: %s\n", replacement.From, replacement.To)
@@ -325,6 +328,7 @@ func listsItsOwnRepositories(file *config.File, plugin Plugin) bool {
 type answeredRepositories struct {
 	added    []string
 	replaced []config.Replacement
+	removed  []string
 	any      bool
 }
 
@@ -332,18 +336,43 @@ func askRepositories(streams SetupStreams, file *config.File) (answeredRepositor
 	out := streams.Output
 	entries := slices.DeleteFunc(slices.Clone(file.Repositories), isPlaceholder)
 	host := &Host{file: file}
-	_ = host.readRepositories(entries)
-	listed := slices.Clone(host.repositories)
+	choices := host.repositoryChoices(entries)
+	answered := answeredRepositories{}
+	var listed []sharedRepository
+	var setAside []repositoryChoice
 
 	fmt.Fprintln(out)
-	if len(entries) > 0 {
-		fmt.Fprintln(out, "Repositories in the file:")
-		for _, entry := range entries {
-			fmt.Fprintln(out, "  "+entry.Written())
+	question, yesIsDefault := "Add a repository?", true
+	if len(choices) > 0 {
+		question, yesIsDefault = "Add another repository?", false
+		ticked, err := tickRepositories(streams, choices)
+		if err != nil {
+			return answered, err
+		}
+		for _, choice := range choices {
+			switch {
+			case !slices.Contains(ticked, choice.written):
+				setAside = append(setAside, choice)
+				if choice.inFile {
+					answered.removed = append(answered.removed, choice.written)
+				}
+			default:
+				listed = append(listed, choice.sharedRepository)
+				if !choice.inFile {
+					answered.added = append(answered.added, choice.written)
+				}
+			}
 		}
 	}
-	answered := answeredRepositories{}
+
 	for {
+		adding, err := streams.Questions.Confirm(question, yesIsDefault)
+		if err != nil {
+			return answered, err
+		}
+		if !adding {
+			break
+		}
 		var repository sharedRepository
 		var index int
 		typed, err := streams.Questions.Type("Add a repository: the directory of a clone, or owner/name (enter to go on)", func(typed string) (err error) {
@@ -357,12 +386,11 @@ func askRepositories(streams SetupStreams, file *config.File) (answeredRepositor
 			return answered, err
 		}
 		if strings.TrimSpace(typed) == "" {
-			answered.any = len(entries) > 0 || len(answered.added) > 0
-			return answered, nil
+			break
 		}
 		if index < 0 {
+			repository = answered.include(repository, setAside)
 			listed = append(listed, repository)
-			answered.added = append(answered.added, repository.written)
 		} else {
 			if added := slices.Index(answered.added, listed[index].written); added >= 0 {
 				answered.added[added] = repository.written
@@ -376,7 +404,37 @@ func askRepositories(streams SetupStreams, file *config.File) (answeredRepositor
 		} else {
 			fmt.Fprintf(out, "  %s is %s\n", repository.written, repository.name)
 		}
+		question, yesIsDefault = "Add another repository?", false
 	}
+	answered.any = len(listed) > 0
+	return answered, nil
+}
+
+func (answered *answeredRepositories) include(typed sharedRepository, setAside []repositoryChoice) sharedRepository {
+	sameName := func(choice repositoryChoice) bool { return strings.EqualFold(choice.name, typed.name) }
+	keep := func(written string) {
+		answered.removed = slices.DeleteFunc(answered.removed, func(removed string) bool { return removed == written })
+	}
+	same := slices.IndexFunc(setAside, func(choice repositoryChoice) bool {
+		return sameName(choice) && (typed.directory == "" || choice.directory != "" && filepath.Clean(choice.directory) == filepath.Clean(typed.directory))
+	})
+	if same >= 0 {
+		choice := setAside[same]
+		if choice.inFile {
+			keep(choice.written)
+		} else {
+			answered.added = append(answered.added, choice.written)
+		}
+		return choice.sharedRepository
+	}
+	named := slices.IndexFunc(setAside, func(choice repositoryChoice) bool { return sameName(choice) && choice.directory == "" })
+	if named >= 0 {
+		keep(setAside[named].written)
+		answered.replaced = append(answered.replaced, config.Replacement{From: setAside[named].written, To: typed.written})
+		return typed
+	}
+	answered.added = append(answered.added, typed.written)
+	return typed
 }
 
 func (host *Host) readRepositoryToAdd(typed string, listed []sharedRepository) (repository sharedRepository, replaces int, err error) {

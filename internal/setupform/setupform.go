@@ -30,7 +30,9 @@ func (questions *Questions) Tick(question string, options []plugin.SetupOption, 
 	chosen := slices.Clone(ticked)
 	// A value set before the options scrolls the list to the first ticked one and hides those above it.
 	field := huh.NewMultiSelect[string]().Title(question).Options(choices...).Filterable(false).Value(&chosen)
-	if err := questions.ask(field); err != nil {
+	// huh draws a list longer than the window one line too tall, and the line cut off is the top one. A
+	// blank title gives it one to spare before the question.
+	if err := questions.ask(huh.NewGroup(field).Title(" ")); err != nil {
 		return nil, err
 	}
 	questions.record(question, strings.Join(chosen, ", "))
@@ -39,7 +41,7 @@ func (questions *Questions) Tick(question string, options []plugin.SetupOption, 
 
 func (questions *Questions) Type(question string, check func(answer string) error) (string, error) {
 	var answer string
-	if err := questions.ask(huh.NewInput().Title(question).Validate(check).Value(&answer)); err != nil {
+	if err := questions.ask(huh.NewGroup(huh.NewInput().Title(question).Validate(check).Value(&answer))); err != nil {
 		return "", err
 	}
 	questions.record(question, answer)
@@ -48,7 +50,7 @@ func (questions *Questions) Type(question string, check func(answer string) erro
 
 func (questions *Questions) Confirm(question string, yesIsDefault bool) (bool, error) {
 	yes := yesIsDefault
-	if err := questions.ask(huh.NewConfirm().Title(question).Value(&yes)); err != nil {
+	if err := questions.ask(huh.NewGroup(huh.NewConfirm().Title(question).Value(&yes))); err != nil {
 		return false, err
 	}
 	answer := "No"
@@ -59,8 +61,8 @@ func (questions *Questions) Confirm(question string, yesIsDefault bool) (bool, e
 	return yes, nil
 }
 
-func (questions *Questions) ask(field huh.Field) error {
-	err := huh.NewForm(huh.NewGroup(field)).
+func (questions *Questions) ask(group *huh.Group) error {
+	err := huh.NewForm(group).
 		WithTheme(questions.theme).
 		WithInput(questions.input).
 		WithOutput(questions.output).

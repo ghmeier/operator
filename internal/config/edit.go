@@ -19,16 +19,20 @@ const byteOrderMark = "\ufeff"
 type Replacement struct{ From, To string }
 
 type Changes struct {
-	Plugins      []string
-	Repositories []string
-	Replacements []Replacement
-	MCPAddress   string
+	Plugins             []string
+	Repositories        []string
+	Replacements        []Replacement
+	RemovedRepositories []string
+	MCPAddress          string
 }
 
 func (changes Changes) Lines() string {
 	var lines []string
 	if changes.Plugins != nil {
 		lines = append(lines, "Above the first [table], make plugins read: plugins = "+tomlValue(changes.Plugins))
+	}
+	for _, removed := range changes.RemovedRepositories {
+		lines = append(lines, fmt.Sprintf("In repositories, take out the entry for %s.", tomlValue(removed)))
 	}
 	for _, replacement := range changes.Replacements {
 		lines = append(lines, fmt.Sprintf("In repositories, replace %s with %s.", tomlValue(replacement.From), tomlValue(replacement.To)))
@@ -61,6 +65,12 @@ func editUnmarked(text string, changes Changes) (string, error) {
 		return "", err
 	}
 	edited := text
+	normalizeRepositories(expected)
+	if len(changes.RemovedRepositories) > 0 {
+		if edited, err = removeRepositories(edited, expected, changes.RemovedRepositories); err != nil {
+			return "", err
+		}
+	}
 	listed := asList(expected["repositories"])
 	placeholderOnly := len(listed) == 1 && listed[0] == PlaceholderRepository
 	if len(changes.Repositories) > 0 || len(changes.Replacements) > 0 || placeholderOnly {
@@ -97,6 +107,7 @@ func editUnmarked(text string, changes Changes) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the result would not be valid: %w", err)
 	}
+	normalizeRepositories(result)
 	if !reflect.DeepEqual(result, expected) {
 		return "", errors.New("the edit would change more than what was asked")
 	}
@@ -110,6 +121,30 @@ func decodeTables(text string) (map[string]any, error) {
 	tables := map[string]any{}
 	_, err := toml.Decode(text, &tables)
 	return tables, err
+}
+
+// The decoder gives a list that holds only tables another type than a list with any text in it.
+func normalizeRepositories(tables map[string]any) {
+	if list := asList(tables["repositories"]); list != nil {
+		tables["repositories"] = list
+	}
+}
+
+func removeRepositories(text string, expected map[string]any, removed []string) (string, error) {
+	unwanted := func(value any) bool {
+		if table, ok := value.(map[string]any); ok {
+			value = table["path"]
+		}
+		written, ok := value.(string)
+		return ok && slices.Contains(removed, written)
+	}
+	if _, _, err := listNamed(text, "repositories"); err != nil {
+		return "", err
+	}
+	if listed, present := expected["repositories"]; present {
+		expected["repositories"] = slices.DeleteFunc(asList(listed), unwanted)
+	}
+	return removeEntries(text, "repositories", unwanted), nil
 }
 
 func asList(value any) []any {
@@ -325,14 +360,11 @@ func setPlugins(text string, plugins []string) (string, error) {
 	case !present:
 		return prependAssignment(text, "plugins", plugins), nil
 	}
-	turnedOff := func(entry listEntry) bool {
-		name, _ := entryValue(text, entry).(string)
+	text = removeEntries(text, "plugins", func(value any) bool {
+		name, _ := value.(string)
 		return !slices.Contains(plugins, name)
-	}
-	for index := slices.IndexFunc(list.entries, turnedOff); index >= 0; index = slices.IndexFunc(list.entries, turnedOff) {
-		text = removeEntry(text, list, index)
-		list = outlineOf(text).values["plugins"]
-	}
+	})
+	list = outlineOf(text).values["plugins"]
 	var kept []any
 	for _, entry := range list.entries {
 		kept = append(kept, entryValue(text, entry))
@@ -377,6 +409,17 @@ func editRepositories(text string, changes Changes, placeholderOnly bool) (strin
 		return prependEntries(text, list, added), nil
 	}
 	return text, nil
+}
+
+func removeEntries(text, key string, unwanted func(value any) bool) string {
+	for {
+		list := outlineOf(text).values[key]
+		index := slices.IndexFunc(list.entries, func(entry listEntry) bool { return unwanted(entryValue(text, entry)) })
+		if index < 0 {
+			return text
+		}
+		text = removeEntry(text, list, index)
+	}
 }
 
 func removeEntry(text string, list assignedValue, index int) string {
