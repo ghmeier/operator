@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: Steps 1 to 4 are with implementers; then a refactor pass and review for each, then step 5 from step 4.
+next_step: Land step 3 after its refactor pass, review step 4 when its implementer reports, then step 5 from step 4.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
