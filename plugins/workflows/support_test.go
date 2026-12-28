@@ -186,7 +186,7 @@ func (fake *fakeProvider) Runs(query RunQuery) ([]Run, error) {
 func (fake *fakeProvider) Workflows(repository Repository) ([]Workflow, error) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
-	return fake.workflows[repository], fake.failures["Workflows"]
+	return slices.Clone(fake.workflows[repository]), fake.failures["Workflows"]
 }
 
 func (fake *fakeProvider) LatestRuns(repository Repository) (map[string]Run, error) {
