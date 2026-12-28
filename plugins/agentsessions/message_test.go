@@ -21,7 +21,7 @@ func helpLine(model *plugin.Model) string {
 	return lines[len(lines)-1]
 }
 
-func TestMessageActionIsHiddenAndItsKeyDoesNothingWhenNoSessionMentionsThePullRequest(t *testing.T) {
+func TestMessageActionIsHiddenAndItsKeyDoesNothingWhenNoSessionWorksOnThePullRequest(t *testing.T) {
 	fixture := newBoardFixture()
 	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}}
 	model := fixture.start(t, provider)

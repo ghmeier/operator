@@ -118,6 +118,5 @@ func firstPullRequestOf(limited Session) string {
 	if len(limited.WorksOn) == 0 {
 		return ""
 	}
-	reference := limited.WorksOn[0]
-	return fmt.Sprintf("%s#%d", reference.Repository, reference.Number)
+	return pullRequestNames(limited.WorksOn[:1])[0]
 }

@@ -3,6 +3,7 @@ package claude
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
@@ -67,11 +68,17 @@ func (entry transcriptEntry) conversationText() string {
 	return strings.Join(said, "\n")
 }
 
-func (entry transcriptEntry) mentionedText() string {
-	if entry.Type == "pr-link" {
-		return entry.PullRequestLink
+// Claude Code does not document the pr-link record, which it writes mostly when a session creates, pushes to,
+// or edits a pull request.
+func (entry transcriptEntry) linkedPullRequest() string {
+	if entry.Type != "pr-link" {
+		return ""
 	}
-	return entry.conversationText()
+	return entry.PullRequestLink
+}
+
+func (entry transcriptEntry) mentionedText() string {
+	return cmp.Or(entry.linkedPullRequest(), entry.conversationText())
 }
 
 // The name of a transcript's directory follows an undocumented rule, so the file is found by session id.
@@ -144,11 +151,7 @@ func readTranscript(path string) (transcript, error) {
 			if json.Unmarshal(line, &entry) == nil {
 				scanned.read(entry)
 				mentions.Add(entry.mentionedText())
-				// Claude Code does not document the pr-link record, which it writes mostly when a session creates, pushes to,
-				// or edits a pull request.
-				if entry.Type == "pr-link" {
-					links.Add(entry.PullRequestLink)
-				}
+				links.Add(entry.linkedPullRequest())
 			}
 		}
 		if err != nil {

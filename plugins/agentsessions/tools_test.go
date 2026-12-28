@@ -111,7 +111,7 @@ func TestListSessionsReportsEachSessionAndTheNewestComesFirst(t *testing.T) {
 	if len(listed[0].PullRequests) != 1 || listed[0].PullRequests[0] != mention {
 		t.Fatalf("pull requests = %v, expected %q", listed[0].PullRequests, mention)
 	}
-	workedOn := fmt.Sprintf("%s/%s#%d", fixture.source.Owner, fixture.source.Name, fixture.signIn.Number)
+	workedOn := fmt.Sprintf("%s#%d", fixture.source.FullName(), fixture.signIn.Number)
 	if listed[0].WorksOn == nil || len(listed[0].WorksOn) != 0 || !slices.Equal(listed[1].WorksOn, []string{workedOn}) {
 		t.Fatalf("works on = %v and %v, expected none and %q", listed[0].WorksOn, listed[1].WorksOn, workedOn)
 	}

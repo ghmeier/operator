@@ -10,7 +10,7 @@ import (
 	"github.com/ghmeier/operator/internal/ui"
 )
 
-func TestSessionColumnMarksThePullRequestThatASessionHasMentionedThePullRequest(t *testing.T) {
+func TestSessionColumnMarksThePullRequestThatASessionWorksOn(t *testing.T) {
 	fixture := newBoardFixture()
 	session := fixture.workingOn("storefront-1", fixture.signIn)
 
@@ -94,7 +94,7 @@ func TestSessionCellShowsTheMarkAndWhetherTheSessionIsWorkingOrWaitingForYou(t *
 	}
 }
 
-func TestWorksOnPullRequest(t *testing.T) {
+func TestWorksOnPullRequestCountsWhatASessionWorksOnAndNotWhatItMentions(t *testing.T) {
 	fixture := newBoardFixture()
 	pullRequest := fixture.signIn
 	repository, otherOwner := pullRequest.Repository.Name, "someone/"+pullRequest.Repository.Name
