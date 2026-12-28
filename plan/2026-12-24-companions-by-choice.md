@@ -3,7 +3,7 @@ title: ase and apl by choice, and quick session starts
 status: completed
 tags: [setup, agents]
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-28
 next_step: Release the three tools together when there is a group to release, agent-plan first.
 ---
 

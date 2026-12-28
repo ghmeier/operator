@@ -1,9 +1,9 @@
 ---
 title: One setup for opr, ase, and apl
-status: active
+status: completed
 tags: [setup, agents]
 created: 2026-12-24
-updated: 2026-12-25
+updated: 2026-12-28
 next_step: Release all three tools from main together, agent-plan first, when there is a group to release.
 ---
 
