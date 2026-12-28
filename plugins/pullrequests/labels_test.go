@@ -3,6 +3,7 @@ package pullrequests
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestLabelMenuListsRepositoryAndOwnLabelsMarkingTheAppliedOnes(t *testing.T) {
@@ -41,5 +42,34 @@ func TestPickingALabelInTheMenuAddsItWhenNotAppliedAndRemovesItWhenApplied(t *te
 
 			assertCalls(t, provider, changeLabelsCall(pr, test.expectedAdded, test.expectedRemoved))
 		})
+	}
+}
+
+func TestLabelMenuKeepsTheRepositoryLabelsWhenListingThemAgainFails(t *testing.T) {
+	provider := newFakeProvider()
+	pr := provider.pullRequest(1)
+	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	model := newSetup(provider).withClock(clock.now).started(t)
+
+	provider.fail("RepositoryLabels", errorForTests)
+	clock.advance(rememberedListLifetime)
+	press(t, model, "r", "L")
+
+	if options := menuOptions(model, "Label "+pr.Label()); !slices.Equal(options, provider.repositoryLabels) {
+		t.Fatalf("options = %v, expected %v", options, provider.repositoryLabels)
+	}
+}
+
+func TestLabelsThatFailedToListAreOfferedAfterTheNextRefresh(t *testing.T) {
+	provider := newFakeProvider()
+	pr := provider.pullRequest(1)
+	provider.fail("RepositoryLabels", errorForTests)
+	model := loadedBoardWith(t, provider)
+
+	provider.fail("RepositoryLabels", nil)
+	press(t, model, "r", "L")
+
+	if options := menuOptions(model, "Label "+pr.Label()); !slices.Equal(options, provider.repositoryLabels) {
+		t.Fatalf("options = %v, expected %v", options, provider.repositoryLabels)
 	}
 }
