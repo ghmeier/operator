@@ -194,24 +194,3 @@ func TestMembersAreListedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
 		t.Fatalf("members were requested %d times for %s", requests, storefrontRepository.Owner)
 	}
 }
-
-func TestMembersThatFailedToListAreRequestedAgainOnlyOnceTheirLifetimeHasPassed(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("TeamMembers", errorForTests)
-	clock := &steppedClock{time: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
-	model := newSetup(provider).withClock(clock.now).started(t)
-
-	clock.advance(rememberedListLifetime - time.Minute)
-	press(t, model, "r")
-
-	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 1 {
-		t.Fatalf("members were requested %d times for %s within their lifetime", requests, storefrontRepository.Owner)
-	}
-
-	clock.advance(time.Minute)
-	press(t, model, "r")
-
-	if requests := provider.memberRequestsFor(storefrontRepository.Owner); requests != 2 {
-		t.Fatalf("members were requested %d times for %s after their lifetime", requests, storefrontRepository.Owner)
-	}
-}

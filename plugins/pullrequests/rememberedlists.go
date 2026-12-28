@@ -25,14 +25,11 @@ func newRememberedListCache(now func() time.Time) *rememberedListCache {
 	return &rememberedListCache{now: now, entries: map[string]rememberedList{}}
 }
 
-func (cache *rememberedListCache) lookup(key string) ([]string, bool) {
+func (cache *rememberedListCache) lookup(key string) (values []string, fresh bool) {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	entry, found := cache.entries[key]
-	if !found || cache.now().Sub(entry.listedAt) >= rememberedListLifetime {
-		return nil, false
-	}
-	return entry.values, true
+	return entry.values, found && cache.now().Sub(entry.listedAt) < rememberedListLifetime
 }
 
 func (cache *rememberedListCache) remember(key string, values []string) {

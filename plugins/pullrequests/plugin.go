@@ -225,15 +225,14 @@ func loadRememberedLists(cache *rememberedListCache, repositories []Repository, 
 	for index, repository := range listed {
 		group.Go(func() {
 			key := keys[index]
-			if values, remembered := cache.lookup(key); remembered {
-				results[index] = values
-			} else {
-				values, err := list(repository)
-				if err == nil {
-					results[index] = values
+			values, fresh := cache.lookup(key)
+			if !fresh {
+				if current, err := list(repository); err == nil {
+					values = current
+					cache.remember(key, values)
 				}
-				cache.remember(key, results[index])
 			}
+			results[index] = values
 		})
 	}
 	return func() map[string][]string {
