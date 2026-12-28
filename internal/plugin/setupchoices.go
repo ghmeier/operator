@@ -39,22 +39,43 @@ func columnLabel(value, note string, width int) string {
 	return fmt.Sprintf("%-*s   %s", width, value, note)
 }
 
-func tickRepositories(streams SetupStreams, choices []repositoryChoice) ([]string, error) {
+func describeEntry(entry config.RepositoryEntry) string {
+	if entry.Remote == "" {
+		return entry.Written()
+	}
+	return fmt.Sprintf("%s (remote %s)", entry.Written(), entry.Remote)
+}
+
+func choiceValue(entry config.RepositoryEntry) string {
+	if entry.Remote == "" {
+		return entry.Written()
+	}
+	return fmt.Sprintf("{ path = %q, remote = %q }", entry.Directory, entry.Remote)
+}
+
+func tickRepositories(streams SetupStreams, choices []repositoryChoice) ([]sharedRepository, error) {
 	width := 0
 	for _, choice := range choices {
 		if choice.note() != "" {
-			width = max(width, len(choice.written))
+			width = max(width, len(describeEntry(choice.entry)))
 		}
 	}
 	options := make([]SetupOption, len(choices))
-	var ticked []string
+	var tickedBefore []string
 	for index, choice := range choices {
-		options[index] = SetupOption{Value: choice.written, Label: columnLabel(choice.written, choice.note(), width)}
+		options[index] = SetupOption{Value: choiceValue(choice.entry), Label: columnLabel(describeEntry(choice.entry), choice.note(), width)}
 		if choice.inFile {
-			ticked = append(ticked, choice.written)
+			tickedBefore = append(tickedBefore, options[index].Value)
 		}
 	}
-	return streams.Questions.Tick("Which repositories should opr use?", options, ticked)
+	values, err := streams.Questions.Tick("Which repositories should opr use?", options, tickedBefore)
+	var ticked []sharedRepository
+	for index, choice := range choices {
+		if slices.Contains(values, options[index].Value) {
+			ticked = append(ticked, choice.sharedRepository)
+		}
+	}
+	return ticked, err
 }
 
 func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []repositoryChoice {
@@ -64,8 +85,9 @@ func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []reposito
 	var parents []string
 	for index, entry := range entries {
 		choice := repositoryChoice{sharedRepository: read[index], inFile: true}
+		choice.entry = entry
 		if leftOut[index] != nil {
-			choice.written, choice.leftOut = entry.Written(), leftOut[index].reason
+			choice.leftOut = leftOut[index].reason
 		}
 		if entry.Directory != "" {
 			if directory, err := host.ResolvePath(entry.Directory); err == nil {
@@ -75,7 +97,7 @@ func (host *Host) repositoryChoices(entries []config.RepositoryEntry) []reposito
 			}
 		}
 		listedNames[strings.ToLower(choice.name)] = true
-		if !slices.ContainsFunc(choices, func(other repositoryChoice) bool { return other.written == choice.written }) {
+		if !slices.ContainsFunc(choices, func(other repositoryChoice) bool { return other.entry == entry }) {
 			choices = append(choices, choice)
 		}
 	}

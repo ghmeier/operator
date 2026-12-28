@@ -169,12 +169,24 @@ func TestSetupQuestionsWriteTheAnswersIntoANewFile(t *testing.T) {
 
 func TestSetupQuestionsSayThatTheExampleRepositoryGoes(t *testing.T) {
 	isolatedHome(t)
-	path := existingConfiguration(t, config.Starter())
+	cases := map[string]struct {
+		text    string
+		answers []plugintest.SetupAnswer
+	}{
+		"alone, with no plugin that reads it": {config.Starter(), []plugintest.SetupAnswer{tick()}},
+		"beside another entry":                {"repositories = [\"" + config.PlaceholderRepository + "\", \"acme/reports\"]\n", []plugintest.SetupAnswer{tick(starterPlugin.name), keepListed(), noMore()}},
+	}
 
-	output, _ := answer(t, path, answering(t, tick(), write(false)), starterPlugin, vegetables)
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
 
-	if !strings.Contains(output, "Remove the example repository: "+config.PlaceholderRepository) {
-		t.Fatalf("output:\n%s", output)
+			output, _ := answer(t, path, answering(t, append(test.answers, write(true))...), starterPlugin)
+
+			if !strings.Contains(output, "Remove the example repository: "+config.PlaceholderRepository) || slices.Contains(writtenRepositories(loaded(t, path)), config.PlaceholderRepository) {
+				t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+			}
+		})
 	}
 }
 
@@ -374,7 +386,7 @@ func TestSetupQuestionsDoNotReplaceAReadOnlyFileAndNameIt(t *testing.T) {
 	output, _ := answer(t, link, answering(t, keepTicked(), keepListed(), addAnother(), add("acme/reports"), noMore()), starterPlugin)
 
 	resolved, err := filepath.EvalSymlinks(target)
-	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `Add "acme/reports"`) {
+	if err != nil || textOf(t, target) != existingText || !strings.Contains(output, resolved+" cannot be written: it is read-only") || !strings.Contains(output, `repositories = ["acme/storefront", "acme/reports"]`) {
 		t.Fatalf("error = %v, file:\n%s\noutput:\n%s", err, textOf(t, target), output)
 	}
 }
@@ -498,14 +510,37 @@ func TestSetupQuestionsOfferTheMainClonesBesideTheListedOnes(t *testing.T) {
 }
 
 func TestSetupQuestionsRemoveOnlyTheEntryThatIsUnticked(t *testing.T) {
-	isolatedHome(t)
-	const kept = "# mine\nplugins = [\"pull_requests\"]\nrepositories = [\n  \"acme/reports\", # weekly\n"
-	path := existingConfiguration(t, kept+"  \"acme/storefront\",\n]\nimages = \"off\"\n")
+	home := isolatedHome(t)
+	directory := plugintest.Clone(t, filepath.Join(home, "git", "three"))
+	plugintest.ReplaceRemotes(t, map[string]map[string]string{directory: {
+		"origin":  "git@example.test:acme/three",
+		"company": "git@example.test:company/three",
+	}})
+	const head = "# mine\nplugins = [\"pull_requests\"]\nrepositories = [\n"
+	const tail = "]\nimages = \"off\"\n"
+	const plain = "  \"~/git/three\",\n"
+	const table = "  { path = \"~/git/three\", remote = \"company\" },\n"
+	cases := map[string]struct {
+		text     string
+		ticked   string
+		expected string
+		removed  string
+	}{
+		"a name":                         {head + "  \"acme/reports\", # weekly\n  \"acme/storefront\",\n" + tail, "acme/reports", head + "  \"acme/reports\", # weekly\n" + tail, "acme/storefront"},
+		"a clone with a named remote":    {head + table + plain + tail, "~/git/three", head + plain + tail, "~/git/three (remote company)"},
+		"a clone without a named remote": {head + table + plain + tail, `{ path = "~/git/three", remote = "company" }`, head + table + tail, "~/git/three"},
+	}
 
-	output, _ := answer(t, path, answering(t, keepTicked(), tickRepositories("acme/reports"), noMore(), write(true)), starterPlugin)
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := existingConfiguration(t, test.text)
 
-	if textOf(t, path) != kept+"]\nimages = \"off\"\n" {
-		t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+			output, _ := answer(t, path, answering(t, keepTicked(), tickRepositories(test.ticked), noMore(), write(true)), starterPlugin)
+
+			if textOf(t, path) != test.expected || !strings.Contains(output, "Remove repositories: "+test.removed+"\n") {
+				t.Fatalf("file:\n%s\noutput:\n%s", textOf(t, path), output)
+			}
+		})
 	}
 }
 

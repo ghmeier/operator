@@ -16,14 +16,10 @@ const PlaceholderRepository = "your-organization/your-repository"
 
 const byteOrderMark = "\ufeff"
 
-type Replacement struct{ From, To string }
-
 type Changes struct {
-	Plugins             []string
-	Repositories        []string
-	Replacements        []Replacement
-	RemovedRepositories []string
-	MCPAddress          string
+	Plugins      []string
+	Repositories []RepositoryEntry
+	MCPAddress   string
 }
 
 func (changes Changes) Lines() string {
@@ -31,15 +27,8 @@ func (changes Changes) Lines() string {
 	if changes.Plugins != nil {
 		lines = append(lines, "Above the first [table], make plugins read: plugins = "+tomlValue(changes.Plugins))
 	}
-	for _, removed := range changes.RemovedRepositories {
-		lines = append(lines, fmt.Sprintf("In repositories, take out the entry for %s.", tomlValue(removed)))
-	}
-	for _, replacement := range changes.Replacements {
-		lines = append(lines, fmt.Sprintf("In repositories, replace %s with %s.", tomlValue(replacement.From), tomlValue(replacement.To)))
-	}
-	if len(changes.Repositories) > 0 {
-		added := strings.Join(quotedValues(changes.Repositories), ", ")
-		lines = append(lines, fmt.Sprintf("Add %s to the list in repositories, above the first [table]; write that line if there is none.", added))
+	if changes.Repositories != nil {
+		lines = append(lines, "Above the first [table], make repositories read: repositories = "+repositoryList(changes.Repositories))
 	}
 	if changes.MCPAddress != "" {
 		lines = append(lines, fmt.Sprintf("Under [mcp], set address = %s; add [mcp] at the end of the file if it is not there.", tomlValue(changes.MCPAddress)))
@@ -65,27 +54,10 @@ func editUnmarked(text string, changes Changes) (string, error) {
 		return "", err
 	}
 	edited := text
-	if len(changes.RemovedRepositories) > 0 {
-		if edited, err = removeRepositories(edited, expected, changes.RemovedRepositories); err != nil {
+	if changes.Repositories != nil {
+		if edited, err = setRepositories(edited, expected, changes.Repositories); err != nil {
 			return "", err
 		}
-	}
-	listed := asList(expected["repositories"])
-	placeholderOnly := len(listed) == 1 && listed[0] == PlaceholderRepository
-	if len(changes.Repositories) > 0 || len(changes.Replacements) > 0 || placeholderOnly {
-		if edited, err = editRepositories(edited, changes, placeholderOnly); err != nil {
-			return "", err
-		}
-		if placeholderOnly {
-			listed = nil
-		}
-		for _, replacement := range changes.Replacements {
-			isReplaced := func(entry any) bool { return writtenAs(entry) == replacement.From }
-			if index := slices.IndexFunc(listed, isReplaced); index >= 0 {
-				listed[index] = replacement.To
-			}
-		}
-		expected["repositories"] = append(anyList(changes.Repositories), listed...)
 	}
 	if changes.Plugins != nil {
 		if edited, err = setPlugins(edited, changes.Plugins); err != nil {
@@ -126,25 +98,6 @@ func decodeTables(text string) (map[string]any, error) {
 	return tables, err
 }
 
-func writtenAs(repositoryEntry any) string {
-	if table, ok := repositoryEntry.(map[string]any); ok {
-		repositoryEntry = table["path"]
-	}
-	written, _ := repositoryEntry.(string)
-	return written
-}
-
-func removeRepositories(text string, expected map[string]any, removed []string) (string, error) {
-	unwanted := func(entry any) bool { return slices.Contains(removed, writtenAs(entry)) }
-	if _, _, err := listNamed(text, "repositories"); err != nil {
-		return "", err
-	}
-	if listed, present := expected["repositories"]; present {
-		expected["repositories"] = slices.DeleteFunc(asList(listed), unwanted)
-	}
-	return removeEntries(text, "repositories", unwanted), nil
-}
-
 func asList(value any) []any {
 	switch typed := value.(type) {
 	case []any:
@@ -163,18 +116,25 @@ func anyList[Element any](elements []Element) []any {
 	return list
 }
 
-func quotedValues(values []string) []string {
-	quoted := make([]string, len(values))
-	for index, value := range values {
-		quoted[index] = tomlValue(value)
-	}
-	return quoted
-}
-
 func tomlValue(value any) string {
 	var encoded bytes.Buffer
 	_ = toml.NewEncoder(&encoded).Encode(map[string]any{"value": value})
 	return strings.TrimSuffix(strings.TrimPrefix(encoded.String(), "value = "), "\n")
+}
+
+func entryText(entry RepositoryEntry) string {
+	if entry.Remote == "" {
+		return tomlValue(entry.Written())
+	}
+	return fmt.Sprintf("{ path = %s, remote = %s }", tomlValue(entry.Directory), tomlValue(entry.Remote))
+}
+
+func repositoryList(entries []RepositoryEntry) string {
+	texts := make([]string, len(entries))
+	for index, entry := range entries {
+		texts[index] = entryText(entry)
+	}
+	return "[" + strings.Join(texts, ", ") + "]"
 }
 
 type span struct{ start, end int }
@@ -332,8 +292,8 @@ func insert(text string, position int, added string) string {
 	return replace(text, span{position, position}, added)
 }
 
-func prependAssignment(text, key string, value []string) string {
-	return key + " = " + tomlValue(value) + lineBreakOf(text) + text
+func prependAssignment(text, key, value string) string {
+	return key + " = " + value + lineBreakOf(text) + text
 }
 
 func listNamed(text, key string) (list assignedValue, present bool, err error) {
@@ -344,9 +304,8 @@ func listNamed(text, key string) (list assignedValue, present bool, err error) {
 	return list, present, nil
 }
 
-func entryValue(text string, entry listEntry) any {
-	// The entry is a piece of a list that has already been decoded.
-	decoded, _ := decodeTables("value = " + text[entry.start:entry.end])
+func entryValue(entry string) any {
+	decoded, _ := decodeTables("value = " + entry)
 	return decoded["value"]
 }
 
@@ -356,7 +315,7 @@ func setPlugins(text string, plugins []string) (string, error) {
 	case err != nil:
 		return "", err
 	case !present:
-		return prependAssignment(text, "plugins", plugins), nil
+		return prependAssignment(text, "plugins", tomlValue(plugins)), nil
 	}
 	text = removeEntries(text, "plugins", func(value any) bool {
 		name, _ := value.(string)
@@ -365,7 +324,7 @@ func setPlugins(text string, plugins []string) (string, error) {
 	list = outlineOf(text).values["plugins"]
 	var kept []any
 	for _, entry := range list.entries {
-		kept = append(kept, entryValue(text, entry))
+		kept = append(kept, entryValue(text[entry.start:entry.end]))
 	}
 	for _, name := range plugins {
 		if !slices.Contains(kept, any(name)) {
@@ -375,44 +334,56 @@ func setPlugins(text string, plugins []string) (string, error) {
 	return text, nil
 }
 
-func editRepositories(text string, changes Changes, placeholderOnly bool) (string, error) {
-	list, present, err := listNamed(text, "repositories")
-	switch {
-	case err != nil:
+func setRepositories(text string, expected map[string]any, wanted []RepositoryEntry) (string, error) {
+	_, present, err := listNamed(text, "repositories")
+	if err != nil {
 		return "", err
-	case !present:
-		return prependAssignment(text, "repositories", changes.Repositories), nil
 	}
-	for _, replacement := range changes.Replacements {
-		list = outlineOf(text).values["repositories"]
-		for _, entry := range list.entries {
-			if writtenAs(entryValue(text, entry)) == replacement.From {
-				text = replace(text, entry.span, tomlValue(replacement.To))
-				break
-			}
+	entries, err := repositoriesFrom(expected["repositories"])
+	if err != nil {
+		return "", err
+	}
+
+	list := []any{}
+	var added []RepositoryEntry
+	for _, entry := range wanted {
+		if slices.Contains(entries, entry) {
+			continue
+		}
+		added = append(added, entry)
+		list = append(list, entryValue(entryText(entry)))
+	}
+	listed := asList(expected["repositories"])
+	for index, entry := range entries {
+		if slices.Contains(wanted, entry) {
+			list = append(list, listed[index])
 		}
 	}
-	list = outlineOf(text).values["repositories"]
-	added := quotedValues(changes.Repositories)
+	if _, listedBefore := expected["repositories"]; listedBefore || len(added) > 0 {
+		expected["repositories"] = list
+	}
+
+	text = removeEntries(text, "repositories", func(value any) bool {
+		entry, err := repositoryFrom(0, value)
+		return err == nil && !slices.Contains(wanted, entry)
+	})
 	switch {
-	case placeholderOnly && len(added) == 0:
-		return removeEntry(text, list, 0), nil
-	case placeholderOnly:
-		text = replace(text, list.entries[0].span, added[0])
-		for _, repository := range added[1:] {
-			text = appendEntry(text, outlineOf(text).values["repositories"], repository)
-		}
+	case len(added) == 0:
 		return text, nil
-	case len(added) > 0:
-		return prependEntries(text, list, added), nil
+	case !present:
+		return prependAssignment(text, "repositories", repositoryList(added)), nil
 	}
-	return text, nil
+	texts := make([]string, len(added))
+	for index, entry := range added {
+		texts[index] = entryText(entry)
+	}
+	return prependEntries(text, outlineOf(text).values["repositories"], texts), nil
 }
 
 func removeEntries(text, key string, unwanted func(value any) bool) string {
 	for {
 		list := outlineOf(text).values[key]
-		index := slices.IndexFunc(list.entries, func(entry listEntry) bool { return unwanted(entryValue(text, entry)) })
+		index := slices.IndexFunc(list.entries, func(entry listEntry) bool { return unwanted(entryValue(text[entry.start:entry.end])) })
 		if index < 0 {
 			return text
 		}

@@ -41,19 +41,21 @@ func repositoriesFrom(value any) ([]RepositoryEntry, error) {
 	entries := make([]RepositoryEntry, len(listed))
 	for index, element := range listed {
 		var err error
-		switch typed := element.(type) {
-		case string:
-			entries[index], err = RepositoryFromText(typed)
-		case map[string]any:
-			entries[index], err = repositoryFromTable(index+1, typed)
-		default:
-			err = fmt.Errorf("repositories entry %d (%v) must be a directory, \"owner/name\", or a table with path and remote", index+1, typed)
-		}
-		if err != nil {
+		if entries[index], err = repositoryFrom(index+1, element); err != nil {
 			return nil, err
 		}
 	}
 	return entries, nil
+}
+
+func repositoryFrom(position int, element any) (RepositoryEntry, error) {
+	switch typed := element.(type) {
+	case string:
+		return RepositoryFromText(typed)
+	case map[string]any:
+		return repositoryFromTable(position, typed)
+	}
+	return RepositoryEntry{}, fmt.Errorf("repositories entry %d (%v) must be a directory, \"owner/name\", or a table with path and remote", position, element)
 }
 
 func RepositoryFromText(text string) (RepositoryEntry, error) {
