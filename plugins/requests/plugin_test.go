@@ -60,13 +60,13 @@ func TestControlSequencesAndLineBreaksInWhatATrackerSaysDoNotReachTheTerminal(t 
 	}
 }
 
-func TestOwnerFilterOffersNoOwnerForRequestsNobodyOwns(t *testing.T) {
+func TestOwnerFilterKeepsRequestsNobodyOwnsWhenEveryOwnerIsTurnedOff(t *testing.T) {
 	model := startedModel(t, map[string]*fakeProvider{"first": listing(exportBug, darkMode)})
 
-	plugintest.Press(t, model, "f", "5", "esc")
+	plugintest.Press(t, model, "f", "6", "7", "esc")
 
 	shown := screen(model)
-	if !strings.Contains(shown, exportBug.Title) || strings.Contains(shown, darkMode.Title) {
+	if !strings.Contains(shown, darkMode.Title) || strings.Contains(shown, exportBug.Title) {
 		t.Fatalf("screen:\n%s", shown)
 	}
 }

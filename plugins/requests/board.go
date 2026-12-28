@@ -61,25 +61,22 @@ func (board *requestsBoard) spec(display plugin.Display) plugin.Board {
 			{
 				Title:           "Owner",
 				OptionsFromRows: true,
-				Values: func(row plugin.Row) []string {
-					if owners := requestOf(row).Owners; len(owners) > 0 {
-						return owners
-					}
-					return []string{noOwner}
-				},
+				Values:          func(row plugin.Row) []string { return orPlaceholder(requestOf(row).Owners, noOwner) },
 			},
 			{
 				Title:           "Labels",
 				OptionsFromRows: true,
-				Values: func(row plugin.Row) []string {
-					if labels := requestOf(row).Labels; len(labels) > 0 {
-						return labels
-					}
-					return []string{noLabel}
-				},
+				Values:          func(row plugin.Row) []string { return orPlaceholder(requestOf(row).Labels, noLabel) },
 			},
 		},
 	}
+}
+
+func orPlaceholder(values []string, placeholder string) []string {
+	if len(values) == 0 {
+		return []string{placeholder}
+	}
+	return values
 }
 
 func updatedAge(request Request) string {
