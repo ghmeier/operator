@@ -479,14 +479,14 @@ func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) 
 	text, _ := live.addTodo("Answer the question", "First wording.")
 	id := addedTodoID(t, text)
 
-	text, failed := live.client.Call(t, "add_todo", map[string]any{"id": id, "title": "Answer the question", "detail": "Second wording."})
+	text, failed := live.client.Call(t, "add_todo", map[string]any{"id": id, "title": "Answer the question today", "detail": "Second wording."})
 
 	if failed || !strings.Contains(text, "\"updated\":true") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
 	}
 	live.showOperator()
 	live.focusTodos()
-	live.waitFor("Answer the question")
+	live.waitFor("Answer the question today")
 	if screen := live.observed.Screen(); strings.Count(screen, "Answer the question") != 1 {
 		t.Fatalf("screen = %s", screen)
 	}
