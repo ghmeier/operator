@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: Review step 4 when its implementer reports, then step 5 from step 4. Step 2 and 3 wait for the user to merge.
+next_step: Review step 4 (setup-form-questions) when its implementer reports, then step 5 from step 4.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
