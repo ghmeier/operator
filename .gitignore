@@ -2,3 +2,4 @@
 /operator
 /dist/
 /.build/
+__pycache__/

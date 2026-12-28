@@ -187,7 +187,12 @@ class Verification:
 
     def fail(self, name: str, output: str) -> None:
         self.failed.append(name)
-        tail = "\n".join(output.strip().splitlines()[-FAILURE_LINES:])
+        lines = [
+            line
+            for line in output.strip().splitlines()
+            if not re.match(r"^(ok|\?)\s", line)
+        ]
+        tail = "\n".join(lines[-FAILURE_LINES:])
         say(f"--- {name} failed\n{tail}\n")
 
     def check_go(self) -> None:
