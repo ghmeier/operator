@@ -4,7 +4,7 @@ status: active
 tags: [pull-requests, setup, agents, requests]
 created: 2026-12-28
 updated: 2026-12-28
-next_step: The user approves the plan, then dispatch steps 1, 2, and 3 in parallel.
+next_step: Steps 1 to 4 are with implementers; then a refactor pass and review for each, then step 5 from step 4.
 ---
 
 # Labels that stay, a setup form, request owners, and tighter session links
