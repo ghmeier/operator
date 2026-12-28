@@ -39,7 +39,7 @@ type SetupStreams struct {
 	Input       io.Reader
 	Output      io.Writer
 	ErrorOutput io.Writer
-	Interactive bool
+	Questions   SetupQuestions
 }
 
 func (host *Host) setUpPrograms(streams SetupStreams) (interrupted bool) {
@@ -103,7 +103,7 @@ func onPath(program string) bool {
 
 func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, interrupted bool) {
 	program := added.program
-	if !streams.Interactive || len(program.InstallCommand) == 0 || !onPath(program.InstallCommand[0]) {
+	if streams.Questions == nil || len(program.InstallCommand) == 0 || !onPath(program.InstallCommand[0]) {
 		fmt.Fprintf(streams.Output, "%s is not installed. To install it: %s\n", program.Name, program.Install)
 		return false, false
 	}
@@ -112,8 +112,9 @@ func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, i
 	if program.canBeSetUp() {
 		question += " and set it up"
 	}
-	if !confirm(streams, question+"?", false) {
-		return false, false
+	accepted, interrupted := confirm(streams, question+"?", false)
+	if !accepted {
+		return false, interrupted
 	}
 	err := shell.RunAttached(streams.Input, streams.Output, streams.ErrorOutput, program.InstallCommand...)
 	switch {
@@ -130,11 +131,12 @@ func offerInstall(streams SetupStreams, added pendingSetupProgram) (installed, i
 }
 
 func offerSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
-	if !streams.Interactive {
+	if streams.Questions == nil {
 		return false
 	}
-	if !confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " ")), false) {
-		return false
+	accepted, interrupted := confirm(streams, fmt.Sprintf("Run %s now?", strings.Join(program.SetupCommand, " ")), false)
+	if !accepted {
+		return interrupted
 	}
 	return runSetup(streams, program)
 }
@@ -151,43 +153,16 @@ func runSetup(streams SetupStreams, program SetupProgram) (interrupted bool) {
 	return false
 }
 
-func confirm(streams SetupStreams, question string, enterMeansYes bool) bool {
-	choices := "[y/N]"
-	if enterMeansYes {
-		choices = "[Y/n]"
+func confirm(streams SetupStreams, question string, yesIsDefault bool) (yes, interrupted bool) {
+	yes, err := streams.Questions.Confirm(question, yesIsDefault)
+	switch {
+	case errors.Is(err, ErrSetupInterrupted):
+		return false, true
+	case err != nil:
+		fmt.Fprintf(streams.Output, "Could not ask %q: %v\n", question, err)
+		return false, false
 	}
-	answer, ended := ask(streams, question+" "+choices+" ")
-	if answer == "" {
-		return enterMeansYes && !ended
-	}
-	return slices.Contains([]string{"y", "yes"}, strings.ToLower(answer))
-}
-
-func ask(streams SetupStreams, prompt string) (answer string, ended bool) {
-	fmt.Fprint(streams.Output, prompt)
-	line, err := readLine(streams.Input)
-	if err != nil {
-		fmt.Fprintln(streams.Output)
-	}
-	return strings.TrimSpace(line), err != nil
-}
-
-// Reading one byte at a time leaves anything typed after the answer for the program that runs next.
-func readLine(input io.Reader) (string, error) {
-	var line []byte
-	next := make([]byte, 1)
-	for {
-		count, err := input.Read(next)
-		if count > 0 {
-			if next[0] == '\n' {
-				return string(line), nil
-			}
-			line = append(line, next[0])
-		}
-		if err != nil {
-			return string(line), err
-		}
-	}
+	return yes, false
 }
 
 func writeIndented(out io.Writer, text string) {

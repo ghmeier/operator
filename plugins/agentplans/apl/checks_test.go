@@ -140,9 +140,10 @@ func TestSetupRunsAplSetupCommandsAndRecognizesAnAplTooOldForThem(t *testing.T) 
 	answers := []struct {
 		output string
 		err    error
+		asked  []string
 	}{
-		{"a step is missing", &exec.ExitError{}},
-		{`error: unknown command 'setup'`, &exec.ExitError{}},
+		{"a step is missing", &exec.ExitError{}, []string{"Run apl setup now?"}},
+		{`error: unknown command 'setup'`, &exec.ExitError{}, nil},
 	}
 	var output strings.Builder
 	documents, err := newApl(agentplans.DocumentsSettings{})
@@ -156,7 +157,7 @@ func TestSetupRunsAplSetupCommandsAndRecognizesAnAplTooOldForThem(t *testing.T) 
 			runs = append(runs, strings.Join(arguments, " "))
 			return []byte(answer.output), answer.err
 		}
-		output.WriteString(setupprogramtest.Run(t, programs, "y\n"))
+		output.WriteString(setupprogramtest.Run(t, programs, answer.asked...))
 	}
 
 	expected := []string{"apl setup --check", "apl setup", "apl setup --check"}

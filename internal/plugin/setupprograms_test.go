@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ghmeier/operator/internal/plugin/plugintest"
 )
 
 var fakeAlpha = SetupProgram{
@@ -85,18 +87,48 @@ func typed(t *testing.T, text string) *os.File {
 	return file
 }
 
-func programReport(t *testing.T, input *os.File, interactive bool, programs ...SetupProgram) string {
+func answering(t *testing.T, output *bytes.Buffer, answers ...plugintest.SetupAnswer) SetupQuestions {
+	t.Helper()
+	questions := plugintest.AnswerSetup(t, answers...)
+	questions.Echo = output
+	return questions
+}
+
+func yes(question string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: question, Answer: true}
+}
+
+func no(question string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: question, Answer: false}
+}
+
+func enter(question string) plugintest.SetupAnswer {
+	return plugintest.SetupAnswer{Question: question}
+}
+
+func programReport(t *testing.T, answers []plugintest.SetupAnswer, programs ...SetupProgram) string {
 	t.Helper()
 	var output bytes.Buffer
-	programHost(t, programs...).setUpPrograms(SetupStreams{Input: input, Output: &output, ErrorOutput: &output, Interactive: interactive})
+	programHost(t, programs...).setUpPrograms(SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, &output, answers...)})
 	return output.String()
 }
+
+func unaskedProgramReport(t *testing.T, programs ...SetupProgram) string {
+	t.Helper()
+	var output bytes.Buffer
+	programHost(t, programs...).setUpPrograms(SetupStreams{Output: &output, ErrorOutput: &output})
+	return output.String()
+}
+
+type answers = []plugintest.SetupAnswer
+
+const runAlpha, runBeta = "Run alpha setup now?", "Run beta setup now?"
 
 func TestSetUpProgramsReportsBothOutputsOfAnIncompleteCheckAndAsksNothingWithoutATerminal(t *testing.T) {
 	useScripts(t, map[string]string{"alpha": `if [ "$2" = --check ]; then echo "plugin missing"; echo "no agent found" >&2; exit 1; fi
 echo ran setup`})
 
-	report := programReport(t, typed(t, "y\n"), false, fakeAlpha)
+	report := unaskedProgramReport(t, fakeAlpha)
 
 	expected := "alpha setup --check\n  plugin missing\n  no agent found\n\n"
 	if report != expected {
@@ -107,7 +139,7 @@ echo ran setup`})
 func TestSetUpProgramsAsksForAnUpdateOfAProgramTooOldToHaveSetup(t *testing.T) {
 	useScripts(t, map[string]string{"alpha": `echo "error: unknown command 'setup'" >&2; exit 1`})
 
-	report := programReport(t, typed(t, "y\n"), true, fakeAlpha)
+	report := programReport(t, nil, fakeAlpha)
 
 	expected := "alpha setup --check\n  This alpha is too old to check its setup. To update it: " + fakeAlpha.Update + "\n\n"
 	if report != expected {
@@ -122,7 +154,7 @@ func TestSetUpProgramsGivesUpOnACheckThatOutlivesTheTimeLimit(t *testing.T) {
 	useScripts(t, map[string]string{"alpha": "exec /bin/sleep 5"})
 	started := time.Now()
 
-	report := programReport(t, typed(t, "y\n"), true, fakeAlpha)
+	report := programReport(t, nil, fakeAlpha)
 
 	expected := "alpha setup --check\n  alpha setup --check did not finish within 100ms.\n\n"
 	if report != expected || time.Since(started) > 3*time.Second {
@@ -133,10 +165,14 @@ func TestSetUpProgramsGivesUpOnACheckThatOutlivesTheTimeLimit(t *testing.T) {
 func TestSetUpProgramsRunsTheSetupOfAnIncompleteProgramOnlyWhenToldTo(t *testing.T) {
 	useScripts(t, map[string]string{"alpha": incompleteScript, "beta": incompleteScript})
 
-	report := programReport(t, typed(t, "yes\nthe answers\n\n"), true, fakeAlpha, fakeBeta)
+	var output bytes.Buffer
+	questions := answering(t, &output, yes(runAlpha), enter(runBeta))
 
-	expected := "alpha setup --check\n  plugin missing\nRun alpha setup now? [y/N] setting up with the answers\n" +
-		"\nbeta setup --check\n  plugin missing\nRun beta setup now? [y/N] \n"
+	programHost(t, fakeAlpha, fakeBeta).setUpPrograms(SetupStreams{Input: typed(t, "the answers\n"), Output: &output, ErrorOutput: &output, Questions: questions})
+
+	report := output.String()
+	expected := "alpha setup --check\n  plugin missing\n" + runAlpha + "\nsetting up with the answers\n" +
+		"\nbeta setup --check\n  plugin missing\n" + runBeta + "\n\n"
 	if report != expected {
 		t.Fatalf("report = %q, expected %q", report, expected)
 	}
@@ -145,9 +181,9 @@ func TestSetUpProgramsRunsTheSetupOfAnIncompleteProgramOnlyWhenToldTo(t *testing
 func TestSetUpProgramsOffersNothingForACompleteProgram(t *testing.T) {
 	useScripts(t, map[string]string{"alpha": `echo "Everything is set up."`})
 
-	report := programReport(t, typed(t, "y\n"), true, fakeAlpha)
+	report := programReport(t, nil, fakeAlpha)
 
-	if strings.Contains(report, "[y/N]") || !strings.Contains(report, "Everything is set up.") {
+	if !strings.Contains(report, "Everything is set up.") {
 		t.Fatalf("report = %q", report)
 	}
 }
@@ -161,9 +197,9 @@ kill -INT $$
 echo never interrupted`, "beta": incompleteScript})
 	var output bytes.Buffer
 
-	interrupted := programHost(t, fakeAlpha, fakeBeta).setUpPrograms(SetupStreams{Input: typed(t, "y\ny\n"), Output: &output, ErrorOutput: &output, Interactive: true})
+	interrupted := programHost(t, fakeAlpha, fakeBeta).setUpPrograms(SetupStreams{Output: &output, ErrorOutput: &output, Questions: answering(t, &output, yes(runAlpha))})
 
-	expected := "alpha setup --check\nRun alpha setup now? [y/N] cleaned up\n"
+	expected := "alpha setup --check\n" + runAlpha + "\ncleaned up\n"
 	if !interrupted || output.String() != expected {
 		t.Fatalf("interrupted = %v, report = %q, expected %q", interrupted, output.String(), expected)
 	}
@@ -175,7 +211,7 @@ func TestSetUpProgramsReadsAndPrintsAColoredCheckWithoutItsEscapeSequences(t *te
 		"beta":  `printf '\033[2J\033]0;title\007\033[31mplugin missing\033[0m\n'; exit 1`,
 	})
 
-	report := programReport(t, typed(t, ""), false, fakeAlpha, fakeBeta)
+	report := unaskedProgramReport(t, fakeAlpha, fakeBeta)
 
 	expected := "alpha setup --check\n  This alpha is too old to check its setup. To update it: " + fakeAlpha.Update +
 		"\n\nbeta setup --check\n  plugin missing\n\n"
@@ -185,7 +221,7 @@ func TestSetUpProgramsReadsAndPrintsAColoredCheckWithoutItsEscapeSequences(t *te
 }
 
 func installQuestion(plugin string, program SetupProgram) string {
-	return fmt.Sprintf("%s can use %s, which %s. Install it with %s and set it up? [y/N] ", plugin, program.Name, program.Purpose, strings.Join(program.InstallCommand, " "))
+	return fmt.Sprintf("%s can use %s, which %s. Install it with %s and set it up?", plugin, program.Name, program.Purpose, strings.Join(program.InstallCommand, " "))
 }
 
 func TestSetUpProgramsKnowsOnlyTheProgramsOfPluginsThatAreOn(t *testing.T) {
@@ -207,9 +243,9 @@ func TestSetUpProgramsKnowsOnlyTheProgramsOfPluginsThatAreOn(t *testing.T) {
 func TestSetUpProgramsInstallsAndSetsUpAMissingProgramAfterOneQuestion(t *testing.T) {
 	useScripts(t, map[string]string{"installer": installerScript})
 
-	report := programReport(t, typed(t, "y\n"), true, fakeAlpha)
+	report := programReport(t, answers{yes(installQuestion("first", fakeAlpha))}, fakeAlpha)
 
-	expected := installQuestion("first", fakeAlpha) + "installed alpha\nalpha setup --check\n  plugin missing\nset up\n\n"
+	expected := installQuestion("first", fakeAlpha) + "\ninstalled alpha\nalpha setup --check\n  plugin missing\nset up\n\n"
 	if report != expected {
 		t.Fatalf("report = %q, expected %q", report, expected)
 	}
@@ -218,9 +254,9 @@ func TestSetUpProgramsInstallsAndSetsUpAMissingProgramAfterOneQuestion(t *testin
 func TestSetUpProgramsInstallsNothingThatWasDeclined(t *testing.T) {
 	useScripts(t, map[string]string{"installer": installerScript})
 
-	report := programReport(t, typed(t, "n\n"), true, fakeAlpha)
+	report := programReport(t, answers{no(installQuestion("first", fakeAlpha))}, fakeAlpha)
 
-	expected := installQuestion("first", fakeAlpha) + "\n"
+	expected := installQuestion("first", fakeAlpha) + "\n\n"
 	if report != expected {
 		t.Fatalf("report = %q, expected %q", report, expected)
 	}
@@ -239,7 +275,12 @@ func TestSetUpProgramsOnlySaysHowToInstallWhenItCannotAskOrInstall(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			useScripts(t, test.scripts)
 
-			report := programReport(t, typed(t, "y\n"), test.interactive, fakeAlpha)
+			var report string
+			if test.interactive {
+				report = programReport(t, nil, fakeAlpha)
+			} else {
+				report = unaskedProgramReport(t, fakeAlpha)
+			}
 
 			expected := fakeAlpha.Name + " is not installed. To install it: " + fakeAlpha.Install + "\n\n"
 			if report != expected {
@@ -258,9 +299,11 @@ func TestSetUpProgramsSaysWhyAnInstallDidNotHelpAndGoesOnToTheNextProgram(t *tes
 		t.Run(name, func(t *testing.T) {
 			useScripts(t, map[string]string{"installer": test.installer, "old": `echo "error: unknown command 'setup'" >&2; exit 1`})
 
-			report := programReport(t, typed(t, "y\nn\n"), true, fakeAlpha, fakeBeta)
+			asked := answers{yes(installQuestion("first", fakeAlpha)), no(installQuestion("first", fakeBeta))}
 
-			expected := installQuestion("first", fakeAlpha) + test.said + "\n" + installQuestion("first", fakeBeta) + "\n"
+			report := programReport(t, asked, fakeAlpha, fakeBeta)
+
+			expected := installQuestion("first", fakeAlpha) + "\n" + test.said + "\n" + installQuestion("first", fakeBeta) + "\n\n"
 			if report != expected {
 				t.Fatalf("report = %q, expected %q", report, expected)
 			}
@@ -279,9 +322,11 @@ kill -INT $$`})
 	}
 	var output bytes.Buffer
 
-	_, interrupted := WriteSetup(SetupStreams{Input: typed(t, "y\ny\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{programPlugin("first", fakeAlpha, fakeBeta)})
+	questions := answering(t, &output, yes(installQuestion("first", fakeAlpha)))
 
-	expected := "Configuration: " + path + "\n\n" + installQuestion("first", fakeAlpha)
+	_, interrupted := WriteSetup(SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, []Plugin{programPlugin("first", fakeAlpha, fakeBeta)})
+
+	expected := "Configuration: " + path + "\n\n" + installQuestion("first", fakeAlpha) + "\n"
 	if !interrupted || output.String() != expected {
 		t.Fatalf("interrupted = %v, report = %q, expected %q", interrupted, output.String(), expected)
 	}
@@ -294,14 +339,15 @@ func TestSetUpProgramsOffersNoSetupWithoutAnyOfTheProgramsOneNeeds(t *testing.T)
 	for name, test := range map[string]struct {
 		scripts map[string]string
 		asked   string
+		answers answers
 	}{
 		"installed": {scripts: map[string]string{"alpha": incompleteScript}},
-		"missing":   {scripts: map[string]string{"installer": installerScript}, asked: installOnly + "installed alpha\n"},
+		"missing":   {scripts: map[string]string{"installer": installerScript}, asked: installOnly + "\ninstalled alpha\n", answers: answers{yes(installOnly)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			useScripts(t, test.scripts)
 
-			report := programReport(t, typed(t, "y\n"), true, needy)
+			report := programReport(t, test.answers, needy)
 
 			expected := test.asked + "alpha needs gamma or delta on the PATH to be set up.\n\n"
 			if report != expected {
@@ -327,10 +373,24 @@ func TestSetupReportsOnAProgramItHasJustInstalled(t *testing.T) {
 	}
 	var output bytes.Buffer
 
-	problems, _ := WriteSetup(SetupStreams{Input: typed(t, "y\n"), Output: &output, ErrorOutput: &output, Interactive: true}, path, []Plugin{checking})
+	questions := answering(t, &output, yes(installQuestion("first", fakeAlpha)))
+
+	problems, _ := WriteSetup(SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions}, path, []Plugin{checking})
 
 	if problems {
 		t.Fatalf("report:\n%s", output.String())
 	}
 	assertInOrder(t, output.String(), []string{"Configuration: " + path, installQuestion("first", fakeAlpha), installed.Text, referenceLine})
+}
+
+func TestSetUpProgramsRunsNothingMoreAfterAnInterruptedQuestion(t *testing.T) {
+	useScripts(t, map[string]string{"alpha": incompleteScript, "beta": incompleteScript})
+	var output bytes.Buffer
+	questions := answering(t, &output, plugintest.SetupAnswer{Question: runAlpha, Answer: ErrSetupInterrupted})
+
+	interrupted := programHost(t, fakeAlpha, fakeBeta).setUpPrograms(SetupStreams{Output: &output, ErrorOutput: &output, Questions: questions})
+
+	if !interrupted || !strings.HasSuffix(output.String(), runAlpha+"\n") {
+		t.Fatalf("interrupted = %v, report = %q", interrupted, output.String())
+	}
 }

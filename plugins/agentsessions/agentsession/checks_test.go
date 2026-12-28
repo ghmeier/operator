@@ -73,9 +73,10 @@ func TestSetupRunsAseSetupCommandsAndRecognizesAnAseTooOldForThem(t *testing.T) 
 	answers := []struct {
 		output string
 		err    error
+		asked  []string
 	}{
-		{"a step is missing", &exec.ExitError{}},
-		{`ase: there is no command "setup"; run ase help`, &exec.ExitError{}},
+		{"a step is missing", &exec.ExitError{}, []string{"Run ase setup now?"}},
+		{`ase: there is no command "setup"; run ase help`, &exec.ExitError{}, nil},
 	}
 	var output strings.Builder
 
@@ -84,7 +85,7 @@ func TestSetupRunsAseSetupCommandsAndRecognizesAnAseTooOldForThem(t *testing.T) 
 			runs = append(runs, strings.Join(arguments, " "))
 			return []byte(answer.output), answer.err
 		}
-		output.WriteString(setupprogramtest.Run(t, exchange{}.SetupPrograms(), "y\n"))
+		output.WriteString(setupprogramtest.Run(t, exchange{}.SetupPrograms(), answer.asked...))
 	}
 
 	expected := []string{"ase setup --check", "ase setup", "ase setup --check"}

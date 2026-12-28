@@ -14,6 +14,7 @@ import (
 	"github.com/ghmeier/operator/internal/images"
 	"github.com/ghmeier/operator/internal/migration"
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/setupform"
 	_ "github.com/ghmeier/operator/plugins/agentplans"
 	_ "github.com/ghmeier/operator/plugins/agentplans/apl"
 	_ "github.com/ghmeier/operator/plugins/agentplans/github"
@@ -104,12 +105,12 @@ func main() {
 	}
 	if *setup {
 		fmt.Println("opr", version)
-		problems, interrupted := plugin.WriteSetup(plugin.SetupStreams{
-			Input:       os.Stdin,
-			Output:      os.Stdout,
-			ErrorOutput: os.Stderr,
-			Interactive: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())),
-		}, path, plugin.Registered())
+		streams := plugin.SetupStreams{Input: os.Stdin, Output: os.Stdout, ErrorOutput: os.Stderr}
+		// With TERM=dumb, huh asks with typed prompts of its own, where the end of the input accepts the default.
+		if os.Getenv("TERM") != "dumb" && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+			streams.Questions = setupform.New(os.Stdin, os.Stdout)
+		}
+		problems, interrupted := plugin.WriteSetup(streams, path, plugin.Registered())
 		if interrupted {
 			os.Exit(130)
 		}
