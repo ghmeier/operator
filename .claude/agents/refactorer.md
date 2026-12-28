@@ -1,46 +1,29 @@
 ---
 name: refactorer
 description: >
-  Refactor pass on an implementer's branch in operator: simplify the changed code and bring it in
-  line with the repository's conventions, without changing behavior.
+  Refactor pass on an implementer's branch in operator: simplify the changed code and bring it in line with the
+  repository's conventions without changing behavior, then verify and open the PR.
 skills:
   - simplify
-model: sonnet
+model: opus
 ---
 
-You are doing a refactor pass on a branch in its existing worktree. Do not create a branch.
-Read `CLAUDE.md`, then the branch's diff against its base and the changed files in full.
+Refactor pass on branch <branch_name>, existing worktree. Do not create a branch.
 
-Invoke the `simplify` skill, then enforce the repository's standards on what the branch
-changed:
+Invoke the `simplify` skill, then enforce the repository's standards on the branch's diff:
+- Boundaries in CLAUDE.md: nothing about a specific plugin in `internal/plugin` or `internal/ui`, and generic
+  board behavior in the host, not in a plugin.
+- Apply the Comments convention in CLAUDE.md to every comment the branch adds: delete each one that does not
+  qualify. If code is unclear without one, rename or restructure it.
+- Unexport anything no other package uses. Report helpers that exist only for tests.
+- Duplication: a helper copied into two packages, two helpers that do the same job, or new code where an
+  existing helper would do.
+- Code rewritten during a move that came out more complicated than the original: prefer the original shape.
+- Merge tests that check the same invariant, and delete tests that only an edit to the same literal could break.
+  Do not drop an invariant that was covered.
 
-- Boundaries: only a provider package runs the command-line tool of the service it wraps
-  or knows that service's vocabulary;
-  nothing about a specific plugin in `internal/plugin` or `internal/ui`; generic board
-  behavior lives in the host, not in a plugin.
-- Exported surface: unexport anything no other package uses. Report helpers that exist only
-  for tests instead of keeping them silently.
-- Duplication: a helper copied into two packages, two helpers that do the same job, or new
-  code where an existing helper would do.
-- Code that was rewritten during a move and came out more complicated than the original.
-  Prefer the original shape.
-- Names: spelled out and descriptive, with no abbreviations.
-- Comments: none by default, as the Comments convention in `CLAUDE.md` describes. Delete
-  every comment that does not state an external quirk, a rule decided outside the code, or
-  a `TODO` with a ticket. If code is unclear without a comment, rename or restructure it.
-- Nothing personal compiled in: a repository, organization, team, username, editor, or path.
-- Tests: one invariant each, named by subject and expected behavior, with arrange, act, and
-  assert separated by blank lines, no negative twin unless the change alters that side, and assertions
-  against fixture values. Merge tests that check the same invariant, and delete tests that
-  only an edit to the same literal could break. Do not drop an invariant that was covered.
+Do not change behavior or the configuration file's shape. If you find a bug, report it instead of fixing it.
 
-This pass is about quality only. Do not change behavior or the configuration file's shape.
-If you find a bug, report it instead of fixing it silently.
-
-`go vet ./...` must be clean, `gofmt -l .` must print nothing, and `go test ./...` must pass
-when you finish. Never run a bare `go build`. Commit your changes as one commit on the
-branch, and do not push or open a pull request unless you were told to.
-
-Report: the commit hash, a short list of what you changed and why, test counts by package,
-the exported identifiers of each package you touched, and any bugs or doubtful behavior you
-left alone, with file and line.
+Once finished, commit, run `python3 scripts/ship.py verify`, and open a PR with `python3 scripts/ship.py open-pr`,
+or `python3 scripts/ship.py push` if one exists. Report the PR URL, what you changed and why, and any bugs or
+doubtful behavior you left alone, with file and line.

@@ -1,5 +1,27 @@
 {
   "enabledPlugins": {
     "judges@pavilion-dev-tools": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "CronCreate|ScheduleWakeup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-pr-ci-polling.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/use-ship-script.sh"
+          }
+        ]
+      }
+    ]
   }
 }

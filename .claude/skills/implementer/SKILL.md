@@ -1,40 +1,32 @@
 ---
 name: implementer
 description: >
-  Implement one focused task in operator inside its own git worktree. Use when delegated a task by
-  a project lead, or asked to "implement this", "fix this bug", or "add this plugin, column,
-  action, or provider". Sets up a worktree, follows existing patterns, writes code and tests,
-  verifies, commits, and reports.
+  Implement one focused task in operator inside its own git worktree. Use when delegated a task by a
+  project lead, or asked to "implement this", "fix this bug", or "add this plugin, column, action, or
+  provider". Sets up a worktree, follows existing patterns, writes code and tests, verifies, and pushes
+  or opens a PR. Works on one PR at a time with minimal, focused changes.
 ---
 
-## Principles
+CLAUDE.md has the architecture, the boundaries and the conventions. This skill covers the order of work and what
+CLAUDE.md, the checks and the hooks don't.
 
-1. **Understand before writing.** Read the brief, then read the packages you will touch and
-   their tests in full. `CLAUDE.md` describes the architecture and the conventions.
-2. **Follow what exists.** Find the nearest similar code and match it. The pull request
-   plugin is the reference for a board, its screens, and a provider.
-3. **Stay in your worktree.** Never change files in the main checkout.
-4. **The brief is a specification, not text to copy.** Its bullets, step names, and wording
-   do not belong in code, comments, or documentation.
-
-## Workflow
-
-### 1. Set up the worktree
+## 1. Set up
 
 ```bash
-wt switch --create <branch>                  # from main
-wt switch --create <branch> --base <parent>  # from another branch
+git fetch origin
+wt switch --create <branch> --base origin/main   # or the parent branch, for a stacked PR
 ```
 
-Use the branch name you were given. Find the worktree's path with `wt list`.
+Never use `git checkout -b` or `git worktree add`. Never change files in the main checkout. If the task is
+unclear after reading the files it names, say what is unclear instead of guessing at something a user sees.
 
-### 2. Explore
+## 2. Explore
 
-Read each file once, in full when it is under a few hundred lines. Locate symbols with one
-`grep -rn` using alternation instead of several searches. If the task is unclear after
-reading, say what is unclear in your report rather than guessing at something a user sees.
+Find the closest existing implementation and follow it. The pull request plugin is the reference for a board, its
+screens, and a provider. Read the packages you will touch and their tests, and search for several names in one
+`grep -rnE 'foo|bar'`.
 
-### 3. Implement
+## 3. Implement
 
 Where things go:
 
@@ -46,57 +38,28 @@ Where things go:
 | A style or text helper with no knowledge of any plugin | `internal/ui` |
 | A setting | The owning plugin's or provider's configuration table, decoded with `host.Section` |
 
-Rules that are easy to break:
+A screen receives messages that are not its own, so ignore them. Move code rather than rewrite it when
+restructuring, and export only what another package uses.
 
-- Only a provider package runs external commands for its service or knows that service's
-  vocabulary. The plugin that consumes it uses neutral types.
-- No compiled-in personal preference. A repository, organization, team, username, editor, or
-  path is a setting with a neutral default, documented in the starter configuration.
-- No credentials in configuration or code.
-- `Load` functions and fetches run in goroutines, and `Cell` functions run on the update
-  loop. Do not share mutable state between them without a lock; put what a cell needs on the
-  row.
-- A screen receives messages that are not its own. Ignore them.
-- Names are spelled out and descriptive. No comments unless the Comments convention in
-  `CLAUDE.md` allows one.
-- Move code rather than rewrite it when restructuring, and export only what another package
-  uses.
+Comments and tests are judged by hooks, which refuse what fails. Do exactly what the verdict says instead of
+rewording to get past it. Reasoning for the reviewer goes in the PR notes.
 
-### 4. Test
+## 4. Test
 
-Write the tests alongside the code, in the style `CLAUDE.md` describes: one invariant per
-test, named by subject and expected behavior, arrange, act, and assert separated by blank
-lines, no negative twin unless the change alters that side, assertions against fixture
-values.
-
-- Host behavior: `internal/plugin`, with fake plugins and rows.
-- Plugin behavior: drive the real host with a fake provider, using `plugintest`.
-- Provider behavior: replace `shell.Run`, assert the exact command line, and parse a canned
-  response.
-
-Run only the package you are changing while iterating:
+Follow the Tests convention in CLAUDE.md and copy the style of the nearest existing test file. Use `plugintest`
+and `configtest` before writing a fixture. Run only the package you are changing while iterating:
 
 ```bash
 go test ./plugins/pullrequests/ -run TestName
 ```
 
-### 5. Verify once before committing
+## 5. Verify and finish
 
-```bash
-go vet ./... && gofmt -l . && go test ./...
-```
-
-`gofmt -l .` must print nothing. Never run a bare `go build`; it leaves a binary in the tree.
-
-When the change affects what a board shows, write a temporary configuration file and run
-`go run . --config <file> --once`. That is read-only. Do not press keys that change real
-data, and do not read or change the user's own `~/.config/opr/config.toml`.
-
-### 6. Commit and report
-
-Commit on your branch with a message that says what changed and why in plain prose. Do not
-push or open a pull request unless the brief says to.
-
-Report: the branch, commit hashes, and worktree path; test counts by package; the output of
-any `--once` run; every decision you made that the brief did not specify; and anything in
-the brief you think is wrong. Then stop.
+1. When the change affects what a board shows, run `go run . --config <temporary file> --once`. It is read-only.
+   Don't read or change the user's own `~/.config/opr/config.toml`.
+2. If a project lead didn't dispatch you, run the `simplify` skill on your diff.
+3. Run `python3 scripts/ship.py verify`, fix what it reports, and commit.
+4. If a project lead dispatched you, run `python3 scripts/ship.py push`: the refactorer opens the PR. Otherwise
+   write the notes to a file and run `python3 scripts/ship.py open-pr --title "<plain sentence>" --notes <file>`.
+5. Report the branch, the PR URL if you opened one, every decision you made that the brief did not specify, and
+   anything in the brief you think is wrong. Then end your run.

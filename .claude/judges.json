@@ -1,3 +1,4 @@
 {
-  "comment_extensions": ["go"]
+  "pr_commands": ["scripts/ship.py open-pr"],
+  "exclude_paths": [".claude/**", ".build/**"]
 }
