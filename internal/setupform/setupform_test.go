@@ -58,6 +58,23 @@ func TestAnOptionTickedThroughTheFilterJoinsTheTickedOnesItHides(t *testing.T) {
 	}
 }
 
+func TestTheFilterKeepsTheLabelsThatContainTheTextInTheirOwnOrder(t *testing.T) {
+	options := []plugin.SetupOption{
+		{Value: "ripe", Label: "ripe pears"},
+		{Value: "plain", Label: "pears"},
+		{Value: "scattered", Label: "peach tart"},
+	}
+	typed := strings.ToUpper("pear")
+	questions := typing("/" + typed + enter + "\x1b[B\x1b[B" + " " + enter)
+
+	chosen, err := questions.Tick("Which?", options, nil)
+
+	want := []string{options[1].Value}
+	if err != nil || !slices.Equal(chosen, want) {
+		t.Fatalf("chosen = %v, error = %v", chosen, err)
+	}
+}
+
 func TestARejectedTextCanBeCorrected(t *testing.T) {
 	rejected, accepted := "pear", "apple"
 	questions := typing(rejected + enter + strings.Repeat(backspace, len(rejected)) + accepted + enter)

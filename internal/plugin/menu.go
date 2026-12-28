@@ -18,10 +18,9 @@ func (m *Model) menuOpen() bool {
 }
 
 func (choice *Choice) matching(typed string) []string {
-	typed = strings.ToLower(typed)
 	var matches []string
 	for _, option := range choice.Options {
-		if strings.Contains(strings.ToLower(option.Label), typed) {
+		if ui.ContainsIgnoringCase(option.Label, typed) {
 			matches = append(matches, option.Label)
 		}
 	}

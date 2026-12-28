@@ -92,6 +92,14 @@ func (program *inline) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if program.over {
 		return program, nil
 	}
+	if keys := ui.KeysTypedTogether(message); keys != nil {
+		var commands []tea.Cmd
+		for _, key := range keys {
+			_, command := program.Update(key)
+			commands = append(commands, command)
+		}
+		return program, tea.Batch(commands...)
+	}
 	switch message := message.(type) {
 	case tea.WindowSizeMsg:
 		program.sized = true
@@ -101,15 +109,6 @@ func (program *inline) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if message.Type == tea.KeyCtrlC {
 			program.over = true
 			return program, tea.Quit
-		}
-		// Keys typed quickly arrive as one message, which matches no key binding.
-		if message.Type == tea.KeyRunes && !message.Paste && len(message.Runes) > 1 {
-			var commands []tea.Cmd
-			for _, character := range message.Runes {
-				_, command := program.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{character}, Alt: message.Alt})
-				commands = append(commands, command)
-			}
-			return program, tea.Batch(commands...)
 		}
 	}
 	answered, command := program.screen.update(message)

@@ -34,7 +34,14 @@ func (checkboxes) Height() int { return 1 }
 
 func (checkboxes) Spacing() int { return 0 }
 
-func (checkboxes) Update(tea.Msg, *list.Model) tea.Cmd { return nil }
+func (boxes checkboxes) Update(message tea.Msg, shown *list.Model) tea.Cmd {
+	if key, pressed := message.(tea.KeyMsg); pressed && key.String() == " " {
+		if current, found := shown.SelectedItem().(option); found {
+			boxes.ticked[current.index] = !boxes.ticked[current.index]
+		}
+	}
+	return nil
+}
 
 func (boxes checkboxes) Render(out io.Writer, shown list.Model, index int, item list.Item) {
 	drawn := item.(option)
@@ -71,11 +78,22 @@ func newTickList(question string, options []plugin.SetupOption, ticked []string)
 	shown.SetShowPagination(false)
 	shown.SetShowHelp(false)
 	shown.DisableQuitKeybindings()
+	shown.Filter = labelsContaining
 	shown.FilterInput.Prompt = filterPrompt
 	shown.FilterInput.PromptStyle = ui.DimStyle
 	shown.FilterInput.Cursor.Style = ui.PlainStyle
 	shown.FilterInput.Cursor.SetMode(cursor.CursorStatic)
 	return &tickList{question: question, options: options, ticked: marked, list: shown}
+}
+
+func labelsContaining(typed string, labels []string) []list.Rank {
+	var matches []list.Rank
+	for index, label := range labels {
+		if ui.ContainsIgnoringCase(label, typed) {
+			matches = append(matches, list.Rank{Index: index})
+		}
+	}
+	return matches
 }
 
 func (ticking *tickList) chosen() []string {
@@ -103,16 +121,8 @@ func (ticking *tickList) fit() {
 }
 
 func (ticking *tickList) update(message tea.Msg) (answered bool, command tea.Cmd) {
-	if key, pressed := message.(tea.KeyMsg); pressed && !ticking.list.SettingFilter() {
-		switch key.String() {
-		case "enter":
-			return true, nil
-		case " ":
-			if current, found := ticking.list.SelectedItem().(option); found {
-				ticking.ticked[current.index] = !ticking.ticked[current.index]
-			}
-			return false, nil
-		}
+	if key, pressed := message.(tea.KeyMsg); pressed && key.Type == tea.KeyEnter && !ticking.list.SettingFilter() {
+		return true, nil
 	}
 	typed := ticking.list.FilterInput.Value()
 	// The list's commands find the matches later, so an enter typed right after the text would
