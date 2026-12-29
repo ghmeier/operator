@@ -2,7 +2,7 @@
 title: Images in markdown tables and indented details blocks
 status: active
 last_pr: 124
-next_step: Fix table detection on PR 124, then start markdown-details-blocks
+next_step: PR 124 needs a look in kitty or Ghostty; markdown-details-blocks is being implemented
 tags: [host]
 created: 2026-12-29
 updated: 2026-12-29
