@@ -4,8 +4,8 @@ status: active
 tags: [host, agent-sessions, pull-requests, workflows]
 created: 2026-12-29
 updated: 2026-12-29
-last_pr: 127
-next_step: Review and open the cleanup pull request (branch share-duplicated-code)
+last_pr: 128
+next_step: Merge pull request 128, then write the handoff
 ---
 # Fix four bugs, stop repeated session listings, and share duplicated code
 
@@ -41,7 +41,7 @@ of messages, so nearly every 5-second poll lists sessions again, which costs mor
 Two pull requests, in order, because they change many of the same files:
 
 - **Fixes**, branch `failed-loads-and-session-listing` (from `main`): parts 1 to 3.
-- **Cleanup**, branch `share-duplicated-code` (from the fixes branch, or `main` once that merges): parts 4 to 8.
+- **Cleanup**, branch `shared-code-and-staticcheck` (from `main`): parts 4 to 8.
 
 ### 1. Keep a description that failed to load from being overwritten
 - **Scope:** `descriptionScreen` gets `descriptionLoaded bool`, set only when a description arrives without an
