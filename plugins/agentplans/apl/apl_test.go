@@ -341,7 +341,7 @@ func TestADocumentFromAnExternalProgramIsListedAndOpensFromItsPathWithItsNotes(t
 }
 
 func lineContaining(model *plugin.Model, text string) string {
-	for _, line := range strings.Split(ansi.Strip(model.View()), "\n") {
+	for line := range strings.SplitSeq(ansi.Strip(model.View()), "\n") {
 		if strings.Contains(line, text) {
 			return line
 		}

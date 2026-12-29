@@ -25,6 +25,8 @@ jobs:
         run: |
           gofmt -l .
           test -z "$(gofmt -l .)"
+      - name: Lint
+        run: make lint
       - name: Test
         run: make test
       - name: Build with the patched glamour

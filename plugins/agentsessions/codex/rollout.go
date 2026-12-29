@@ -214,7 +214,7 @@ func sessionNamesIn(path string) map[string]string {
 		return nil
 	}
 	names := map[string]string{}
-	for _, line := range bytes.Split(content, []byte("\n")) {
+	for line := range bytes.SplitSeq(content, []byte("\n")) {
 		var entry struct {
 			ID         string `json:"id"`
 			ThreadName string `json:"thread_name"`

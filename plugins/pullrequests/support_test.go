@@ -645,7 +645,7 @@ func helpLine(model *plugin.Model) string {
 
 func lineWith(t *testing.T, model *plugin.Model, text string) string {
 	t.Helper()
-	for _, line := range strings.Split(view(model), "\n") {
+	for line := range strings.SplitSeq(view(model), "\n") {
 		if strings.Contains(line, text) {
 			return line
 		}

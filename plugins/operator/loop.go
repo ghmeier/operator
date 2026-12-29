@@ -52,7 +52,6 @@ type turnLoop struct {
 	ignoredEvents   []ignoredEvent
 	inScope         func(event plugin.Event) bool
 	openTodos       func() []todo
-	stop            chan struct{}
 	started         sync.Once
 	quit            context.Context
 	cancelQuit      context.CancelFunc
@@ -82,7 +81,7 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignored
 		quit: quit, cancelQuit: cancelQuit,
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, ignoredEvents: ignoredEvents, publish: publish,
 		now: time.Now, wait: time.After, settle: settleDelay, settleCeiling: settleCeiling,
-		stop: make(chan struct{}), wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}
 }
 
@@ -155,7 +154,11 @@ func (loop *turnLoop) currentVersion() int {
 func (loop *turnLoop) hasWork() bool {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
-	return loop.working || (!loop.paused && (len(loop.queued) > 0 || len(loop.messages) > 0))
+	return loop.working || loop.readyToWorkLocked()
+}
+
+func (loop *turnLoop) readyToWorkLocked() bool {
+	return !loop.paused && (len(loop.queued) > 0 || len(loop.messages) > 0)
 }
 
 func (loop *turnLoop) pauseState() (paused bool, since time.Time) {
@@ -200,12 +203,6 @@ func (loop *turnLoop) take() (events []plugin.Event, messages []string, droppedE
 	return events, messages, droppedEvents
 }
 
-func (loop *turnLoop) hasQueued() bool {
-	loop.mutex.Lock()
-	defer loop.mutex.Unlock()
-	return len(loop.queued) > 0
-}
-
 func (loop *turnLoop) eventCount() int {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
@@ -225,9 +222,6 @@ func (loop *turnLoop) isPaused() bool {
 
 func (loop *turnLoop) run() {
 	for loop.awaitWork() {
-		if loop.quit.Err() != nil {
-			return
-		}
 		if loop.readyToStart() {
 			loop.runTurn(loop.take())
 		}
@@ -236,20 +230,18 @@ func (loop *turnLoop) run() {
 
 func (loop *turnLoop) awaitWork() bool {
 	for {
-		select {
-		case <-loop.stop:
+		if loop.quit.Err() != nil {
 			return false
-		default:
 		}
 		loop.mutex.Lock()
-		ready := !loop.paused && (len(loop.queued) > 0 || len(loop.messages) > 0)
+		ready := loop.readyToWorkLocked()
 		loop.mutex.Unlock()
 		if ready {
 			return true
 		}
 		select {
 		case <-loop.wake:
-		case <-loop.stop:
+		case <-loop.quit.Done():
 			return false
 		}
 	}
@@ -273,7 +265,7 @@ func (loop *turnLoop) awaitQuiet() bool {
 		select {
 		case <-elapsed:
 			return true
-		case <-loop.stop:
+		case <-loop.quit.Done():
 			return false
 		case <-loop.urgent:
 			if loop.hasMessages() {
@@ -300,7 +292,7 @@ func (loop *turnLoop) sleep(duration time.Duration) bool {
 		select {
 		case <-elapsed:
 			return true
-		case <-loop.stop:
+		case <-loop.quit.Done():
 			return false
 		case <-loop.urgent:
 			if loop.hasMessages() {

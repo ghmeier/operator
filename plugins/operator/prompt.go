@@ -67,7 +67,7 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 	for _, event := range events {
 		fmt.Fprintf(&prompt, "%s %s %s\n", eventTime(event.Time, now), event.Kind, event.Summary)
 		if detail := strings.TrimSpace(event.Detail); detail != "" {
-			for _, line := range strings.Split(detail, "\n") {
+			for line := range strings.SplitSeq(detail, "\n") {
 				fmt.Fprintf(&prompt, "    %s\n", line)
 			}
 		}

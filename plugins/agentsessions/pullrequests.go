@@ -46,7 +46,7 @@ func pullRequestHandoff(row plugin.Row, limited Session) handoffSubject {
 	}
 }
 
-func commentAction(provider Provider) plugin.Action {
+func commentAction(provider combinedProvider) plugin.Action {
 	return plugin.Action{
 		Key:     "s",
 		Takes:   pullrequests.CommentKind,

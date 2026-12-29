@@ -59,7 +59,7 @@ func TestSelectedWrappedRowIsHighlightedOnAllItsLines(t *testing.T) {
 	const reverseVideo = "\x1b[7m"
 
 	var highlighted, plain []string
-	for _, line := range strings.Split(model.View(), "\n") {
+	for line := range strings.SplitSeq(model.View(), "\n") {
 		switch {
 		case strings.Contains(line, wrappedMarker):
 			highlighted = append(highlighted, line)

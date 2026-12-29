@@ -123,7 +123,7 @@ func TestCommentsThatFailToLoadAreReportedWhileTheDescriptionStillShows(t *testi
 func TestScrollingToTheEndReachesTheLastComment(t *testing.T) {
 	provider := newFakeProvider()
 	provider.conversation = nil
-	for number := 0; number < 20; number++ {
+	for number := range 20 {
 		provider.conversation = append(provider.conversation, ConversationEntry{
 			Author: "person", Body: strings.Repeat("word ", number+1), Created: time.Now(),
 		})

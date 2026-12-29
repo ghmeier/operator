@@ -2,7 +2,6 @@ package github
 
 import (
 	"reflect"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -155,20 +154,6 @@ func TestWorkflowsAreFetchedAgainOnceTheirLifetimeHasPassed(t *testing.T) {
 	}
 }
 
-func TestFilteringTheWorkflowsInPlaceLeavesTheNextAnswerWhole(t *testing.T) {
-	stubShellWith(t, answerWorkflowCalls)
-	provider := newProvider(nil)
-	first, _ := provider.Workflows(storefront)
-	expected := slices.Clone(first)
-
-	_ = slices.DeleteFunc(first, func(workflow workflows.Workflow) bool { return workflow.Name == expected[0].Name })
-	second, _ := provider.Workflows(storefront)
-
-	if !reflect.DeepEqual(second, expected) {
-		t.Fatalf("second = %+v, expected %+v", second, expected)
-	}
-}
-
 func TestWorkflowsOfDifferentRepositoriesAreCachedSeparately(t *testing.T) {
 	stub := stubShellWith(t, answerWorkflowCalls)
 	provider := newProvider(nil)
@@ -180,25 +165,6 @@ func TestWorkflowsOfDifferentRepositoriesAreCachedSeparately(t *testing.T) {
 	defer stub.mutex.Unlock()
 	if len(stub.commands) != 4 || stub.commands[2][2] != "repos/acme/billing/actions/workflows?per_page=100" {
 		t.Fatalf("commands = %v", stub.commands)
-	}
-}
-
-func TestAFailedListingIsNotCached(t *testing.T) {
-	failing := true
-	stubShellWith(t, func(arguments []string) ([]byte, error) {
-		if failing {
-			return nil, errorFromGh
-		}
-		return answerWorkflowCalls(arguments)
-	})
-	provider := newProvider(nil)
-
-	_, failure := provider.Workflows(storefront)
-	failing = false
-	found, err := provider.Workflows(storefront)
-
-	if failure != errorFromGh || err != nil || len(found) != 3 {
-		t.Fatalf("failure = %v, workflows = %+v, error = %v", failure, found, err)
 	}
 }
 

@@ -61,9 +61,6 @@ func (screen *chatScreen) startTicking() tea.Cmd {
 
 func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	if next == nil {
-		return nil, command
-	}
 	screen.Clamp()
 	screen.following = screen.Viewport.Offset >= len(screen.Lines)-screen.Rows()
 	return next, command
@@ -224,25 +221,14 @@ func chatHeader(speaker, when string) string {
 	return ui.BoldStyle.Render(speaker + " · " + when)
 }
 
-const entryIndent = "  "
-
-func (screen *chatScreen) wrapped(text string) []string {
-	width := max(screen.Width-len(entryIndent), 1)
-	lines := strings.Split(ansi.Wrap(ui.Printable(text), width, ""), "\n")
-	for index, line := range lines {
-		lines[index] = entryIndent + line
-	}
-	return lines
-}
-
 func (screen *chatScreen) messageEntry(message, when string) []string {
-	return append([]string{chatHeader("You", when)}, screen.wrapped(message)...)
+	return append([]string{chatHeader("You", when)}, ui.WrapIndented(message, screen.Width)...)
 }
 
 func (screen *chatScreen) operatorEntry(finished turn, when string) []string {
 	entry := []string{chatHeader("Operator", when)}
 	if finished.failure != "" {
-		for _, line := range screen.wrapped("Failed: " + finished.failure) {
+		for _, line := range ui.WrapIndented("Failed: "+finished.failure, screen.Width) {
 			entry = append(entry, ui.RedStyle.Render(line))
 		}
 		return entry
@@ -264,7 +250,7 @@ func (screen *chatScreen) toolUseLine(use ToolUse) string {
 	if use.Failed {
 		failedMark = " — failed"
 	}
-	line := entryIndent + ui.Printable(use.Name)
+	line := ui.EntryIndent + ui.Printable(use.Name)
 	if use.Input != "" {
 		room := screen.Width - ansi.StringWidth(line) - 1 - ansi.StringWidth(failedMark)
 		line += " " + ansi.Truncate(ui.Printable(use.Input), max(room, 1), "…")

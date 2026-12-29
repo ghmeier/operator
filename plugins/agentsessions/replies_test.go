@@ -14,7 +14,7 @@ func TestAReplyIsPublishedOnceWhenItCameAfterOprStarted(t *testing.T) {
 	provider := &fakeProvider{sessions: []Session{session}}
 	var published []plugin.Event
 	combined := combinedProvider{
-		members: []namedProvider{{name: "fake", provider: provider}},
+		members: []namedProvider{newNamedProvider("fake", provider)},
 		replies: newReplyWatcher(func(events ...plugin.Event) { published = append(published, events...) }, started),
 	}
 	combined.Sessions()

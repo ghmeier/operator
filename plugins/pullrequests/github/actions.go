@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -63,7 +62,6 @@ func (github *provider) Description(pr pullrequests.PullRequest) (pullrequests.D
 	return pullrequests.Description{Title: response.Title, Body: strings.ReplaceAll(response.Body, "\r\n", "\n")}, nil
 }
 
-// The payload goes as a JSON file so that gh passes it through untouched.
 func sendJSON(method, endpoint string, payload any) error {
 	_, err := requestJSON(method, endpoint, payload)
 	return err
@@ -74,18 +72,7 @@ func requestJSON(method, endpoint string, payload any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.CreateTemp("", "opr-request-*.json")
-	if err != nil {
-		return nil, err
-	}
-	defer os.Remove(file.Name())
-	if _, err := file.Write(encoded); err != nil {
-		return nil, err
-	}
-	if err := file.Close(); err != nil {
-		return nil, err
-	}
-	return shell.Run("gh", "api", "--method", method, endpoint, "--input", file.Name())
+	return shell.RunWithInput(string(encoded), "gh", "api", "--method", method, endpoint, "--input", "-")
 }
 
 // GitHub reports some failures as an errors list in an otherwise successful response.
@@ -351,7 +338,7 @@ func (github *provider) RepositoryLabels(repository pullrequests.Repository) ([]
 		return nil, err
 	}
 	var names []string
-	for _, line := range strings.Split(string(output), "\n") {
+	for line := range strings.SplitSeq(string(output), "\n") {
 		if name := strings.TrimSpace(line); name != "" {
 			names = append(names, name)
 		}

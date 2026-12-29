@@ -82,14 +82,6 @@ func TestOpeningAnUnfinishedJobsLogSaysItIsNotAvailableYetWithoutFetchingIt(t *t
 	}
 }
 
-func logWithTexts(texts ...string) []LogLine {
-	lines := make([]LogLine, len(texts))
-	for index, text := range texts {
-		lines[index] = LogLine{Time: at(12, 2), Text: text}
-	}
-	return lines
-}
-
 func TestSearchJumpsToTheFirstMatchBelowTheTopAndNextWrapsAround(t *testing.T) {
 	provider := newFakeProvider()
 	failed := provider.jobs[provider.runs[storefrontRepository][1].ID][1]

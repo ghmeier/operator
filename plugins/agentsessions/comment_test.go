@@ -68,13 +68,6 @@ func (fixture boardFixture) commentOn(pullRequest pullrequests.PullRequest, body
 	}
 }
 
-func (fixture boardFixture) replyTo(pullRequest pullrequests.PullRequest, author, body string) pullrequests.Comment {
-	comment := fixture.commentOn(pullRequest, body)
-	comment.Target.ReplyTo = 7
-	comment.Target.ReplyAuthor = author
-	return comment
-}
-
 func probedModel(t *testing.T, fixture boardFixture, provider *fakeProvider, probe *commentProbe) *plugin.Model {
 	t.Helper()
 	model := fixture.startWith(t, provider, probe)

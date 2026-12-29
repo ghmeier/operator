@@ -22,7 +22,7 @@ func descriptionWithConversation(t *testing.T, provider *fakeProvider) *plugin.M
 
 func markedHeaders(model *plugin.Model) []string {
 	var marked []string
-	for _, line := range strings.Split(view(model), "\n") {
+	for line := range strings.SplitSeq(view(model), "\n") {
 		if strings.Contains(line, ui.CursorMarker) {
 			marked = append(marked, line)
 		}

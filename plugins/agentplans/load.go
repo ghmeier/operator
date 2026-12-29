@@ -22,11 +22,9 @@ func (settings settings) load() ([]plugin.Row, error) {
 	results := make([]checkoutResult, len(settings.checkouts))
 	var group sync.WaitGroup
 	for index, checkout := range settings.checkouts {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			results[index].rows, results[index].err = checkout.rows(settings.logins)
-		}()
+		})
 	}
 	group.Wait()
 
@@ -74,37 +72,8 @@ const recentDocsLifetime = 3 * time.Second
 
 var currentTime = time.Now
 
-type recentDocs struct {
-	mutex    sync.Mutex
-	docs     []Doc
-	listedAt time.Time
-	listed   bool
-}
-
 func (checkout checkout) docs() ([]Doc, error) {
-	recent := checkout.recent
-	if recent == nil {
-		return checkout.documents.List(checkout.path)
-	}
-	recent.mutex.Lock()
-	defer recent.mutex.Unlock()
-	if !recent.listed || currentTime().Sub(recent.listedAt) >= recentDocsLifetime {
-		docs, err := checkout.documents.List(checkout.path)
-		if err != nil {
-			return nil, err
-		}
-		recent.docs, recent.listedAt, recent.listed = docs, currentTime(), true
-	}
-	return slices.Clone(recent.docs), nil
-}
-
-func (checkout checkout) forgetDocs() {
-	if checkout.recent == nil {
-		return
-	}
-	checkout.recent.mutex.Lock()
-	defer checkout.recent.mutex.Unlock()
-	checkout.recent.listed = false
+	return checkout.recent.Get(func() ([]Doc, error) { return checkout.documents.List(checkout.path) })
 }
 
 type typesCache struct {
@@ -114,10 +83,6 @@ type typesCache struct {
 
 func (checkout checkout) cachedStatusesByType() map[string][]string {
 	cache := checkout.types
-	if cache == nil {
-		statuses, _ := checkout.documents.Types(checkout.path)
-		return statuses
-	}
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	if cache.statuses == nil {
@@ -145,7 +110,7 @@ func (checkout checkout) authors() map[string]commitAuthor {
 func parseAuthors(log string) map[string]commitAuthor {
 	authors := map[string]commitAuthor{}
 	var current commitAuthor
-	for _, line := range strings.Split(log, "\n") {
+	for line := range strings.SplitSeq(log, "\n") {
 		switch {
 		case strings.HasPrefix(line, "@"):
 			fields := strings.SplitN(line[1:], "\x00", 3)

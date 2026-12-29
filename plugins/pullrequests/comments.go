@@ -60,7 +60,7 @@ func (thread commentThread) render(width int) []string {
 		}
 		lines = append(lines, ui.YellowStyle.Render(corner)+authorHeading(comment.Author, comment.CreatedAt))
 		body := ui.Printable(strings.TrimSpace(comment.Body))
-		for _, text := range strings.Split(ansi.Wrap(body, max(width-2, 10), ""), "\n") {
+		for text := range strings.SplitSeq(ansi.Wrap(body, max(width-2, 10), ""), "\n") {
 			lines = append(lines, ui.YellowStyle.Render("│ ")+text)
 		}
 	}
@@ -82,7 +82,7 @@ func (draft DraftComment) renderOutdated(width int) []string {
 func (draft DraftComment) renderUnder(heading string, width int) []string {
 	lines := []string{ui.YellowStyle.Render("┌ ") + ui.BoldStyle.Render(heading)}
 	body := ui.Printable(strings.TrimSpace(draft.Body))
-	for _, text := range strings.Split(ansi.Wrap(body, max(width-2, 10), ""), "\n") {
+	for text := range strings.SplitSeq(ansi.Wrap(body, max(width-2, 10), ""), "\n") {
 		lines = append(lines, ui.YellowStyle.Render("│ ")+text)
 	}
 	return lines

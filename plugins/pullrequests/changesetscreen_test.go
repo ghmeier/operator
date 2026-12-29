@@ -27,11 +27,12 @@ func (opener *changeSetOpener) Setup(host *plugin.Host) error {
 }
 
 func addedLineDiff(path string, lines ...string) string {
-	text := fmt.Sprintf("diff --git a/%[1]s b/%[1]s\n--- a/%[1]s\n+++ b/%[1]s\n@@ -0,0 +1,%d @@\n", path, len(lines))
+	var text strings.Builder
+	fmt.Fprintf(&text, "diff --git a/%[1]s b/%[1]s\n--- a/%[1]s\n+++ b/%[1]s\n@@ -0,0 +1,%d @@\n", path, len(lines))
 	for _, line := range lines {
-		text += "+" + line + "\n"
+		text.WriteString("+" + line + "\n")
 	}
-	return text
+	return text.String()
 }
 
 type changeSetFixture struct {

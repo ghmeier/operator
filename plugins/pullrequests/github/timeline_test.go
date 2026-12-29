@@ -102,11 +102,12 @@ func TestTimelineReturnsTheFailureOfGh(t *testing.T) {
 
 func boardResponseWithOpenPullRequests(repositories, count int) string {
 	nodes := strings.TrimSuffix(strings.Repeat(`{"number": 1},`, count), ",")
-	response := `{"data": {"viewer": {"login": "person"}`
-	for index := 0; index < repositories; index++ {
-		response += fmt.Sprintf(`, "repository%d": {"pullRequests": {"nodes": [%s]}}`, index, nodes)
+	var response strings.Builder
+	response.WriteString(`{"data": {"viewer": {"login": "person"}`)
+	for index := range repositories {
+		fmt.Fprintf(&response, `, "repository%d": {"pullRequests": {"nodes": [%s]}}`, index, nodes)
 	}
-	return response + "}}"
+	return response.String() + "}}"
 }
 
 func timelinePageSizeAfterLoading(t *testing.T, openPullRequests int) string {

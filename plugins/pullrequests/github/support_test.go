@@ -2,7 +2,6 @@ package github
 
 import (
 	"errors"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -24,11 +23,10 @@ var (
 var errorFromGh = errors.New("gh failed")
 
 type stubbedGh struct {
-	mutex      sync.Mutex
-	commands   [][]string
-	inputs     []string
-	inputPaths []string
-	respond    func(arguments []string) ([]byte, error)
+	mutex    sync.Mutex
+	commands [][]string
+	inputs   []string
+	respond  func(arguments []string) ([]byte, error)
 }
 
 func stubShell(t *testing.T, response string) *stubbedGh {
@@ -39,22 +37,21 @@ func stubShell(t *testing.T, response string) *stubbedGh {
 func stubShellWith(t *testing.T, respond func(arguments []string) ([]byte, error)) *stubbedGh {
 	t.Helper()
 	stub := &stubbedGh{respond: respond}
-	original := shell.Run
+	originalRun, originalRunWithInput := shell.Run, shell.RunWithInput
 	shell.Run = func(arguments ...string) ([]byte, error) {
 		stub.mutex.Lock()
-		if index := slices.Index(arguments, "--input"); index >= 0 {
-			input, _ := os.ReadFile(arguments[index+1])
-			stub.inputs = append(stub.inputs, string(input))
-			stub.inputPaths = append(stub.inputPaths, arguments[index+1])
-			stub.commands = append(stub.commands, arguments[:index])
-			stub.mutex.Unlock()
-			return stub.respond(arguments[:index])
-		}
 		stub.commands = append(stub.commands, arguments)
 		stub.mutex.Unlock()
 		return stub.respond(arguments)
 	}
-	t.Cleanup(func() { shell.Run = original })
+	shell.RunWithInput = func(input string, arguments ...string) ([]byte, error) {
+		stub.mutex.Lock()
+		stub.inputs = append(stub.inputs, input)
+		stub.commands = append(stub.commands, arguments)
+		stub.mutex.Unlock()
+		return stub.respond(arguments)
+	}
+	t.Cleanup(func() { shell.Run, shell.RunWithInput = originalRun, originalRunWithInput })
 	return stub
 }
 
@@ -84,11 +81,6 @@ func (stub *stubbedGh) assertInputs(t *testing.T, expected ...string) {
 	t.Helper()
 	if !reflect.DeepEqual(stub.inputs, expected) {
 		t.Fatalf("inputs = %v, expected %v", stub.inputs, expected)
-	}
-	for _, path := range stub.inputPaths {
-		if _, err := os.Stat(path); err == nil {
-			t.Fatalf("the temporary file %s was left behind", path)
-		}
 	}
 }
 

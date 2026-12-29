@@ -95,7 +95,7 @@ func TestPrintOnceDrawsTheTableAtTheGivenWidth(t *testing.T) {
 
 	output, err := printOnce(t, 60, boardPlugin("fake", groceryBoard(newRowSource(long))))
 
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.SplitSeq(output, "\n") {
 		if width := len([]rune(line)); width > 60 {
 			t.Fatalf("line is %d columns wide: %q", width, line)
 		}

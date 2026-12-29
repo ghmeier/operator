@@ -15,32 +15,13 @@ const (
 	EventSessionBlocked = "session_blocked"
 )
 
-type replyLineProvider struct {
-	Provider
-	line func(sessionName string) string
-}
-
-func (provider replyLineProvider) Send(session Session, message string) error {
-	return provider.Provider.Send(session, strings.TrimRight(message, "\n")+"\n\n"+provider.line(session.Name))
-}
-
-func (provider replyLineProvider) QueuesMessages() bool {
-	queuer, queues := provider.Provider.(MessageQueuer)
-	return queues && queuer.QueuesMessages()
-}
-
-func (provider replyLineProvider) Available() bool {
-	reporter, reports := provider.Provider.(availabilityReporter)
-	return !reports || reporter.Available()
-}
-
 func answerLine(sessionName string) string {
 	return fmt.Sprintf("To answer, call the opr tool reply with session %q. "+
 		"Do not answer with SendMessage: this message came through a relay that has already exited, and sessions with names like opr-… are unrelated. "+
 		"If you do not have the opr reply tool, tell the user your answer instead.", sessionName)
 }
 
-func tools(provider Provider) []plugin.Tool {
+func tools(provider combinedProvider) []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        "list_sessions",
@@ -116,7 +97,7 @@ type messageSessionInput struct {
 	Message   string `json:"message" jsonschema:"what to tell the session"`
 }
 
-func messageSession(provider Provider, input messageSessionInput) (any, error) {
+func messageSession(provider combinedProvider, input messageSessionInput) (any, error) {
 	if strings.TrimSpace(input.Message) == "" {
 		return nil, fmt.Errorf("the message is empty")
 	}

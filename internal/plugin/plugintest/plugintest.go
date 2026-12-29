@@ -70,11 +70,9 @@ func run(command tea.Cmd) []tea.Msg {
 	results := make([][]tea.Msg, len(batch))
 	var group sync.WaitGroup
 	for index, member := range batch {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			results[index] = run(member)
-		}()
+		})
 	}
 	group.Wait()
 	var messages []tea.Msg

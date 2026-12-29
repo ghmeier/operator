@@ -45,7 +45,7 @@ func TestARowLocationIsTheDocumentsFileWithinTheProvidersDirectory(t *testing.T)
 	apl := installFakeApl(t, false)
 	example := activePlan()
 	path := apl.newCheckout(t, "storefront", example)
-	withoutDirectory := checkout{name: "storefront", path: path, documents: documentsWithoutDirectory{apl}}
+	withoutDirectory := newCheckout(path, documentsWithoutDirectory{apl})
 
 	inDirectory, err := apl.checkoutAt(path).rows(nil)
 	without, withoutError := withoutDirectory.rows(nil)

@@ -15,7 +15,7 @@ func activePlan() doc {
 }
 
 func (apl *fakeApl) checkoutAt(path string) checkout {
-	return checkout{name: "storefront", path: path, documents: apl}
+	return newCheckout(path, apl)
 }
 
 func (apl *fakeApl) callsTo(subcommand string) []call {

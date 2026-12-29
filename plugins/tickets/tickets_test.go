@@ -53,13 +53,14 @@ func startedWith(t *testing.T, example fixture, enabled []string) *plugin.Model 
 	for index, name := range enabled {
 		quoted[index] = fmt.Sprintf("%q", name)
 	}
-	text := fmt.Sprintf("plugins = [%s]\n", strings.Join(quoted, ", "))
+	var text strings.Builder
+	fmt.Fprintf(&text, "plugins = [%s]\n", strings.Join(quoted, ", "))
 	for _, name := range enabled {
 		if name == pullrequests.BoardName {
-			text += fmt.Sprintf("[pull_requests]\nprovider = %q\n", pullrequeststest.Register(t, example.provider()))
+			fmt.Fprintf(&text, "[pull_requests]\nprovider = %q\n", pullrequeststest.Register(t, example.provider()))
 		}
 	}
-	host, err := plugin.NewHost("config.toml", configtest.Load(t, text), plugin.Registered())
+	host, err := plugin.NewHost("config.toml", configtest.Load(t, text.String()), plugin.Registered())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func view(model *plugin.Model) string { return ansi.Strip(model.View()) }
 
 func lineWith(t *testing.T, model *plugin.Model, text string) string {
 	t.Helper()
-	for _, line := range strings.Split(view(model), "\n") {
+	for line := range strings.SplitSeq(view(model), "\n") {
 		if strings.Contains(line, text) {
 			return line
 		}

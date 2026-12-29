@@ -18,7 +18,6 @@ import (
 
 const (
 	chatEditorKey = "ctrl+e"
-	entryIndent   = "  "
 	sending       = "sending…"
 	delivered     = "sent"
 )
@@ -87,6 +86,7 @@ type chatEntry struct {
 }
 
 type chatScreen struct {
+	plugin.ScrollBody
 	chat      chatProvider
 	send      func(text string) error
 	session   Session
@@ -102,17 +102,12 @@ type chatScreen struct {
 	detail  string
 	entries []*chatEntry
 
-	width     int
-	height    int
-	lines     []string
-	viewport  ui.Viewport
-	mouse     ui.LineMouse
 	following bool
 }
 
-func openChatScreen(provider Provider, selection plugin.Selection, session Session, about topic) plugin.Effect {
+func openChatScreen(provider combinedProvider, selection plugin.Selection, session Session, about topic) plugin.Effect {
 	send := func(text string) error { return provider.Send(session, text) }
-	return plugin.Effect{Screen: newChatScreen(provider.(chatProvider), send, session, selection, about)}
+	return plugin.Effect{Screen: newChatScreen(provider, send, session, selection, about)}
 }
 
 func newChatScreen(chat chatProvider, send func(text string) error, session Session, selection plugin.Selection, about topic) *chatScreen {
@@ -123,7 +118,7 @@ func newChatScreen(chat chatProvider, send func(text string) error, session Sess
 	input.Focus()
 	return &chatScreen{
 		chat: chat, send: send, session: session, selection: selection, topic: about, input: input, feed: newChatFeed(),
-		status: session.Status, width: 120, height: 30, following: true,
+		status: session.Status, ScrollBody: plugin.ScrollBody{Width: 120, Height: 29}, following: true,
 	}
 }
 
@@ -148,11 +143,9 @@ func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		return screen, screen.finishSend(message)
 	case tea.MouseMsg:
-		text, copied := screen.mouse.HandleScrolled(message, &screen.viewport, screen.rows(), screen.lines)
+		command := screen.CopySelected(message, screen.selection)
 		screen.noteScrolled()
-		if copied {
-			return screen, screen.selection.Run(plugin.Effect{Copy: text})
-		}
+		return screen, command
 	case tea.KeyMsg:
 		return screen.handleKey(message)
 	}
@@ -186,11 +179,11 @@ func (screen *chatScreen) forgetSent(shown string) {
 }
 
 func (screen *chatScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd) {
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 	key := message.String()
 	switch key {
 	case "up", "down", "pgup", "pgdown":
-		screen.viewport.Scroll(key, len(screen.lines), screen.rows())
+		screen.Viewport.Scroll(key, len(screen.Lines), screen.Rows())
 		screen.noteScrolled()
 		return screen, nil
 	case chatEditorKey:
@@ -267,26 +260,23 @@ func (screen *chatScreen) writeInEditor() tea.Cmd {
 	}))
 }
 
-func (screen *chatScreen) rows() int { return max(screen.height-2, 1) }
-
 func (screen *chatScreen) noteScrolled() {
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
-	screen.following = screen.viewport.Offset >= len(screen.lines)-screen.rows()
+	screen.Clamp()
+	screen.following = screen.Viewport.Offset >= len(screen.Lines)-screen.Rows()
 }
 
 func (screen *chatScreen) View(width, height int) string {
-	if screen.width != width {
-		screen.mouse.Selection.Clear()
+	if screen.Width != width {
+		screen.Mouse.Selection.Clear()
 	}
-	screen.width, screen.height = width, height
+	screen.Width, screen.Height = width, height-1
 	screen.input.Width = max(width-ansi.StringWidth(screen.input.Prompt)-1, 1)
-	screen.lines = screen.draw()
+	screen.Lines = screen.draw()
 	if screen.following {
-		screen.viewport.Offset = len(screen.lines)
+		screen.Viewport.Offset = len(screen.Lines)
 	}
-	body := screen.viewport.Visible(screen.lines, screen.rows())
-	body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
-	for len(body) < screen.rows() {
+	body := screen.Visible()
+	for len(body) < screen.Rows() {
 		body = append(body, "")
 	}
 	header := ansi.Truncate(ui.BoldStyle.Render(ui.Printable(screen.session.Name))+"  "+ui.DimStyle.Render(ui.Printable(screen.standing())), width, "…")
@@ -316,8 +306,8 @@ func (screen *chatScreen) standing() string {
 func (screen *chatScreen) draw() []string {
 	var lines []string
 	for _, entry := range screen.entries {
-		if entry.lines == nil || entry.width != screen.width {
-			entry.lines, entry.width = screen.drawEntry(entry), screen.width
+		if entry.lines == nil || entry.width != screen.Width {
+			entry.lines, entry.width = screen.drawEntry(entry), screen.Width
 		}
 		lines = append(append(lines, entry.lines...), "")
 	}
@@ -343,26 +333,14 @@ func (screen *chatScreen) drawEntry(entry *chatEntry) []string {
 	if entry.delivery != "" {
 		heading, style = heading+" · "+entry.delivery, ui.DimStyle
 	}
-	lines := []string{style.Render(ansi.Truncate(heading, screen.width, "…"))}
+	lines := []string{style.Render(ansi.Truncate(heading, screen.Width, "…"))}
 	if message.FromPerson {
-		return append(lines, screen.wrapped(message.Text)...)
+		return append(lines, ui.WrapIndented(message.Text, screen.Width)...)
 	}
-	return append(lines, ui.RenderMarkdown(message.Text, screen.width)...)
-}
-
-func (screen *chatScreen) wrapped(text string) []string {
-	lines := strings.Split(ansi.Wrap(ui.Printable(text), max(screen.width-len(entryIndent), 1), ""), "\n")
-	for index, line := range lines {
-		lines[index] = entryIndent + line
-	}
-	return lines
+	return append(lines, ui.RenderMarkdown(message.Text, screen.Width)...)
 }
 
 func (screen *chatScreen) Typing() bool { return screen.input.Focused() }
-
-func (screen *chatScreen) Status() string {
-	return screen.viewport.Position(len(screen.lines), screen.rows())
-}
 
 func (screen *chatScreen) Help() []string {
 	enter := "send"

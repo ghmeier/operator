@@ -49,7 +49,7 @@ func (settings settings) setStatus(row Row, status string) plugin.Effect {
 		Notice: "Setting " + row.Doc.File + " to " + status + "…",
 		Command: func() error {
 			err := documentCheckout.documents.SetStatus(documentCheckout.path, row.Doc.File, status)
-			documentCheckout.forgetDocs()
+			documentCheckout.recent.Forget()
 			return err
 		},
 		Refresh: true,

@@ -119,7 +119,7 @@ func eventsAfterLoads(t *testing.T, counts ...int) []string {
 		t.Fatal(err)
 	}
 	var printed []string
-	for _, line := range strings.Split(out.String(), "\n") {
+	for line := range strings.SplitSeq(out.String(), "\n") {
 		if strings.Contains(line, "appeared") {
 			printed = append(printed, line)
 		}

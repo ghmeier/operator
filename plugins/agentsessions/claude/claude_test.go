@@ -17,7 +17,7 @@ import (
 
 func sessionsOf(t *testing.T) []agentsessions.Session {
 	t.Helper()
-	sessions, err := provider{relayModel: "haiku", cache: newDiscoveryCache()}.Sessions()
+	sessions, err := newProvider(agentsessions.ProviderSettings{}, time.Now).Sessions()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,11 +35,11 @@ func TestStartCommandPassesThePromptAfterTheEndOfFlagsSoALeadingDashStaysText(t 
 func TestSessionsMapsTheStatusOfEachListedSessionIncludingABackgroundState(t *testing.T) {
 	fake := installFakeClaude(t)
 	background := map[string]any{"sessionId": "id-blocked", "name": "background", "cwd": "/work", "kind": "background", "startedAt": startedAt.UnixMilli(), "state": "blocked"}
-	fake.agents = []map[string]any{listed("id-idle", "idle one", "/work", "idle"), listed("id-busy", "busy one", "/work", "busy"), background, listed("id-odd", "odd one", "/work", "starting")}
+	fake.agents = []map[string]any{listed("id-idle", "idle one", "/work", "idle"), listed("id-busy", "busy one", "/work", "busy"), background, listed("id-waiting", "waiting one", "/work", "waiting"), listed("id-odd", "odd one", "/work", "starting")}
 
 	sessions := sessionsOf(t)
 
-	expected := []agentsessions.Status{agentsessions.StatusIdle, agentsessions.StatusBusy, agentsessions.StatusBlocked, agentsessions.StatusUnknown}
+	expected := []agentsessions.Status{agentsessions.StatusIdle, agentsessions.StatusBusy, agentsessions.StatusBlocked, agentsessions.StatusBlocked, agentsessions.StatusUnknown}
 	for index, status := range expected {
 		if sessions[index].Status != status || sessions[index].ID != fake.agents[index]["sessionId"] || sessions[index].Name != fake.agents[index]["name"] {
 			t.Fatalf("session %d = %+v, expected status %q", index, sessions[index], status)
@@ -165,7 +165,7 @@ func TestSessionsReadATranscriptAgainWhenItsLastTwoMebibytesHoldNoWholeLine(t *t
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
 	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, strings.Repeat("x", transcriptTail+1000)))
 	reads := countTranscriptReads(t)
-	provider := provider{cache: newDiscoveryCache()}
+	provider := providerWithoutListingReuse()
 
 	provider.Sessions()
 	provider.Sessions()
@@ -299,7 +299,7 @@ func TestSendRefusesWithoutRunningTheRelayWhenTwoSessionsShareTheName(t *testing
 
 	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
 
-	if err == nil || err.Error() != "Two Claude sessions are named storefront-1; rename one with /rename" {
+	if err == nil || err.Error() != "more than one Claude session is named storefront-1; rename one with /rename" {
 		t.Fatalf("error = %v", err)
 	}
 	if len(fake.relayRuns) != 0 {
@@ -324,7 +324,7 @@ func TestSessionsDoNotReadATranscriptAgainWhileItIsUnchanged(t *testing.T) {
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
 	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "see https://github.com/acme/storefront/pull/1"))
 	reads := countTranscriptReads(t)
-	provider := provider{cache: newDiscoveryCache()}
+	provider := providerWithoutListingReuse()
 	first, err := provider.Sessions()
 	if err != nil {
 		t.Fatal(err)
@@ -345,7 +345,7 @@ func TestSessionsReadATranscriptAgainWhenItsSizeOrModificationTimeChanges(t *tes
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/launch", "idle")}
 	path := fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"))
 	reads := countTranscriptReads(t)
-	provider := provider{cache: newDiscoveryCache()}
+	provider := providerWithoutListingReuse()
 	provider.Sessions()
 
 	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"), entry("/launch", "main", startedAt, "see https://github.com/acme/storefront/pull/2"))
@@ -371,7 +371,7 @@ func TestSessionsLookUpARepositoryOncePerDirectory(t *testing.T) {
 	fake := installFakeClaude(t)
 	fake.agents = []map[string]any{listed("id-1", "storefront-1", "/checkouts/storefront", "idle")}
 	fake.commonDirectories["/checkouts/storefront"] = "/checkouts/storefront/.git"
-	provider := provider{cache: newDiscoveryCache()}
+	provider := providerWithoutListingReuse()
 
 	provider.Sessions()
 	second, _ := provider.Sessions()
@@ -387,7 +387,7 @@ func TestSessionsForgetWhatTheyCachedForSessionsThatAreNoLongerLive(t *testing.T
 	fake.commonDirectories["/checkouts/storefront"] = "/checkouts/storefront/.git"
 	fake.writeTranscript(t, "id-1", entry("/launch", "main", startedAt, "one"))
 	reads := countTranscriptReads(t)
-	provider := provider{cache: newDiscoveryCache()}
+	provider := providerWithoutListingReuse()
 	live := fake.agents
 	provider.Sessions()
 
@@ -415,9 +415,15 @@ func countAgentListings(t *testing.T) *int {
 
 func providerWithClock() (provider, *time.Time) {
 	now := time.Now()
-	recent := newRecentListing()
-	recent.now = func() time.Time { return now }
-	return provider{cache: newDiscoveryCache(), recent: recent}, &now
+	return newProvider(agentsessions.ProviderSettings{RelayModel: "haiku"}, func() time.Time { return now }), &now
+}
+
+func providerWithoutListingReuse() provider {
+	now := time.Now()
+	return newProvider(agentsessions.ProviderSettings{}, func() time.Time {
+		now = now.Add(listingLifetime)
+		return now
+	})
 }
 
 func TestSessionsReuseTheListingMadeWithinTheListingLifetime(t *testing.T) {
@@ -461,7 +467,6 @@ func TestSendListsTheSessionsAfreshEvenWhenAListingIsReusable(t *testing.T) {
 	fake.agents = []map[string]any{listed("id-1", recipient.Name, "/launch", "idle")}
 	listings := countAgentListings(t)
 	provider, _ := providerWithClock()
-	provider.relayModel = "haiku"
 	provider.Sessions()
 
 	err := provider.Send(recipient, "hello")

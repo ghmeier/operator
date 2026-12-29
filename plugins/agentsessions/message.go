@@ -9,7 +9,7 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
-func messageAction(provider Provider, topicOf func(row plugin.Row) topic, chatting bool) plugin.Action {
+func messageAction(provider combinedProvider, topicOf func(row plugin.Row) topic, chatting bool) plugin.Action {
 	return plugin.Action{
 		Key:     "c",
 		Label:   "message session",
@@ -80,7 +80,7 @@ func shortSessionID(id string) string {
 
 const shortSessionIDLength = 8
 
-func sendMessage(provider Provider, session Session, text string) plugin.Effect {
+func sendMessage(provider combinedProvider, session Session, text string) plugin.Effect {
 	effect := plugin.Effect{
 		Notice:  "Sending to " + session.Name + "…",
 		Command: func() error { return provider.Send(session, text) },
@@ -99,7 +99,7 @@ func sessionOption(session Session) string {
 	return session.Name
 }
 
-func writeMessage(provider Provider, selection plugin.Selection, session Session, opening string) plugin.Effect {
+func writeMessage(provider combinedProvider, selection plugin.Selection, session Session, opening string) plugin.Effect {
 	return editMessage(selection, opening, func(text string) tea.Cmd {
 		return selection.Run(sendMessage(provider, session, text))
 	})

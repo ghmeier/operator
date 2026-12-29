@@ -21,24 +21,8 @@ const workflowFilesQuery = `query($owner: String!, $name: String!) {
 }`
 
 func (github *provider) Workflows(repository workflows.Repository) ([]workflows.Workflow, error) {
-	github.mutex.Lock()
-	cache, known := github.workflowsByRepository[repository]
-	if !known {
-		cache = &cachedWorkflows{}
-		github.workflowsByRepository[repository] = cache
-	}
-	github.mutex.Unlock()
-
-	cache.mutex.Lock()
-	defer cache.mutex.Unlock()
-	if !cache.listed || github.now().Sub(cache.listedAt) >= workflowsLifetime {
-		listed, err := fetchWorkflows(repository)
-		if err != nil {
-			return nil, err
-		}
-		cache.workflows, cache.listedAt, cache.listed = listed, github.now(), true
-	}
-	return slices.Clone(cache.workflows), nil
+	listing := listingOf(github, github.workflowsByRepository, repository, workflowsLifetime)
+	return listing.Get(func() ([]workflows.Workflow, error) { return fetchWorkflows(repository) })
 }
 
 func fetchWorkflows(repository workflows.Repository) ([]workflows.Workflow, error) {

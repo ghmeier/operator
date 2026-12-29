@@ -174,6 +174,8 @@ type diffScreen struct {
 	diffLoad         int
 	commentLoads     int
 
+	measured   measuredList
+	widest     int
 	sharedList *fileListSurface
 	branchDiff func() (text, endCommit string, err error)
 }
@@ -312,11 +314,20 @@ func (screen *diffScreen) fileListWidth() int {
 	if screen.inChangeSet() {
 		return screen.sharedList.width()
 	}
+	return screen.limitFileListWidth(screen.widestListEntry())
+}
+
+func (screen *diffScreen) widestListEntry() int {
+	measured := measuredList{width: screen.width, version: screen.dataVersion}
+	if screen.measured == measured {
+		return screen.widest
+	}
 	widest := 0
 	for _, file := range screen.files {
 		widest = max(widest, lipgloss.Width(ui.PlainText(file.listSegments(screen.width))))
 	}
-	return screen.limitFileListWidth(widest)
+	screen.measured, screen.widest = measured, widest
+	return widest
 }
 
 func (screen *diffScreen) limitFileListWidth(widest int) int {

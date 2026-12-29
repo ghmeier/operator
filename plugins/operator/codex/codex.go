@@ -149,7 +149,7 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 	var reply operator.Reply
 	var threadID, text, streamError string
 	turnFailed, failureMessage := false, ""
-	for _, raw := range strings.Split(string(output), "\n") {
+	for raw := range strings.SplitSeq(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &line); err != nil {
 			continue

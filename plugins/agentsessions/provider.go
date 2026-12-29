@@ -24,11 +24,6 @@ type chatProvider interface {
 
 type toolServerReacher interface{ ReachesToolServer() bool }
 
-func reachesToolServer(provider Provider) bool {
-	reacher, says := provider.(toolServerReacher)
-	return !says || reacher.ReachesToolServer()
-}
-
 type configurationValidator interface {
 	Validate() error
 }
@@ -56,8 +51,27 @@ type availabilityReporter interface {
 }
 
 type namedProvider struct {
-	name     string
-	provider Provider
+	name              string
+	provider          Provider
+	chat              chatProvider
+	queuesMessages    bool
+	reachesToolServer bool
+	available         func() bool
+}
+
+func newNamedProvider(name string, provider Provider) namedProvider {
+	member := namedProvider{name: name, provider: provider, reachesToolServer: true, available: func() bool { return true }}
+	member.chat, _ = provider.(chatProvider)
+	if queuer, queues := provider.(MessageQueuer); queues {
+		member.queuesMessages = queuer.QueuesMessages()
+	}
+	if reacher, says := provider.(toolServerReacher); says {
+		member.reachesToolServer = reacher.ReachesToolServer()
+	}
+	if reporter, reports := provider.(availabilityReporter); reports {
+		member.available = reporter.Available
+	}
+	return member
 }
 
 func newProvider(name string, settings ProviderSettings) (Provider, error) {
@@ -88,7 +102,7 @@ func newNamedProviders(configured configuredProviders, settings ProviderSettings
 				return nil, err
 			}
 		}
-		built[index] = namedProvider{name: name, provider: provider}
+		built[index] = newNamedProvider(name, provider)
 	}
 	return built, nil
 }
@@ -100,8 +114,8 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 		if err != nil {
 			return nil, err
 		}
-		if reporter, reports := provider.(availabilityReporter); !reports || reporter.Available() {
-			available = append(available, namedProvider{name: name, provider: provider})
+		if member := newNamedProvider(name, provider); member.available() {
+			available = append(available, member)
 		}
 	}
 	if len(available) > 0 {
@@ -111,7 +125,7 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []namedProvider{{name: defaultProviderName, provider: provider}}, nil
+	return []namedProvider{newNamedProvider(defaultProviderName, provider)}, nil
 }
 
 type combinedProvider struct {
@@ -141,11 +155,9 @@ func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 	failures := make([]error, len(combined.members))
 	var waiting sync.WaitGroup
 	for index, member := range combined.members {
-		waiting.Add(1)
-		go func() {
-			defer waiting.Done()
+		waiting.Go(func() {
 			results[index], failures[index] = member.provider.Sessions()
-		}()
+		})
 	}
 	waiting.Wait()
 	listedAt := combined.currentTime()
@@ -165,7 +177,7 @@ func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 				session.Repository = repository
 			}
 			listed = append(listed, session)
-			if !combined.asksForAnswers(member.provider) {
+			if !combined.asksForAnswers(member) {
 				unrelayed = append(unrelayed, session)
 			}
 		}
@@ -258,26 +270,22 @@ func (combined combinedProvider) clearPassedLimits(sessions []Session) {
 	}
 }
 
-func (combined combinedProvider) memberOf(session Session) (Provider, bool) {
+func (combined combinedProvider) memberOf(session Session) (namedProvider, bool) {
 	for _, member := range combined.members {
 		if member.name == session.Provider || (session.Provider == "" && len(combined.members) == 1) {
-			return member.provider, true
+			return member, true
 		}
 	}
-	return nil, false
+	return namedProvider{}, false
 }
 
 func (combined combinedProvider) chatMemberOf(session Session) (chatProvider, bool) {
-	member, found := combined.memberOf(session)
-	if !found {
-		return nil, false
-	}
-	chat, chats := member.(chatProvider)
-	return chat, chats
+	member, _ := combined.memberOf(session)
+	return member.chat, member.chat != nil
 }
 
-func (combined combinedProvider) asksForAnswers(provider Provider) bool {
-	return combined.answerLine != nil && reachesToolServer(provider)
+func (combined combinedProvider) asksForAnswers(member namedProvider) bool {
+	return combined.answerLine != nil && member.reachesToolServer
 }
 
 func (combined combinedProvider) hasJoinedExchange(session Session) bool {
@@ -308,7 +316,10 @@ func (combined combinedProvider) Send(session Session, message string) error {
 		return combined.exchange.Send(session.ID, message)
 	}
 	if member, found := combined.memberOf(session); found {
-		return member.Send(session, message)
+		if combined.asksForAnswers(member) {
+			message = strings.TrimRight(message, "\n") + "\n\n" + combined.answerLine(session.Name)
+		}
+		return member.provider.Send(session, message)
 	}
 	return fmt.Errorf("session %s belongs to the provider %q, which is not in [%s] providers", session.Name, session.Provider, pluginName)
 }
@@ -329,10 +340,7 @@ func (combined combinedProvider) handoffProvider(limited Session) (string, bool)
 		if member.name == limited.Provider {
 			continue
 		}
-		if reporter, reports := member.provider.(availabilityReporter); reports && !reporter.Available() {
-			continue
-		}
-		if canStartSessions(member.provider) {
+		if member.available() && canStartSessions(member.provider) {
 			return member.name, true
 		}
 	}
@@ -343,23 +351,12 @@ func canStartSessions(provider Provider) bool {
 	return len(provider.StartCommand("probe", "probe")) > 0
 }
 
-func queuesMessages(provider Provider, session Session) bool {
-	if combined, isCombined := provider.(combinedProvider); isCombined {
-		member, found := combined.memberOf(session)
-		if !found {
-			return false
-		}
-		provider = member
-	}
-	queuer, queues := provider.(MessageQueuer)
-	return queues && queuer.QueuesMessages()
+func queuesMessages(provider combinedProvider, session Session) bool {
+	member, _ := provider.memberOf(session)
+	return member.queuesMessages
 }
 
-func canChat(provider Provider, session Session) bool {
-	if combined, isCombined := provider.(combinedProvider); isCombined {
-		_, chats := combined.chatMemberOf(session)
-		return chats
-	}
-	_, chats := provider.(chatProvider)
+func canChat(provider combinedProvider, session Session) bool {
+	_, chats := provider.chatMemberOf(session)
 	return chats
 }

@@ -69,7 +69,7 @@ func TestAnEndedLocalSessionThatJoinedTheExchangeIsNotMatchedWhileTheExchangeFai
 	joined := onBranch("payments", "storefront", "main")
 	local := &fakeProvider{sessions: []Session{joined}}
 	exchange := &fakeExchange{joined: []Session{joined}}
-	combined := combinedProvider{members: []namedProvider{{name: "fake", provider: local}}, memory: &sessionMemory{}, exchange: exchange}
+	combined := combinedProvider{members: []namedProvider{newNamedProvider("fake", local)}, memory: &sessionMemory{}, exchange: exchange}
 	if _, err := combined.matchableSessions(); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestASessionOfAFailingProviderThatTheExchangeStillListsIsMatchedOnce(t *tes
 	joined := onBranch("payments", "storefront", "main")
 	failing := &fakeProvider{sessions: []Session{joined}}
 	combined := combinedProvider{
-		members:  []namedProvider{{name: "failing", provider: failing}, {name: "working", provider: &fakeProvider{}}},
+		members:  []namedProvider{newNamedProvider("failing", failing), newNamedProvider("working", &fakeProvider{})},
 		memory:   &sessionMemory{},
 		exchange: &fakeExchange{joined: []Session{joined}},
 	}

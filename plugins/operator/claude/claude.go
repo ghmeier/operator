@@ -160,7 +160,7 @@ func parseStream(output []byte) (operator.Reply, error) {
 	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
 	var rejectedResetsAt time.Time
-	for _, text := range strings.Split(string(output), "\n") {
+	for text := range strings.SplitSeq(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &line); err != nil {
 			continue

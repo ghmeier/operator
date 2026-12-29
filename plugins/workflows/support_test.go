@@ -363,7 +363,7 @@ func screen(model *plugin.Model) string {
 }
 
 func lineWith(model *plugin.Model, text string) string {
-	for _, line := range strings.Split(screen(model), "\n") {
+	for line := range strings.SplitSeq(screen(model), "\n") {
 		if strings.Contains(line, text) {
 			return line
 		}

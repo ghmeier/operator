@@ -71,7 +71,7 @@ func parseDiff(text string) []diffFile {
 	var files []diffFile
 	inHunk := false
 	oldNumber, newNumber := 0, 0
-	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(text, "\n"), "\n") {
 		if strings.HasPrefix(line, "diff --git ") {
 			path := line
 			if index := strings.LastIndex(line, " b/"); index >= 0 {

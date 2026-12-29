@@ -86,8 +86,8 @@ func TestTheSessionsBoardNamesEverySourceThatFails(t *testing.T) {
 
 func TestSessionsFailWithEveryProvidersErrorWhenAllProvidersFail(t *testing.T) {
 	combined := combinedProvider{members: []namedProvider{
-		{name: "fake", provider: &fakeProvider{listErr: errors.New("first failure")}},
-		{name: "second", provider: &fakeProvider{listErr: errors.New("second failure")}},
+		newNamedProvider("fake", &fakeProvider{listErr: errors.New("first failure")}),
+		newNamedProvider("second", &fakeProvider{listErr: errors.New("second failure")}),
 	}}
 
 	_, err := combined.Sessions()

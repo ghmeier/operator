@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,7 +155,7 @@ func TestEditTurnsMouseReportingBackOnAfterTheEditorReturns(t *testing.T) {
 
 			_, afterwards := model.Update(finished)
 
-			if !containsMessage(flatten(afterwards), tea.EnableMouseCellMotion()) {
+			if !slices.Contains(flatten(afterwards), tea.EnableMouseCellMotion()) {
 				t.Fatalf("messages after the editor returned: %v", flatten(afterwards))
 			}
 		})
@@ -268,15 +269,6 @@ func TestEditWithATextCommandThatFailsShowsEditorFailedAndDoesNotCallDone(t *tes
 	if called {
 		t.Fatalf("Done was called")
 	}
-}
-
-func containsMessage(messages []tea.Msg, expected tea.Msg) bool {
-	for _, message := range messages {
-		if message == expected {
-			return true
-		}
-	}
-	return false
 }
 
 func TestEditDoneCommandRuns(t *testing.T) {

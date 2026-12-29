@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
+	"github.com/ghmeier/operator/internal/recent"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/internal/ui"
 	"github.com/ghmeier/operator/plugins/agentsessions"
@@ -21,7 +21,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing()}, nil
+		return newProvider(settings, time.Now), nil
 	})
 }
 
@@ -31,7 +31,7 @@ type provider struct {
 	relayModel    string
 	toolServerURL string
 	cache         *discoveryCache
-	recent        *recentListing
+	recent        *recent.Listing[agentsessions.Session]
 }
 
 // A session that runs in the background reports a state instead of a status.
@@ -62,7 +62,7 @@ func statusOf(entry agent) agentsessions.Status {
 		return agentsessions.StatusIdle
 	case "busy":
 		return agentsessions.StatusBusy
-	case "blocked":
+	case "blocked", "waiting":
 		return agentsessions.StatusBlocked
 	}
 	return agentsessions.StatusUnknown
@@ -70,33 +70,15 @@ func statusOf(entry agent) agentsessions.Status {
 
 const listingLifetime = 5 * time.Second
 
-type recentListing struct {
-	mutex    sync.Mutex
-	sessions []agentsessions.Session
-	listedAt time.Time
-	now      func() time.Time
-}
-
-func newRecentListing() *recentListing {
-	return &recentListing{now: time.Now}
+func newProvider(settings agentsessions.ProviderSettings, now func() time.Time) provider {
+	return provider{
+		relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(),
+		recent: recent.NewListing[agentsessions.Session](listingLifetime, now),
+	}
 }
 
 func (provider provider) Sessions() ([]agentsessions.Session, error) {
-	recent := provider.recent
-	if recent == nil {
-		return provider.listSessions()
-	}
-	recent.mutex.Lock()
-	defer recent.mutex.Unlock()
-	if !recent.listedAt.IsZero() && recent.now().Sub(recent.listedAt) < listingLifetime {
-		return slices.Clone(recent.sessions), nil
-	}
-	sessions, err := provider.listSessions()
-	if err != nil {
-		return nil, err
-	}
-	recent.sessions, recent.listedAt = sessions, recent.now()
-	return slices.Clone(sessions), nil
+	return provider.recent.Get(provider.listSessions)
 }
 
 func (provider provider) listSessions() ([]agentsessions.Session, error) {
@@ -108,11 +90,9 @@ func (provider provider) listSessions() ([]agentsessions.Session, error) {
 	directories := make([]string, len(agents))
 	var group sync.WaitGroup
 	for index, entry := range agents {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			sessions[index], directories[index] = provider.describe(entry)
-		}()
+		})
 	}
 	group.Wait()
 
@@ -189,7 +169,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 		}
 	}
 	if sharing > 1 {
-		return fmt.Errorf("Two Claude sessions are named %s; rename one with /rename", session.Name)
+		return fmt.Errorf("more than one Claude session is named %s; rename one with /rename", session.Name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
 	defer cancel()

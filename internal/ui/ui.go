@@ -171,3 +171,13 @@ func Printable(text string) string {
 		return character
 	}, strings.ReplaceAll(text, "\t", "    "))
 }
+
+const EntryIndent = "  "
+
+func WrapIndented(text string, width int) []string {
+	lines := strings.Split(ansi.Wrap(Printable(text), max(width-len(EntryIndent), 1), ""), "\n")
+	for index, line := range lines {
+		lines[index] = EntryIndent + line
+	}
+	return lines
+}

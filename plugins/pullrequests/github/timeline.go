@@ -1,12 +1,10 @@
 package github
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
 
-	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
@@ -113,27 +111,17 @@ func (node reviewNode) item() (pullrequests.TimelineItem, bool) {
 }
 
 func (github *provider) Timeline(source pullrequests.Repository) ([]pullrequests.TimelineItem, error) {
-	output, err := shell.Run(github.openPullRequestsCommand(
-		source, timelineQuery, timelineSelection, "-F", fmt.Sprintf("pageSize=%d", github.timelinePageSize(source)),
-	)...)
+	nodes, err := queryOpenPullRequests[struct {
+		Number        int
+		URL           string `json:"url"`
+		TimelineItems struct{ Nodes []timelineNode }
+		Reviews       struct{ Nodes []reviewNode }
+	}](github, source, timelineQuery, timelineSelection, "-F", fmt.Sprintf("pageSize=%d", github.timelinePageSize(source)))
 	if err != nil {
 		return nil, err
 	}
-	var response struct {
-		Data struct {
-			Repository openPullRequests[struct {
-				Number        int
-				URL           string `json:"url"`
-				TimelineItems struct{ Nodes []timelineNode }
-				Reviews       struct{ Nodes []reviewNode }
-			}]
-		}
-	}
-	if err := json.Unmarshal(output, &response); err != nil {
-		return nil, err
-	}
 	var items []pullrequests.TimelineItem
-	for _, pullRequest := range response.Data.Repository.nodes() {
+	for _, pullRequest := range nodes {
 		var pullRequestItems []pullrequests.TimelineItem
 		for _, node := range pullRequest.TimelineItems.Nodes {
 			if item, listed := node.item(); listed {

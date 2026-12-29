@@ -200,6 +200,7 @@ class Verification:
             self.check("gofmt", "gofmt", "-l", "-w", *self.go_files)
         if self.go_files or self.changed_matching(r"^(internal|plugins)/|^go\.(mod|sum)$"):
             self.check("go vet", "go", "vet", *self.affected_packages)
+            self.check("staticcheck", "make", "lint")
             self.check("go test", "go", "test", "-race", *self.affected_packages)
 
     def check_glamour_build(self) -> None:

@@ -253,7 +253,7 @@ func TestTheLinesOfChangesSayWhatToPutWithoutWritingASecondTableOrList(t *testin
 			t.Fatalf("expected %q in:\n%s", value, lines)
 		}
 	}
-	for _, line := range strings.Split(lines, "\n") {
+	for line := range strings.SplitSeq(lines, "\n") {
 		if strings.HasPrefix(line, "repositories =") || strings.HasPrefix(line, "[mcp]") {
 			t.Fatalf("a line that would repeat a key or table:\n%s", lines)
 		}

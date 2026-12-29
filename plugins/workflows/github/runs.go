@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/ghmeier/operator/internal/shell"
@@ -160,32 +159,11 @@ const recentRunsPageSize = 50
 
 const recentRunsLifetime = 5 * time.Second
 
-type repositoryRuns struct {
-	mutex    sync.Mutex
-	runs     []workflows.Run
-	listedAt time.Time
-	listed   bool
-}
-
 func (github *provider) recentRuns(repository workflows.Repository) ([]workflows.Run, error) {
-	github.mutex.Lock()
-	listing, known := github.runListings[repository]
-	if !known {
-		listing = &repositoryRuns{}
-		github.runListings[repository] = listing
-	}
-	github.mutex.Unlock()
-
-	listing.mutex.Lock()
-	defer listing.mutex.Unlock()
-	if !listing.listed || github.now().Sub(listing.listedAt) >= recentRunsLifetime {
-		runs, err := github.listingRuns(repository, fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
-		if err != nil {
-			return nil, err
-		}
-		listing.runs, listing.listedAt, listing.listed = runs, github.now(), true
-	}
-	return slices.Clone(listing.runs), nil
+	listing := listingOf(github, github.runListings, repository, recentRunsLifetime)
+	return listing.Get(func() ([]workflows.Run, error) {
+		return github.listingRuns(repository, fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
+	})
 }
 
 func (github *provider) LatestRuns(repository workflows.Repository) (map[string]workflows.Run, error) {
