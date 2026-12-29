@@ -217,9 +217,9 @@ func (gallery *Gallery) Render(body string, width int) []string {
 		rowsByToken[token] = gallery.placeholderRows(image.Address, picture.path, columns, rows)
 		tokens = append(tokens, replacement{start: image.Start, end: image.End, text: "\n\n" + token + "\n\n"})
 	}
-	tables := gallery.tableImages(body, images, width)
-	rendered := ui.RenderMarkdown(replaced(body, slices.Concat(tokens, tables.replacements(body))), width)
-	for tables.narrowToColumns(rendered) {
+	tables := gallery.imageTables(body, images, width)
+	var rendered []string
+	for narrowed := true; narrowed; narrowed = tables.narrowToColumns(rendered) {
 		rendered = ui.RenderMarkdown(replaced(body, slices.Concat(tokens, tables.replacements(body))), width)
 	}
 	rendered = gallery.drawTableImages(tables, rendered)

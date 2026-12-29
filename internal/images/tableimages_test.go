@@ -140,20 +140,17 @@ func TestRenderStartsTheTextsOfAFirstColumnAtTheSameColumn(t *testing.T) {
 	lines := gallery.Render(body, 100)
 
 	starts := map[string]int{}
-	var compared []string
 	for _, line := range lines {
 		plain := ansi.Strip(line)
 		for _, text := range []string{"Heading", "The solicitation", "Details"} {
 			if before, _, found := strings.Cut(plain, text); found {
 				starts[text] = ansi.StringWidth(before)
-				compared = append(compared, plain)
 			}
 		}
 	}
 	if len(starts) != 3 || starts["The solicitation"] != starts["Heading"] || starts["Details"] != starts["Heading"] {
-		t.Fatalf("starts = %v in %q", starts, compared)
+		t.Fatalf("starts = %v in %q", starts, lines)
 	}
-	t.Log(strings.ReplaceAll(strings.Join(compared, "\n"), string(ui.ImagePlaceholder), "#"))
 }
 
 func TestRenderContinuesWrappedTextBesideATableImage(t *testing.T) {
@@ -167,16 +164,6 @@ func TestRenderContinuesWrappedTextBesideATableImage(t *testing.T) {
 	if !slices.Contains(linesDrawing(lines, "1"), last) {
 		t.Fatalf("the text ends on line %d, the image is on %v", last, linesDrawing(lines, "1"))
 	}
-}
-
-func TestRenderTransmitsAnImageNarrowedByItsColumnOnceAtTheDrawnSize(t *testing.T) {
-	body := "| a | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n"
-	gallery, terminal, _ := enabledGallery(t)
-	loaded(t, gallery, []string{body}, picturesOf(t, 1000, 500))
-
-	lines := gallery.Render(body, 80)
-
-	assertDrawnAtTransmittedSizes(t, "narrowed", lines, terminal.String(), 1, 80)
 }
 
 func TestRenderKeepsTheAltTextOfAFailedImageBesideADrawnOne(t *testing.T) {

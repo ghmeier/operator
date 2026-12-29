@@ -16,68 +16,66 @@ import (
 )
 
 const (
-	rowMarker         = "\u034f"
-	firstRunCharacter = '\ue000'
-	ruleSegment       = '─'
-	ruleCrossing      = '┼'
+	rowMarker    = "\u034f"
+	firstStandIn = '\ue000'
+	ruleSegment  = '─'
+	ruleCrossing = '┼'
 )
 
-type tableImage struct {
+type cellImage struct {
 	source    ui.MarkdownImage
 	picture   entry
 	cellStart int
-	character rune
+	standIn   rune
 	columns   int
 	rows      int
 }
 
-func (image *tableImage) limitColumns(limit int) {
-	image.columns, image.rows = cellSize(image.picture.width, image.picture.height, image.source.Width, limit+horizontalMargin)
+func (image *cellImage) fit(availableWidth int) {
+	image.columns, image.rows = cellSize(image.picture.width, image.picture.height, image.source.Width, availableWidth)
 }
 
-type tableImages struct {
+type imageTables struct {
 	rowStarts []int
-	images    []*tableImage
+	images    []*cellImage
 }
 
-func (gallery *Gallery) tableImages(body string, images []ui.MarkdownImage, width int) tableImages {
-	var found tableImages
-	loaded := map[int]*tableImage{}
+func (gallery *Gallery) imageTables(body string, images []ui.MarkdownImage, width int) imageTables {
+	var loaded []*cellImage
 	for _, image := range images {
 		if !image.InTableRow || image.InLink {
 			continue
 		}
 		if picture, isLoaded := gallery.picture(image.Address); isLoaded {
-			columns, rows := cellSize(picture.width, picture.height, image.Width, width)
-			loaded[image.Start] = &tableImage{source: image, picture: picture, columns: columns, rows: rows}
+			loaded = append(loaded, &cellImage{source: image, picture: picture})
 		}
 	}
+	var found imageTables
 	if len(loaded) == 0 {
 		return found
 	}
-	character := firstRunCharacter
+	standIn := firstStandIn
 	for _, table := range tableCells(body) {
-		var inTable []*tableImage
+		imagesBefore := len(found.images)
 		for _, row := range table {
 			for _, cell := range row {
-				for _, image := range images {
-					drawn, isLoaded := loaded[image.Start]
-					if !isLoaded || image.Start < cell.Start || image.End > cell.Stop {
+				for _, image := range loaded {
+					if image.source.Start < cell.Start || image.source.End > cell.Stop {
 						continue
 					}
-					for strings.ContainsRune(body, character) {
-						character++
+					for strings.ContainsRune(body, standIn) {
+						standIn++
 					}
-					drawn.character, drawn.cellStart = character, cell.Start
-					character++
-					inTable = append(inTable, drawn)
+					image.standIn, image.cellStart = standIn, cell.Start
+					standIn++
+					image.fit(width)
+					found.images = append(found.images, image)
 				}
 			}
 		}
-		if len(inTable) == 0 {
+		if len(found.images) == imagesBefore {
 			continue
 		}
-		found.images = append(found.images, inTable...)
 		for _, row := range table {
 			found.rowStarts = append(found.rowStarts, strings.LastIndexByte(body[:row[0].Start], '\n')+1)
 		}
@@ -110,12 +108,12 @@ func tableCells(body string) [][][]text.Segment {
 	return tables
 }
 
-func (tables tableImages) replacements(body string) []replacement {
+func (tables imageTables) replacements(body string) []replacement {
 	var changes []replacement
 	startsImage := map[int]bool{}
 	for _, image := range tables.images {
 		startsImage[image.source.Start] = true
-		changes = append(changes, replacement{start: image.source.Start, end: image.source.End, text: strings.Repeat(string(image.character), image.columns)})
+		changes = append(changes, replacement{start: image.source.Start, end: image.source.End, text: strings.Repeat(string(image.standIn), image.columns)})
 	}
 	for _, lineStart := range tables.rowStarts {
 		start := afterSpaces(body, lineStart)
@@ -137,18 +135,18 @@ func afterSpaces(body string, position int) int {
 	return len(body) - len(strings.TrimLeft(body[position:], " \t"))
 }
 
-func (tables *tableImages) narrowToColumns(rendered []string) bool {
+func (tables *imageTables) narrowToColumns(rendered []string) bool {
 	longest := longestRuns(rendered)
 	cellsWithALostImage := map[int]bool{}
 	for _, image := range tables.images {
-		if longest[image.character] == 0 {
+		if longest[image.standIn] == 0 {
 			cellsWithALostImage[image.cellStart] = true
 		}
 	}
 	narrowed := false
-	tables.images = slices.DeleteFunc(tables.images, func(image *tableImage) bool {
+	tables.images = slices.DeleteFunc(tables.images, func(image *cellImage) bool {
 		limit := image.columns
-		if run := longest[image.character]; run > 0 {
+		if run := longest[image.standIn]; run > 0 {
 			limit = min(limit, run)
 		}
 		// A table header is cut off rather than wrapped, which can leave nothing of an image to measure.
@@ -162,7 +160,7 @@ func (tables *tableImages) narrowToColumns(rendered []string) bool {
 		if limit == 0 {
 			return true
 		}
-		image.limitColumns(limit)
+		image.fit(limit + horizontalMargin)
 		return false
 	})
 	return narrowed
@@ -184,13 +182,13 @@ func longestRuns(lines []string) map[rune]int {
 	return longest
 }
 
-func (gallery *Gallery) drawTableImages(tables tableImages, lines []string) []string {
+func (gallery *Gallery) drawTableImages(tables imageTables, lines []string) []string {
 	if len(tables.rowStarts) == 0 {
 		return lines
 	}
 	placed := placedImages{}
 	for _, image := range tables.images {
-		placed[image.character] = gallery.placeholderRows(image.source.Address, image.picture.path, image.columns, image.rows)
+		placed[image.standIn] = gallery.placeholderRows(image.source.Address, image.picture.path, image.columns, image.rows)
 	}
 	var drawn []string
 	var separators []int
@@ -203,14 +201,14 @@ func (gallery *Gallery) drawTableImages(tables tableImages, lines []string) []st
 		end := start + 1
 		isHeader := end < len(lines) && isRule(lines[end])
 		if isHeader {
-			separators = crossings(lines[end])
+			separators = separatorColumns(lines[end])
 		} else {
 			for end < len(lines) && !isMarked(lines[end]) && strings.TrimSpace(ansi.Strip(lines[end])) != "" {
 				end++
 			}
 		}
-		row, hasImage := placed.row(lines[start:end], separators)
-		drawn = append(drawn, row...)
+		hasImage := strings.ContainsFunc(strings.Join(lines[start:end], ""), placed.isStandIn)
+		drawn = append(drawn, placed.row(lines[start:end], separators)...)
 		if hasImage && end < len(lines) && (isHeader || isMarked(lines[end])) {
 			drawn = append(drawn, blankRow(lines[start], separators))
 		}
@@ -228,7 +226,7 @@ func isRule(line string) bool {
 	return plain != "" && strings.Trim(plain, string([]rune{ruleSegment, ruleCrossing})) == ""
 }
 
-func crossings(rule string) []int {
+func separatorColumns(rule string) []int {
 	plain := ansi.Strip(rule)
 	var columns []int
 	for index, character := range plain {
@@ -270,7 +268,7 @@ func blankRow(line string, separators []int) string {
 
 type placedImages map[rune][]string
 
-func (placed placedImages) row(lines []string, separators []int) (drawn []string, hasImage bool) {
+func (placed placedImages) row(lines []string, separators []int) []string {
 	spans := cellSpans(lines[0], separators)
 	cells := make([][]string, len(spans))
 	height := 1
@@ -280,9 +278,6 @@ func (placed placedImages) row(lines []string, separators []int) (drawn []string
 			if index == 0 && column == 0 {
 				cell = withoutRowMarker(cell)
 			}
-			if strings.IndexFunc(cell, placed.covers) >= 0 {
-				hasImage = true
-			}
 			cells[column] = append(cells[column], placed.expand(cell)...)
 		}
 		for len(cells[column]) > 0 && strings.TrimSpace(ansi.Strip(cells[column][len(cells[column])-1])) == "" {
@@ -290,6 +285,7 @@ func (placed placedImages) row(lines []string, separators []int) (drawn []string
 		}
 		height = max(height, len(cells[column]))
 	}
+	var drawn []string
 	for index := range height {
 		row := make([]string, len(spans))
 		for column := range spans {
@@ -299,7 +295,7 @@ func (placed placedImages) row(lines []string, separators []int) (drawn []string
 		}
 		drawn = append(drawn, joinCells(lines[0], spans, row))
 	}
-	return drawn, hasImage
+	return drawn
 }
 
 func withoutRowMarker(cell string) string {
@@ -310,7 +306,7 @@ func withoutRowMarker(cell string) string {
 	return before + after
 }
 
-func (placed placedImages) covers(character rune) bool {
+func (placed placedImages) isStandIn(character rune) bool {
 	_, isImage := placed[character]
 	return isImage
 }
@@ -328,7 +324,7 @@ func (placed placedImages) expand(line string) []string {
 		}
 	}
 	for {
-		start := strings.IndexFunc(line, placed.covers)
+		start := strings.IndexFunc(line, placed.isStandIn)
 		if start < 0 {
 			break
 		}
