@@ -4,6 +4,8 @@ status: active
 tags: [host, agent-sessions, pull-requests, workflows]
 created: 2026-12-29
 updated: 2026-12-29
+last_pr: 127
+next_step: Merge pull request 127, then finish the cleanup branch
 ---
 # Fix four bugs, stop repeated session listings, and share duplicated code
 
