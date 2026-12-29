@@ -1,11 +1,11 @@
 ---
 title: Fix four bugs, stop repeated session listings, and share duplicated code
-status: active
+status: completed
 tags: [host, agent-sessions, pull-requests, workflows]
 created: 2026-12-29
 updated: 2026-12-29
 last_pr: 128
-next_step: Merge pull request 128, then write the handoff
+next_step: None
 ---
 # Fix four bugs, stop repeated session listings, and share duplicated code
 
