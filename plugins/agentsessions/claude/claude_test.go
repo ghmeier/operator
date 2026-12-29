@@ -35,11 +35,11 @@ func TestStartCommandPassesThePromptAfterTheEndOfFlagsSoALeadingDashStaysText(t 
 func TestSessionsMapsTheStatusOfEachListedSessionIncludingABackgroundState(t *testing.T) {
 	fake := installFakeClaude(t)
 	background := map[string]any{"sessionId": "id-blocked", "name": "background", "cwd": "/work", "kind": "background", "startedAt": startedAt.UnixMilli(), "state": "blocked"}
-	fake.agents = []map[string]any{listed("id-idle", "idle one", "/work", "idle"), listed("id-busy", "busy one", "/work", "busy"), background, listed("id-odd", "odd one", "/work", "starting")}
+	fake.agents = []map[string]any{listed("id-idle", "idle one", "/work", "idle"), listed("id-busy", "busy one", "/work", "busy"), background, listed("id-waiting", "waiting one", "/work", "waiting"), listed("id-odd", "odd one", "/work", "starting")}
 
 	sessions := sessionsOf(t)
 
-	expected := []agentsessions.Status{agentsessions.StatusIdle, agentsessions.StatusBusy, agentsessions.StatusBlocked, agentsessions.StatusUnknown}
+	expected := []agentsessions.Status{agentsessions.StatusIdle, agentsessions.StatusBusy, agentsessions.StatusBlocked, agentsessions.StatusBlocked, agentsessions.StatusUnknown}
 	for index, status := range expected {
 		if sessions[index].Status != status || sessions[index].ID != fake.agents[index]["sessionId"] || sessions[index].Name != fake.agents[index]["name"] {
 			t.Fatalf("session %d = %+v, expected status %q", index, sessions[index], status)

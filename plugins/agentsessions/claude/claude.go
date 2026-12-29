@@ -62,7 +62,7 @@ func statusOf(entry agent) agentsessions.Status {
 		return agentsessions.StatusIdle
 	case "busy":
 		return agentsessions.StatusBusy
-	case "blocked":
+	case "blocked", "waiting":
 		return agentsessions.StatusBlocked
 	}
 	return agentsessions.StatusUnknown
