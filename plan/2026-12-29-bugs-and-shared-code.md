@@ -1,6 +1,6 @@
 ---
 title: Fix four bugs, stop repeated session listings, and share duplicated code
-status: draft
+status: active
 tags: [host, agent-sessions, pull-requests, workflows]
 created: 2026-12-29
 updated: 2026-12-29
@@ -36,17 +36,18 @@ of messages, so nearly every 5-second poll lists sessions again, which costs mor
 
 ## PRs
 
-Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have merged.
+Two pull requests, in order, because they change many of the same files:
+
+- **Fixes**, branch `failed-loads-and-session-listing` (from `main`): parts 1 to 3.
+- **Cleanup**, branch `share-duplicated-code` (from the fixes branch, or `main` once that merges): parts 4 to 8.
 
 ### 1. Keep a description that failed to load from being overwritten
-- **Branch:** `description-after-failed-load` (from `main`)
 - **Scope:** `descriptionScreen` gets `descriptionLoaded bool`, set only when a description arrives without an
   error. `e` and the `images.LoadedMessage` case require it instead of `!loading`.
 - **Key files:** `plugins/pullrequests/descriptionscreen.go`
 - **Tests:** `e` after a failed load opens no editor.
 
 ### 2. Workflow fixes
-- **Branch:** `workflow-log-and-run-fixes` (from `main`)
 - **Scope:**
   - `logLoadedMessage` carries its `*logScreen` and other screens ignore it, as `leaveConfirmedMessage` does
     in `plugins/pullrequests/diffscreen.go`.
@@ -62,7 +63,6 @@ Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have 
   unfinished last run is looked up again.
 
 ### 3. List sessions only for new answers
-- **Branch:** `answers-without-relisting` (from `main`)
 - **Scope:**
   - `answerFeed` keeps the event it built for each answer ID, lists sessions only when an unseen ID appears,
     drops IDs that left the inbox, and still returns every event, because the host trims its seen list by them.
@@ -74,7 +74,6 @@ Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have 
   reaches that session.
 
 ### 4. One short-lived listing cache
-- **Branch:** `shared-recent-listing` (after 2 and 3)
 - **Scope:** a generic type in a new `internal/recent` package that holds its lock while fetching, returns a
   clone, stores nothing on an error, and can forget. It replaces the copies in `plugins/agentsessions/claude/claude.go`,
   `plugins/agentsessions/external/external.go`, `plugins/agentplans/load.go`, `plugins/workflows/github/runs.go`,
@@ -83,7 +82,6 @@ Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have 
 - **Tests:** the existing plugin tests cover the behavior; test the type itself only for what they miss.
 
 ### 5. Pull request provider and diff screen
-- **Branch:** `pull-request-query-helper` (after 1)
 - **Scope:**
   - `queryOpenPullRequests[Node any]` in `plugins/pullrequests/github` replaces the three copies in
     `LineCounts`, `CIStates`, and `Timeline`. `graphQLMutation` stays separate.
@@ -92,21 +90,28 @@ Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have 
 - **Risk:** `--input -` cannot be tried on a real pull request while verifying. Check it against `gh api --help`.
 
 ### 6. Scrolling screens share the host's scroll body
-- **Branch:** `screens-use-scroll-body` (after 1, 2, and 3)
 - **Scope:** embed `plugin.ScrollBody` in the description, log, document, and session chat screens, and share
   the one indent-and-wrap helper of the two chat screens through `internal/ui`. Keep what differs: the log
   screen styles only visible rows, the document screen has a second notes viewport, the session chat has a
   header and an input line. If embedding makes a screen longer, leave that screen as it is.
 
 ### 7. Session providers and leftovers
-- **Branch:** `session-provider-capabilities` (after 4 and 6)
 - **Scope:**
   - Work out what each session provider can do once, as fields on `namedProvider`, and add the reply line in
     `combinedProvider.Send`. Delete `replyLineProvider`, which hides any optional method it does not forward.
   - The operator loop waits on `quit` only. Delete `stop`, which only tests close, and the unused `hasQueued`.
   - Apply `go fix ./...`, and remove the unused test helpers `replyTo` and `logWithTexts`.
 
+### 8. staticcheck
+- **Scope:** a `make lint` target runs `go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...` with its default
+  checks, so the module's own requirements do not grow. The test workflow and `scripts/ship.py verify` both call
+  it, and `CLAUDE.md` mentions it. Fix what it reports instead of excluding it.
+
 ## Left out on purpose
+
+- **Replacing `claude agents --json` with `ase list`.** Compared on live sessions: `ase` said idle for four sessions
+  that Claude said were busy, gives a generic name instead of the session's own, leaves out background sessions,
+  and has no usage limit or directory, which handing off needs. It could work if `ase` reported those.
 
 - **Generics for rows and column data.** About 140 type assertions exist, nearly all `row.(Row)` in a plugin's own
   columns. Typed boards would touch every plugin and prevent no bug found here.
@@ -122,6 +127,5 @@ Steps 1 to 3 are independent. Steps 4 to 7 start after the steps they name have 
 
 - An ordinary short Claude reply that mentions a usage limit can mark its session as limited (1 case in 332
   recent transcripts). A fix needs a transcript of a real limit message, to see how Claude Code marks it.
-- Whether CI should run staticcheck. It reports 8 small issues today, 3 of them unused functions.
 
 ## Review Patterns
