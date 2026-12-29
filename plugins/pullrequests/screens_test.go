@@ -429,25 +429,15 @@ func TestEscapeReturnsFromDescriptionToWhereItWasOpened(t *testing.T) {
 func TestDescriptionFailureToLoadIsShownInTheDescription(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("Description", errorForTests)
-
-	model := loadedBoardWith(t, provider)
-	press(t, model, "p")
-
-	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
-		t.Fatalf("view:\n%s", view(model))
-	}
-}
-
-func TestEditingADescriptionThatFailedToLoadOpensNoEditor(t *testing.T) {
-	provider := newFakeProvider()
-	provider.fail("Description", errorForTests)
 	session := editorWrites(t, "")
 	model := loadedBoardWith(t, provider)
 
-	press(t, model, "p", "e")
+	press(t, model, "p")
+	afterLoading := view(model)
+	press(t, model, "e")
 
-	if len(session.opened) != 0 {
-		t.Fatalf("the editor was opened with %q", session.opened)
+	if !strings.Contains(afterLoading, "Failed: "+errorForTests.Error()) || len(session.opened) != 0 {
+		t.Fatalf("the editor was opened with %q, view:\n%s", session.opened, afterLoading)
 	}
 }
 
