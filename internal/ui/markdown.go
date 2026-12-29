@@ -21,6 +21,10 @@ func withoutControlReferences(body string) string {
 }
 
 func RenderMarkdown(body string, width int) []string {
+	return RenderWithDetails(body, width, renderMarkdownText)
+}
+
+func renderMarkdownText(body string, width int) []string {
 	body = withTextImages(withoutControlReferences(Printable(body)))
 	if strings.TrimSpace(body) == "" {
 		return nil
