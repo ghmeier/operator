@@ -412,11 +412,9 @@ func TestBurstOfChangesIsWrittenOnceAfterTheDelay(t *testing.T) {
 	var finished sync.WaitGroup
 	for range 5 {
 		command := writer.changed()
-		finished.Add(1)
-		go func() {
-			defer finished.Done()
+		finished.Go(func() {
 			command()
-		}()
+		})
 	}
 
 	finished.Wait()

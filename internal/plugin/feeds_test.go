@@ -137,7 +137,7 @@ func TestPollFeedGivesNoCommandForAnUnknownName(t *testing.T) {
 
 func TestFeedDeliversNothingTwiceWhenAPollListsMoreEventsThanItRemembersAtLeast(t *testing.T) {
 	var listed []Event
-	for index := 0; index < seenEventLimit+500; index++ {
+	for index := range seenEventLimit + 500 {
 		listed = append(listed, commentEvent(fmt.Sprint(index)))
 	}
 	source := &feedSource{events: listed}

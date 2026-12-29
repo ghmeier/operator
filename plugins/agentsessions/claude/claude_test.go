@@ -299,7 +299,7 @@ func TestSendRefusesWithoutRunningTheRelayWhenTwoSessionsShareTheName(t *testing
 
 	err := provider{relayModel: "haiku"}.Send(recipient, "hello")
 
-	if err == nil || err.Error() != "Two Claude sessions are named storefront-1; rename one with /rename" {
+	if err == nil || err.Error() != "more than one Claude session is named storefront-1; rename one with /rename" {
 		t.Fatalf("error = %v", err)
 	}
 	if len(fake.relayRuns) != 0 {

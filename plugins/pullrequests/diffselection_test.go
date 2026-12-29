@@ -25,8 +25,8 @@ func showColors(t *testing.T) {
 func positionOf(t *testing.T, model *plugin.Model, text string) (x, y int) {
 	t.Helper()
 	for y, line := range strings.Split(view(model), "\n") {
-		if index := strings.Index(line, text); index >= 0 {
-			return lipgloss.Width(line[:index]), y
+		if before, _, ok := strings.Cut(line, text); ok {
+			return lipgloss.Width(before), y
 		}
 	}
 	t.Fatalf("nothing shows %q:\n%s", text, view(model))
@@ -213,7 +213,7 @@ func TestSelectedRowsAreHighlightedOnTheChosenSideOnly(t *testing.T) {
 	startDrag(t, model, fromX, fromY, fromX, toY)
 
 	var pairRow string
-	for _, line := range strings.Split(model.View(), "\n") {
+	for line := range strings.SplitSeq(model.View(), "\n") {
 		if strings.Contains(line, removed) && strings.Contains(line, added) {
 			pairRow = line
 		}

@@ -90,11 +90,9 @@ func (provider provider) listSessions() ([]agentsessions.Session, error) {
 	directories := make([]string, len(agents))
 	var group sync.WaitGroup
 	for index, entry := range agents {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			sessions[index], directories[index] = provider.describe(entry)
-		}()
+		})
 	}
 	group.Wait()
 
@@ -171,7 +169,7 @@ func (relay provider) Send(session agentsessions.Session, message string) error 
 		}
 	}
 	if sharing > 1 {
-		return fmt.Errorf("Two Claude sessions are named %s; rename one with /rename", session.Name)
+		return fmt.Errorf("more than one Claude session is named %s; rename one with /rename", session.Name)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), relayTimeout)
 	defer cancel()

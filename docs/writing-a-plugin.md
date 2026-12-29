@@ -762,5 +762,5 @@ conventions tests follow.
 - External commands go through `shell.Run`, and only a provider package knows its service.
 - Tests are at the right layer, never use the network or the real `gh`, and the plugin's
   names are spelled out and descriptive.
-- `go vet ./... && gofmt -l .` is clean and `go test ./...` passes. Do not run a bare
+- `go vet ./... && gofmt -l .` and `make lint` are clean and `go test ./...` passes. Do not run a bare
   `go build`; it leaves a binary in the working tree.

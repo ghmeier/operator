@@ -238,7 +238,7 @@ func TestMenuMarksOnlyTheCursorOption(t *testing.T) {
 	plugintest.Press(t, model, "x", "down")
 
 	marked := 0
-	for _, line := range strings.Split(model.View(), "\n") {
+	for line := range strings.SplitSeq(model.View(), "\n") {
 		if strings.Contains(line, ui.CursorMarker) {
 			marked++
 			if !strings.Contains(line, fruitNames[1]) {

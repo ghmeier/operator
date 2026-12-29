@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -271,12 +272,7 @@ func TestEditWithATextCommandThatFailsShowsEditorFailedAndDoesNotCallDone(t *tes
 }
 
 func containsMessage(messages []tea.Msg, expected tea.Msg) bool {
-	for _, message := range messages {
-		if message == expected {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(messages, expected)
 }
 
 func TestEditDoneCommandRuns(t *testing.T) {

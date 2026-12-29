@@ -20,7 +20,7 @@ func guideBlocks(t *testing.T, guide string) []guideBlock {
 	var blocks []guideBlock
 	var current *guideBlock
 	var pendingPath string
-	for _, line := range strings.Split(guide, "\n") {
+	for line := range strings.SplitSeq(guide, "\n") {
 		switch {
 		case current != nil && line == "```":
 			blocks = append(blocks, *current)

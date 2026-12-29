@@ -239,7 +239,7 @@ func (screen *logScreen) draw() {
 	for _, line := range screen.logLines {
 		screen.lineStarts = append(screen.lineStarts, len(screen.Lines))
 		text := strings.ReplaceAll(line.Text, "\t", strings.Repeat(" ", logTabWidth))
-		for _, wrapped := range strings.Split(ansi.Wrap(text, max(screen.Width, 1), ""), "\n") {
+		for wrapped := range strings.SplitSeq(ansi.Wrap(text, max(screen.Width, 1), ""), "\n") {
 			screen.Lines = append(screen.Lines, wrapped)
 			screen.drawnKinds = append(screen.drawnKinds, line.Kind)
 		}

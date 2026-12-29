@@ -372,7 +372,7 @@ func TestTodoTitleLongerThanThePaneWrapsInsteadOfBeingCut(t *testing.T) {
 
 func lineContaining(t *testing.T, screen, text string) string {
 	t.Helper()
-	for _, line := range strings.Split(screen, "\n") {
+	for line := range strings.SplitSeq(screen, "\n") {
 		if strings.Contains(line, text) {
 			return line
 		}

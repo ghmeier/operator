@@ -25,7 +25,7 @@ func gitSucceeds(directory string, arguments ...string) bool {
 
 func nonEmptyLines(text string) []string {
 	var lines []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}

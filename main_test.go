@@ -70,7 +70,7 @@ func uncommentExamples(starter string) string {
 	setKeys := map[string]bool{}
 	openBrackets := 0
 	var lines []string
-	for _, line := range strings.Split(starter, "\n") {
+	for line := range strings.SplitSeq(starter, "\n") {
 		text, wasComment := strings.CutPrefix(line, "# ")
 		if openBrackets > 0 {
 			line = text
@@ -206,15 +206,16 @@ func TestBuildHostSetsUpRequestsWithAnyOtherPluginOffAndTheOthersWithoutRequests
 	for _, off := range all {
 		t.Run("without "+off, func(t *testing.T) {
 			var enabled []string
-			tables := sections
+			var tables strings.Builder
+			tables.WriteString(sections)
 			for _, name := range all {
 				if name != off {
 					enabled = append(enabled, strconv.Quote(name))
-					tables += providerTables[name]
+					tables.WriteString(providerTables[name])
 				}
 			}
 
-			_, err := buildHostFromText(t, "plugins = ["+strings.Join(enabled, ", ")+"]\n"+tables)
+			_, err := buildHostFromText(t, "plugins = ["+strings.Join(enabled, ", ")+"]\n"+tables.String())
 
 			if err != nil {
 				t.Fatal(err)

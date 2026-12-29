@@ -13,8 +13,9 @@ on them. Everything a person can vary lives in a configuration file, and feature
 
 ```bash
 make test                          # go test -race ./...
+make lint                          # staticcheck on every package
 make install                       # builds to ~/.local/bin/opr, against the patched glamour in .build
-python3 scripts/ship.py verify     # gofmt (fixes files), go vet, and go test -race on the packages the branch affects
+python3 scripts/ship.py verify     # gofmt (fixes files), go vet, staticcheck, and go test -race on the packages the branch affects
 python3 scripts/ship.py push       # push the branch without overwriting anyone's commits
 python3 scripts/ship.py open-pr --title "<plain sentence>" --notes <file>   # push, then open a draft PR
 go test ./internal/plugin/ -run TestName   # one package or one test while iterating

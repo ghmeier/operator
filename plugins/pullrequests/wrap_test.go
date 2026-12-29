@@ -81,13 +81,13 @@ func TestSplitViewShowsTheTallerSideOfARowInFull(t *testing.T) {
 
 	rows := screen.renderedRows()
 
-	rightSide := ""
+	var rightSide strings.Builder
 	for _, row := range rows {
 		if _, right, found := strings.Cut(row, "│"); found {
-			rightSide += strings.ReplaceAll(right, " ", "")
+			rightSide.WriteString(strings.ReplaceAll(right, " ", ""))
 		}
 	}
-	if !strings.Contains(rightSide, otherCode+"_and_more_text_to_make_this_side_taller") {
+	if !strings.Contains(rightSide.String(), otherCode+"_and_more_text_to_make_this_side_taller") {
 		t.Fatalf("the taller side is cut off:\n%s", strings.Join(rows, "\n"))
 	}
 }

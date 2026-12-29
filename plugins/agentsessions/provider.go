@@ -155,11 +155,9 @@ func (combined combinedProvider) answeredSessions() (sessionsAnswer, error) {
 	failures := make([]error, len(combined.members))
 	var waiting sync.WaitGroup
 	for index, member := range combined.members {
-		waiting.Add(1)
-		go func() {
-			defer waiting.Done()
+		waiting.Go(func() {
 			results[index], failures[index] = member.provider.Sessions()
-		}()
+		})
 	}
 	waiting.Wait()
 	listedAt := combined.currentTime()

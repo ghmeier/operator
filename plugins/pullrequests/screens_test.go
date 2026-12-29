@@ -328,7 +328,7 @@ func oneSidedBoard(t *testing.T) *plugin.Model {
 }
 
 func showsSplitRows(model *plugin.Model) bool {
-	for _, line := range strings.Split(view(model), "\n") {
+	for line := range strings.SplitSeq(view(model), "\n") {
 		if strings.Count(line, "│") >= 2 {
 			return true
 		}

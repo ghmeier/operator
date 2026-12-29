@@ -255,7 +255,7 @@ func (screen *descriptionScreen) conversationTarget() (target CommentTarget, pre
 	entry := screen.conversation[screen.selected]
 	target.ReplyAuthor = entry.Author
 	var quoted []string
-	for _, line := range strings.Split(entry.Body, "\n") {
+	for line := range strings.SplitSeq(entry.Body, "\n") {
 		line = strings.TrimRight(line, " \t\r")
 		if line == "" {
 			continue

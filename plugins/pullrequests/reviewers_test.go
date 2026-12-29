@@ -17,7 +17,7 @@ func reviewerMenu(model *plugin.Model) []string {
 func menuOptions(model *plugin.Model, question string) []string {
 	var options []string
 	inMenu := false
-	for _, line := range strings.Split(view(model), "\n") {
+	for line := range strings.SplitSeq(view(model), "\n") {
 		switch {
 		case strings.Contains(line, question):
 			inMenu = true

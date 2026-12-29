@@ -6,3 +6,6 @@ install:
 
 test:
 	go test -race ./...
+
+lint:
+	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...

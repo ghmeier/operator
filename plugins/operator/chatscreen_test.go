@@ -82,7 +82,7 @@ func TestChatShowsTheNewestLineAfterTheHeightShrinks(t *testing.T) {
 
 func TestChatForgetsTheRepliesOfTurnsTheLoopNoLongerKeeps(t *testing.T) {
 	fixture := newHarness(t, 30)
-	for index := 0; index < keptTurns; index++ {
+	for index := range keptTurns {
 		fixture.loop.record(turn{reply: fmt.Sprintf("Reply %d.", index)})
 	}
 	screen := chatOf(fixture)
@@ -175,7 +175,7 @@ func TestChatDrawsMessagesWithTabsAndCarriageReturnsWithinTheWidth(t *testing.T)
 
 	view := screen.View(width, 20)
 
-	for _, line := range strings.Split(view, "\n") {
+	for line := range strings.SplitSeq(view, "\n") {
 		if strings.ContainsAny(line, "\t\r") || ansi.StringWidth(line) > width {
 			t.Fatalf("line %q is not drawn within %d columns", line, width)
 		}

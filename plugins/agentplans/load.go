@@ -22,11 +22,9 @@ func (settings settings) load() ([]plugin.Row, error) {
 	results := make([]checkoutResult, len(settings.checkouts))
 	var group sync.WaitGroup
 	for index, checkout := range settings.checkouts {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			results[index].rows, results[index].err = checkout.rows(settings.logins)
-		}()
+		})
 	}
 	group.Wait()
 
@@ -126,7 +124,7 @@ func (checkout checkout) authors() map[string]commitAuthor {
 func parseAuthors(log string) map[string]commitAuthor {
 	authors := map[string]commitAuthor{}
 	var current commitAuthor
-	for _, line := range strings.Split(log, "\n") {
+	for line := range strings.SplitSeq(log, "\n") {
 		switch {
 		case strings.HasPrefix(line, "@"):
 			fields := strings.SplitN(line[1:], "\x00", 3)

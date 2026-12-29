@@ -61,9 +61,6 @@ func (screen *chatScreen) startTicking() tea.Cmd {
 
 func (screen *chatScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	if next == nil {
-		return nil, command
-	}
 	screen.Clamp()
 	screen.following = screen.Viewport.Offset >= len(screen.Lines)-screen.Rows()
 	return next, command

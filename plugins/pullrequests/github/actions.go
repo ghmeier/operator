@@ -338,7 +338,7 @@ func (github *provider) RepositoryLabels(repository pullrequests.Repository) ([]
 		return nil, err
 	}
 	var names []string
-	for _, line := range strings.Split(string(output), "\n") {
+	for line := range strings.SplitSeq(string(output), "\n") {
 		if name := strings.TrimSpace(line); name != "" {
 			names = append(names, name)
 		}
