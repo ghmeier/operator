@@ -129,3 +129,7 @@ Two pull requests, in order, because they change many of the same files:
   recent transcripts). A fix needs a transcript of a real limit message, to see how Claude Code marks it.
 
 ## Review Patterns
+
+- A flag that gates a key must be set by every message that fills the screen, and must not block text the person
+  already typed.
+- The host uses only the first event with a given ID, so a feed gains nothing by improving an event later.
