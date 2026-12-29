@@ -50,7 +50,7 @@ func MarkdownImages(body string) []MarkdownImage {
 		}
 	}
 	found = slices.DeleteFunc(found, func(image MarkdownImage) bool {
-		return image.Address == "" || slices.ContainsFunc(code, func(span [2]int) bool { return image.Start >= span[0] && image.Start < span[1] })
+		return image.Address == "" || inRanges(code, image.Start)
 	})
 	slices.SortFunc(found, func(first, second MarkdownImage) int { return first.Start - second.Start })
 	linked := linkedRanges(body)
@@ -65,6 +65,10 @@ func MarkdownImages(body string) []MarkdownImage {
 		image.InLink = slices.ContainsFunc(linked, func(span [2]int) bool { return image.Start >= span[0] && image.End <= span[1] })
 	}
 	return found
+}
+
+func inRanges(spans [][2]int, position int) bool {
+	return slices.ContainsFunc(spans, func(span [2]int) bool { return position >= span[0] && position < span[1] })
 }
 
 func linkedRanges(body string) [][2]int {

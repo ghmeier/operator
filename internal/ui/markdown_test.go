@@ -23,11 +23,12 @@ func TestRenderMarkdownRendersTheBodyText(t *testing.T) {
 
 func TestRenderMarkdownKeepsTheBodyFromSendingControlSequences(t *testing.T) {
 	for name, body := range map[string]string{
-		"written out":             "plain \x1b]0;owned\a",
-		"eight-bit":               "plain \u009d0;owned\u009c",
-		"as references":           "plain &#x1b;]0;owned&#7;",
-		"as a reference in code":  "plain `&#27;]0;owned`",
-		"as a reference in a tag": "<img alt=\"&#27;]0;owned&#7;\" src=\"a.png\">",
+		"written out":                "plain \x1b]0;owned\a",
+		"eight-bit":                  "plain \u009d0;owned\u009c",
+		"as references":              "plain &#x1b;]0;owned&#7;",
+		"as a reference in code":     "plain `&#27;]0;owned`",
+		"as a reference in a tag":    "<img alt=\"&#27;]0;owned&#7;\" src=\"a.png\">",
+		"as references in a summary": "<details><summary>&#27;]0;owned&#7;</summary></details>",
 	} {
 		rendered := strings.Join(RenderMarkdown(body, 80), "\n")
 

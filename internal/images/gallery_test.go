@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/png"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -248,5 +249,26 @@ func TestSupportedFollowsTheTerminalAndTheSessionEnvironment(t *testing.T) {
 		if supported := Supported(lookup); supported != example.supported {
 			t.Errorf("%s: supported = %v, expected %v", name, supported, example.supported)
 		}
+	}
+}
+
+func TestRenderSizesTheImagesOfADetailsBlockForTheIndentedWidth(t *testing.T) {
+	const width = 60
+	table := "| a |\n|-|\n| ![](" + pictureAddress + ") |\n"
+	body := "<details>\n<summary>Screenshots</summary>\n\n" + table + "\n</details>\n"
+	gallery, terminal, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 1600, 900))
+
+	lines := gallery.Render(body, width)
+
+	assertDrawnAtTransmittedSizes(t, "in a block", lines, terminal.String(), 1, width)
+	var indented []string
+	for _, line := range gallery.Render(table, width-2) {
+		if strings.TrimSpace(ansi.Strip(line)) != "" {
+			indented = append(indented, "  "+line)
+		}
+	}
+	if content := lines[1:]; !slices.Equal(content[len(content)-len(indented):], indented) {
+		t.Fatalf("content = %q, expected %q", content, indented)
 	}
 }

@@ -197,6 +197,10 @@ func (gallery *Gallery) Render(body string, width int) []string {
 	if !gallery.enabled() {
 		return ui.RenderMarkdown(body, width)
 	}
+	return ui.RenderWithDetails(body, width, gallery.renderWithImages)
+}
+
+func (gallery *Gallery) renderWithImages(body string, width int) []string {
 	prefix := tokenPrefix
 	for strings.Contains(body, prefix) {
 		prefix += "x"
