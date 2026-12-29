@@ -79,6 +79,9 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	host.AddBoard(sessionsBoard(provider, settings.display))
 	host.AddAction(BoardName, messageAction(provider, sessionTopic, settings.chat))
 	host.AddAction(BoardName, handoffAction(provider, starter, sessionHandoff))
+	if provider.exchange != nil {
+		host.AddAction(BoardName, answerPromptAction(provider.exchange))
+	}
 	host.AddAction(BoardName, openAction("s"))
 	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {
 		if len(settings.windowCommand) > 0 {

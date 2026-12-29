@@ -48,6 +48,7 @@ type listedSession struct {
 	Repository   string                               `json:"repository"`
 	Branch       string                               `json:"branch"`
 	Status       string                               `json:"status"`
+	WaitingFor   string                               `json:"waiting_for"`
 	LastActive   time.Time                            `json:"last_active"`
 	PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
 	WorksOn      []agentsessions.PullRequestReference `json:"works_on"`
@@ -57,6 +58,7 @@ type listedSession struct {
 		Text string    `json:"text"`
 		At   time.Time `json:"at"`
 	} `json:"last_reply"`
+	Prompt     *agentsessions.Prompt `json:"prompt"`
 	UsageLimit *struct {
 		ResetsAt time.Time `json:"resets_at"`
 	} `json:"usage_limit"`
@@ -73,7 +75,7 @@ func list() ([]listedSession, error) {
 func (listed listedSession) session() agentsessions.Session {
 	session := agentsessions.Session{
 		ID: listed.ID, Name: listed.Name, Repository: listed.Repository, Branch: listed.Branch, Directory: listed.Directory,
-		Status: statusOf(listed.Status), LastActive: listed.LastActive, LastReply: agentsessions.Reply(listed.LastReply),
+		Status: statusOf(listed.Status), WaitingFor: listed.WaitingFor, LastActive: listed.LastActive, LastReply: agentsessions.Reply(listed.LastReply),
 		PullRequests: listed.PullRequests, WorksOn: listed.WorksOn, Documents: listed.Documents, ClaimedBranches: listed.Claims,
 	}
 	if listed.UsageLimit != nil {
@@ -107,6 +109,25 @@ func statusOf(status string) agentsessions.Status {
 
 func (exchange) Send(sessionID, message string) error {
 	_, err := shell.RunWithInput(message, program, "send", "--from", mailbox, sessionID)
+	return err
+}
+
+func (exchange) OpenPrompt(sessionID string) (*agentsessions.Prompt, error) {
+	listed, err := list()
+	for _, session := range listed {
+		if session.ID == sessionID {
+			return session.Prompt, nil
+		}
+	}
+	return nil, err
+}
+
+func (exchange) AnswerPrompt(id string, answers []string) error {
+	content, err := json.Marshal(answers)
+	if err != nil {
+		return err
+	}
+	_, err = shell.RunWithInput(string(content), program, "answer", id)
 	return err
 }
 

@@ -23,6 +23,9 @@ type fakeExchange struct {
 	listErr error
 	checks  []plugin.Check
 	program plugin.SetupProgram
+
+	prompts  map[string]*Prompt
+	answered []answeredPrompt
 }
 
 func (exchange *fakeExchange) Available() bool        { return !exchange.missing }
@@ -41,6 +44,19 @@ func (exchange *fakeExchange) AnswerCommand() string      { return "exchange ans
 func (exchange *fakeExchange) Send(sessionID, message string) error {
 	exchange.sent[sessionID] = message
 	return nil
+}
+
+func (exchange *fakeExchange) OpenPrompt(sessionID string) (*Prompt, error) {
+	return exchange.prompts[sessionID], nil
+}
+func (exchange *fakeExchange) AnswerPrompt(id string, answers []string) error {
+	exchange.answered = append(exchange.answered, answeredPrompt{id, answers})
+	return nil
+}
+
+type answeredPrompt struct {
+	id      string
+	answers []string
 }
 
 func useExchange(t *testing.T, exchange *fakeExchange) {
