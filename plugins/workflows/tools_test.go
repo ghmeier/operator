@@ -152,20 +152,23 @@ func TestStartWorkflowRefusesInputsTheWorkflowDoesNotAccept(t *testing.T) {
 	provider := newFakeProvider()
 	deploy := provider.workflows[storefrontRepository][0]
 	client := servedTools(t, provider, deployAllowed)
-	cases := map[string]map[string]string{
-		"a value outside the choice":   {"command": "migrate", "environment": "moon"},
-		"a missing required input":     {"environment": "staging"},
-		"an input the workflow lacks":  {"command": "migrate", "colour": "red"},
-		"a boolean that is neither":    {"command": "migrate", "verbose": "yes"},
-		"a number that does not parse": {"command": "migrate", "replicas": "many"},
+	cases := map[string]struct {
+		inputs map[string]string
+		reason string
+	}{
+		"a value outside the choice":   {inputs: map[string]string{"command": "migrate", "environment": "moon"}},
+		"a missing required input":     {inputs: map[string]string{"environment": "staging"}},
+		"an input the workflow lacks":  {inputs: map[string]string{"command": "migrate", "colour": "red"}},
+		"a boolean that is neither":    {inputs: map[string]string{"command": "migrate", "verbose": "yes"}},
+		"a number that does not parse": {inputs: map[string]string{"command": "migrate", "replicas": "many"}, reason: `input "` + deploy.Inputs[4].Name + `": must be a number`},
 	}
-	for name, inputs := range cases {
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			text, failed := client.Call(t, "start_workflow", map[string]any{
-				"repository": storefrontRepository.FullName(), "workflow": deploy.Name, "inputs": inputs,
+				"repository": storefrontRepository.FullName(), "workflow": deploy.Name, "inputs": test.inputs,
 			})
 
-			if !failed || !strings.Contains(text, deploy.Name) || !strings.HasSuffix(text, "nothing was started") || len(provider.startedWorkflows()) != 0 {
+			if !failed || !strings.Contains(text, deploy.Name) || !strings.Contains(text, test.reason) || !strings.HasSuffix(text, "nothing was started") || len(provider.startedWorkflows()) != 0 {
 				t.Fatalf("result = %q, failed = %v, started = %+v", text, failed, provider.startedWorkflows())
 			}
 		})

@@ -24,6 +24,7 @@ const (
 const logTabWidth = 4
 
 type logLoadedMessage struct {
+	screen   *logScreen
 	sequence int
 	job      Job
 	lines    []LogLine
@@ -102,7 +103,7 @@ func (screen *logScreen) load() tea.Cmd {
 	screen.loadsStarted++
 	sequence := screen.loadsStarted
 	return func() tea.Msg {
-		message := logLoadedMessage{sequence: sequence, job: job}
+		message := logLoadedMessage{screen: screen, sequence: sequence, job: job}
 		if choosesJob || !job.Status.finished() {
 			jobs, err := screen.provider.Jobs(run)
 			if err != nil {
@@ -140,7 +141,7 @@ func (screen *logScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 func (screen *logScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	switch message := message.(type) {
 	case logLoadedMessage:
-		if message.sequence != screen.loadsStarted {
+		if message.screen != screen || message.sequence != screen.loadsStarted {
 			return screen, nil
 		}
 		if message.err != nil {

@@ -169,3 +169,20 @@ func TestLogKeyOnARunOpensTheLogOfItsFailedJobOnTheError(t *testing.T) {
 	assertShows(t, model, failed.Name, "failure 0")
 	assertHides(t, model, "output 5")
 }
+
+func TestALateAnswerForAClosedLogScreenDoesNotChangeTheOpenOne(t *testing.T) {
+	provider := newFakeProvider()
+	run := provider.runs[storefrontRepository][1]
+	succeeded, failed := provider.jobs[run.ID][0], provider.jobs[run.ID][1]
+	provider.jobLogs[succeeded.ID] = []LogLine{{Text: "compiled"}}
+	closed := newLogScreen(provider, run, succeeded, nil, plugin.Selection{})
+	lateAnswer := closed.Init()()
+	open := newLogScreen(provider, run, failed, nil, plugin.Selection{})
+	open.Init()
+
+	open.Update(lateAnswer)
+
+	if view := open.View(160, 40); strings.Contains(view, provider.jobLogs[succeeded.ID][0].Text) {
+		t.Fatalf("view:\n%s", view)
+	}
+}
