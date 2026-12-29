@@ -36,7 +36,6 @@ Nothing. Not released; tagging is the user's call.
 
 - `gh` request bodies now go on standard input. Checked with a read-only query only, so the first real comment from
   `opr` is the first real test of a changing request.
-- The remote branch `share-duplicated-code` is superseded by #128. The user hasn't said whether to delete it.
 - Replacing `claude agents --json` with `ase list`, and unblocking sessions, are planned in ghmeier/agent-session:
   plan/sessions/listing-and-blocked-sessions.md there, waiting for the user's approval.
 - Known and left alone: a description screen reopened during a save can show the old text if its load returns last;
