@@ -214,6 +214,23 @@ func TestAnAnswerBecomesAReplyEventThatNamesTheSessionOnce(t *testing.T) {
 	}
 }
 
+func TestAPollWithNoNewAnswerListsNoSessionsAndStillReturnsTheEvents(t *testing.T) {
+	session := Session{ID: "one", Name: "storefront-1"}
+	provider := &fakeProvider{sessions: []Session{session}}
+	feed := answerFeed(&fakeExchange{answers: []Answer{{ID: "m1", SessionID: session.ID, Text: "Rebased it."}}}, provider)
+	first, err := feed.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.listErr = errors.New("sessions were listed again")
+
+	second, err := feed.Poll()
+
+	if err != nil || !slices.Equal(second, first) || !strings.HasPrefix(second[0].Summary, session.Name) {
+		t.Fatalf("first = %+v, second = %+v, %v", first, second, err)
+	}
+}
+
 func TestTheReplyToolIsOfferedOnlyWithoutTheExchange(t *testing.T) {
 	for name, installed := range map[string]bool{"installed": true, "not installed": false} {
 		t.Run(name, func(t *testing.T) {
