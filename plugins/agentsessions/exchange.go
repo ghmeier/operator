@@ -30,7 +30,7 @@ type Exchange interface {
 	Answers() ([]Answer, error)
 	AnswerCommand() string
 	Questions(sessionID string) ([]Question, error)
-	Reply(id, text string) error
+	Answer(question Question, text string) error
 }
 
 var registeredExchange Exchange

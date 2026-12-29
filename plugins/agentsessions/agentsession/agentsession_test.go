@@ -134,21 +134,22 @@ func TestAnAgentSaysWhenAseIsMissingOrTooOld(t *testing.T) {
 	}
 }
 
-func TestQuestionsAreReadFromTheListAndAnsweredOnStandardInput(t *testing.T) {
+func TestTheQuestionsOfASessionAreReadFromTheInboxAndAnsweredOnStandardInput(t *testing.T) {
 	const answer = "--help"
-	runs := programPrints(t, `{"sessions": [{"id": "one"}, {"id": "two", "questions": [{"id": "a",
-		"text": "Which size?", "detail": "For the desk", "options": [{"label": "Small", "description": "Fits"}], "multiple": true, "free_text": true}]}]}`)
+	runs := programPrints(t, `{"messages": [{"address": "question:a", "from": {"session": "one"}, "text": "Allow Bash?"},
+		{"address": "question:b", "from": {"session": "two"}, "text": "Which size?", "detail": "For the desk",
+		"options": [{"label": "Small", "description": "Fits"}], "multiple": true, "free_text": true}]}`)
 
 	questions, listErr := exchange{}.Questions("two")
-	replyErr := exchange{}.Reply("a", answer)
+	expected := agentsessions.Question{
+		Address: "question:b", Text: "Which size?", Detail: "For the desk", Options: []agentsessions.QuestionOption{{Label: "Small", Description: "Fits"}}, Multiple: true, FreeText: true,
+	}
+	answerErr := exchange{}.Answer(expected, answer)
 
-	expected := []agentsessions.Question{{
-		ID: "a", Text: "Which size?", Detail: "For the desk", Options: []agentsessions.QuestionOption{{Label: "Small", Description: "Fits"}}, Multiple: true, FreeText: true,
-	}}
-	if listErr != nil || !reflect.DeepEqual(questions, expected) {
+	if listErr != nil || !reflect.DeepEqual(questions, []agentsessions.Question{expected}) {
 		t.Errorf("questions = %+v, %v", questions, listErr)
 	}
-	if command := []string{"ase", "reply", "a", answer}; replyErr != nil || !slices.Equal((*runs)[1], command) {
-		t.Errorf("ran %q, expected %q, %v", *runs, command, replyErr)
+	if commands := [][]string{{"ase", "inbox", "--json"}, {"ase", "send", expected.Address, answer}}; answerErr != nil || !reflect.DeepEqual(*runs, commands) {
+		t.Errorf("ran %q, expected %q, %v", *runs, commands, answerErr)
 	}
 }

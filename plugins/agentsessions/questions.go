@@ -15,7 +15,7 @@ import (
 )
 
 type Question struct {
-	ID       string           `json:"id"`
+	Address  string           `json:"address"`
 	Text     string           `json:"text"`
 	Detail   string           `json:"detail"`
 	Options  []QuestionOption `json:"options"`
@@ -178,7 +178,7 @@ func (screen *questionScreen) choose(question Question, key string) tea.Cmd {
 }
 
 func (screen *questionScreen) sendWritten(question Question, text string) tea.Cmd {
-	if screen.closed || screen.answering || len(screen.questions) == 0 || screen.questions[0].ID != question.ID {
+	if screen.closed || screen.answering || len(screen.questions) == 0 || screen.questions[0].Address != question.Address {
 		return screen.selection.Run(plugin.Effect{Notice: "Nothing sent: that question is no longer open here"})
 	}
 	return screen.send(question, strings.TrimSpace(text))
@@ -187,7 +187,7 @@ func (screen *questionScreen) sendWritten(question Question, text string) tea.Cm
 func (screen *questionScreen) send(question Question, text string) tea.Cmd {
 	screen.answering, screen.standing = true, "Answering…"
 	return func() tea.Msg {
-		return questionAnsweredMessage{screen: screen, err: screen.exchange.Reply(question.ID, text)}
+		return questionAnsweredMessage{screen: screen, err: screen.exchange.Answer(question, text)}
 	}
 }
 

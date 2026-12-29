@@ -49,8 +49,8 @@ func (exchange *fakeExchange) Send(sessionID, message string) error {
 func (exchange *fakeExchange) Questions(sessionID string) ([]Question, error) {
 	return exchange.questions[sessionID], nil
 }
-func (exchange *fakeExchange) Reply(id, text string) error {
-	exchange.replies = append(exchange.replies, id+": "+text)
+func (exchange *fakeExchange) Answer(question Question, text string) error {
+	exchange.replies = append(exchange.replies, question.Address+": "+text)
 	return nil
 }
 

@@ -58,7 +58,6 @@ type listedSession struct {
 		Text string    `json:"text"`
 		At   time.Time `json:"at"`
 	} `json:"last_reply"`
-	Questions  []agentsessions.Question `json:"questions"`
 	UsageLimit *struct {
 		ResetsAt time.Time `json:"resets_at"`
 	} `json:"usage_limit"`
@@ -113,17 +112,28 @@ func (exchange) Send(sessionID, message string) error {
 }
 
 func (exchange) Questions(sessionID string) ([]agentsessions.Question, error) {
-	listed, err := list()
-	for _, session := range listed {
-		if session.ID == sessionID {
-			return session.Questions, nil
+	var inbox struct {
+		Messages []struct {
+			agentsessions.Question
+			From struct {
+				Session string `json:"session"`
+			} `json:"from"`
+		} `json:"messages"`
+	}
+	if err := read(&inbox, "inbox", "--json"); err != nil {
+		return nil, err
+	}
+	var questions []agentsessions.Question
+	for _, message := range inbox.Messages {
+		if message.From.Session == sessionID {
+			questions = append(questions, message.Question)
 		}
 	}
-	return nil, err
+	return questions, nil
 }
 
-func (exchange) Reply(id, text string) error {
-	_, err := shell.RunWithInput(text, program, "reply", id)
+func (exchange) Answer(question agentsessions.Question, text string) error {
+	_, err := shell.RunWithInput(text, program, "send", question.Address)
 	return err
 }
 

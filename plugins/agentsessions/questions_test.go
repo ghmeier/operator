@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	permission = Question{ID: "permission", Text: "Allow Bash?", Detail: "command: make release", Options: []QuestionOption{{Label: "Allow once"}, {Label: "Refuse"}}, FreeText: true}
-	sizes      = Question{ID: "sizes", Text: "Which sizes?", Options: []QuestionOption{{Label: "Small"}, {Label: "Medium"}, {Label: "Large"}}, Multiple: true, FreeText: true}
+	permission = Question{Address: "permission", Text: "Allow Bash?", Detail: "command: make release", Options: []QuestionOption{{Label: "Allow once"}, {Label: "Refuse"}}, FreeText: true}
+	sizes      = Question{Address: "sizes", Text: "Which sizes?", Options: []QuestionOption{{Label: "Small"}, {Label: "Medium"}, {Label: "Large"}}, Multiple: true, FreeText: true}
 )
 
 type questionFixture struct {
@@ -49,7 +49,7 @@ func (fixture questionFixture) press(t *testing.T, keys ...string) {
 func TestEachQuestionGetsItsOwnReply(t *testing.T) {
 	const written = "As big as a desk"
 	last := sizes
-	last.ID = "last"
+	last.Address = "last"
 	editorWrites(t, written)
 	fixture := openQuestions(t, permission, sizes, last)
 	if lineWith(fixture.Model, permission.Detail) == "" {
@@ -59,7 +59,7 @@ func TestEachQuestionGetsItsOwnReply(t *testing.T) {
 	fixture.press(t, "1", "3", "2", "1", "2", "enter", "t")
 
 	expected := []string{
-		permission.ID + ": " + permission.Options[0].Label, sizes.ID + ": " + sizes.Options[0].Label + ", " + sizes.Options[2].Label, last.ID + ": " + written,
+		permission.Address + ": " + permission.Options[0].Label, sizes.Address + ": " + sizes.Options[0].Label + ", " + sizes.Options[2].Label, last.Address + ": " + written,
 	}
 	if !slices.Equal(fixture.replies, expected) {
 		t.Fatalf("replies = %q, expected %q", fixture.replies, expected)
@@ -68,7 +68,7 @@ func TestEachQuestionGetsItsOwnReply(t *testing.T) {
 
 func TestAHeldKeyDoesNotAnswerTheNextQuestion(t *testing.T) {
 	next := permission
-	next.ID = "next"
+	next.Address = "next"
 	fixture := openQuestions(t, permission, next)
 
 	fixture.press(t, "1")
@@ -85,7 +85,7 @@ func TestAHeldKeyDoesNotAnswerTheNextQuestion(t *testing.T) {
 
 func TestAnAnswerWrittenForAnEarlierQuestionIsNotSent(t *testing.T) {
 	next := permission
-	next.ID = "next"
+	next.Address = "next"
 	fixture := openQuestions(t, permission, next)
 	var saveEditor func()
 	original := plugin.RunEditor
