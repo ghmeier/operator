@@ -84,7 +84,7 @@ func TestRenderMarkdownLeavesAnImageTagInsideCodeAsWritten(t *testing.T) {
 }
 
 func TestMarkdownImagesReportsTableRowsAndTheWidthAttribute(t *testing.T) {
-	body := "![plain](a.png \"title\")\n\n  | <img src=\"b.png\" width=\"250px\" alt=\"wide\"> |\n"
+	body := "![plain](a.png \"title\")\n\n  | <img src=\"b.png\" width=\"250px\" alt=\"wide\"> |\n  |---|\n"
 
 	images := MarkdownImages(body)
 
@@ -121,7 +121,7 @@ func TestRenderMarkdownKeepsAnImageInsideALinkInlineAndTheLinkReadable(t *testin
 }
 
 func TestMarkdownImagesTellsImagesInLinksFromImagesInTableRows(t *testing.T) {
-	body := "![free](a.png)\n\n[![linked](b.png)](u)\n\n[<img src=\"c.png\">](u)\n\n<a href=\"u\"><img src=\"d.png\"></a>\n\n| ![cell](e.png) |\n"
+	body := "![free](a.png)\n\n[![linked](b.png)](u)\n\n[<img src=\"c.png\">](u)\n\n<a href=\"u\"><img src=\"d.png\"></a>\n\n| ![cell](e.png) |\n|---|\n\n| ![no table](f.png) |\n\nx | y\n---|---\nz | ![bare](g.png)\n\n- | ![listed](h.png) |\n  |---|\n"
 
 	var inLinks, inTableRows []string
 	for _, image := range MarkdownImages(body) {
@@ -136,7 +136,7 @@ func TestMarkdownImagesTellsImagesInLinksFromImagesInTableRows(t *testing.T) {
 	if strings.Join(inLinks, " ") != "b.png c.png" {
 		t.Fatalf("images in links = %v", inLinks)
 	}
-	if strings.Join(inTableRows, " ") != "e.png" {
+	if strings.Join(inTableRows, " ") != "e.png g.png h.png" {
 		t.Fatalf("images in table rows = %v", inTableRows)
 	}
 }

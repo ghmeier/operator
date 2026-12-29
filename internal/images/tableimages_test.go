@@ -95,6 +95,10 @@ func TestRenderDrawsEveryImageOfATableWhole(t *testing.T) {
 		"in the header":         "| " + first + " | " + second + " |\n|-|-|\n| x | y |\n",
 		"two in a header cell":  "| " + first + " " + second + " | b |\n|-|-|\n| x | y |\n",
 		"in following tables":   "| a |\n|-|\n| " + first + " |\n\n| b |\n|-|\n| " + second + " |\n",
+		"on a list marker line": "- | a | b |\n  |---|---|\n  | " + first + " | " + second + " |\n",
+		"without leading pipes": "a | b\n---|---\n" + first + " | x\ny | " + second + "\n",
+		"an empty first cell":   "| a | b |\n|-|-|\n|| " + first + " |\n| | " + second + " |\n",
+		"an escaped pipe":       "| a\\|b | c |\n|-|-|\n| x\\|y " + first + " | " + second + " |\n",
 		"an image tag":          "| a | b |\r\n|-|-|\r\n| <img src=\"" + firstAddress + "\"> | " + second + " |\r\n",
 	} {
 		gallery, terminal, _ := enabledGallery(t)
@@ -103,6 +107,9 @@ func TestRenderDrawsEveryImageOfATableWhole(t *testing.T) {
 		lines := gallery.Render(body, 100)
 
 		assertDrawnAtTransmittedSizes(t, name, lines, terminal.String(), 2, 100)
+		if plain := ansi.Strip(strings.Join(lines, "\n")); strings.Contains(plain, "|-") || strings.Contains(plain, "| ") {
+			t.Errorf("%s: the table was left as source:\n%s", name, plain)
+		}
 	}
 }
 
@@ -150,6 +157,21 @@ func TestRenderStartsTheTextsOfAFirstColumnAtTheSameColumn(t *testing.T) {
 	}
 	if len(starts) != 3 || starts["The solicitation"] != starts["Heading"] || starts["Details"] != starts["Heading"] {
 		t.Fatalf("starts = %v in %q", starts, lines)
+	}
+}
+
+func TestRenderKeepsTheQuoteBarBesideEveryLineOfAQuotedTable(t *testing.T) {
+	body := "> | a | b |\n> |---|---|\n> | " + longSentence + " | ![](" + firstAddress + ") |\n>\n> afterwards\n"
+	gallery, terminal, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 400, 400))
+
+	lines := gallery.Render(body, 100)
+
+	assertDrawnAtTransmittedSizes(t, "quoted", lines, terminal.String(), 1, 100)
+	for _, index := range linesDrawing(lines, "1") {
+		if plain := ansi.Strip(lines[index]); !strings.HasPrefix(strings.TrimLeft(plain, " "), quoteBar) || strings.Count(plain, quoteBar) != 2 {
+			t.Fatalf("line %d lacks the quote bar or the column separator: %q", index, plain)
+		}
 	}
 }
 

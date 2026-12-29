@@ -6,12 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	extensionast "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
-
 	"github.com/ghmeier/operator/internal/ui"
 )
 
@@ -20,6 +14,7 @@ const (
 	firstStandIn = '\ue000'
 	ruleSegment  = '─'
 	ruleCrossing = '┼'
+	quoteBar     = "│"
 )
 
 type cellImage struct {
@@ -55,12 +50,12 @@ func (gallery *Gallery) imageTables(body string, images []ui.MarkdownImage, widt
 		return found
 	}
 	standIn := firstStandIn
-	for _, table := range tableCells(body) {
+	for _, table := range ui.MarkdownTables(body) {
 		imagesBefore := len(found.images)
 		for _, row := range table {
 			for _, cell := range row {
 				for _, image := range loaded {
-					if image.source.Start < cell.Start || image.source.End > cell.Stop {
+					if image.source.Start < cell.Start || image.source.End > cell.End {
 						continue
 					}
 					for strings.ContainsRune(body, standIn) {
@@ -77,35 +72,10 @@ func (gallery *Gallery) imageTables(body string, images []ui.MarkdownImage, widt
 			continue
 		}
 		for _, row := range table {
-			found.rowStarts = append(found.rowStarts, strings.LastIndexByte(body[:row[0].Start], '\n')+1)
+			found.rowStarts = append(found.rowStarts, row[0].Start)
 		}
 	}
 	return found
-}
-
-func tableCells(body string) [][][]text.Segment {
-	root := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader([]byte(body)))
-	var tables [][][]text.Segment
-	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering || node.Kind() != extensionast.KindTable {
-			return ast.WalkContinue, nil
-		}
-		var rows [][]text.Segment
-		for row := node.FirstChild(); row != nil; row = row.NextSibling() {
-			var cells []text.Segment
-			for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
-				if lines := cell.Lines(); lines.Len() > 0 {
-					cells = append(cells, lines.At(0))
-				}
-			}
-			if len(cells) > 0 {
-				rows = append(rows, cells)
-			}
-		}
-		tables = append(tables, rows)
-		return ast.WalkSkipChildren, nil
-	})
-	return tables
 }
 
 func (tables imageTables) replacements(body string) []replacement {
@@ -115,24 +85,15 @@ func (tables imageTables) replacements(body string) []replacement {
 		startsImage[image.source.Start] = true
 		changes = append(changes, replacement{start: image.source.Start, end: image.source.End, text: strings.Repeat(string(image.standIn), image.columns)})
 	}
-	for _, lineStart := range tables.rowStarts {
-		start := afterSpaces(body, lineStart)
-		if strings.HasPrefix(body[start:], "|") {
-			start++
-		}
-		content := afterSpaces(body, start)
+	for _, start := range tables.rowStarts {
 		// A space after the marker would let an image wrap away from it, yet without one "_italic_" does not open.
 		marker := rowMarker + " "
-		if startsImage[content] {
+		if startsImage[start] {
 			marker = rowMarker
 		}
-		changes = append(changes, replacement{start: start, end: content, text: marker})
+		changes = append(changes, replacement{start: start, end: start, text: marker})
 	}
 	return changes
-}
-
-func afterSpaces(body string, position int) int {
-	return len(body) - len(strings.TrimLeft(body[position:], " \t"))
 }
 
 func (tables *imageTables) narrowToColumns(rendered []string) bool {
@@ -191,7 +152,7 @@ func (gallery *Gallery) drawTableImages(tables imageTables, lines []string) []st
 		placed[image.standIn] = gallery.placeholderRows(image.source.Address, image.picture.path, image.columns, image.rows)
 	}
 	var drawn []string
-	var separators []int
+	var columns tableColumns
 	for start := 0; start < len(lines); {
 		if !isMarked(lines[start]) {
 			drawn = append(drawn, lines[start])
@@ -201,16 +162,16 @@ func (gallery *Gallery) drawTableImages(tables imageTables, lines []string) []st
 		end := start + 1
 		isHeader := end < len(lines) && isRule(lines[end])
 		if isHeader {
-			separators = separatorColumns(lines[end])
+			columns = columnsOf(lines[end])
 		} else {
-			for end < len(lines) && !isMarked(lines[end]) && strings.TrimSpace(ansi.Strip(lines[end])) != "" {
+			for end < len(lines) && !isMarked(lines[end]) && !columns.isBlankIn(lines[end]) {
 				end++
 			}
 		}
 		hasImage := strings.ContainsFunc(strings.Join(lines[start:end], ""), placed.isStandIn)
-		drawn = append(drawn, placed.row(lines[start:end], separators)...)
+		drawn = append(drawn, placed.row(lines[start:end], columns)...)
 		if hasImage && end < len(lines) && (isHeader || isMarked(lines[end])) {
-			drawn = append(drawn, blankRow(lines[start], separators))
+			drawn = append(drawn, blankRow(lines[start], columns))
 		}
 		start = end
 	}
@@ -222,27 +183,36 @@ func isMarked(line string) bool {
 }
 
 func isRule(line string) bool {
-	plain := strings.TrimSpace(ansi.Strip(line))
+	plain := strings.TrimSpace(strings.TrimLeft(ansi.Strip(line), " "+quoteBar))
 	return plain != "" && strings.Trim(plain, string([]rune{ruleSegment, ruleCrossing})) == ""
 }
 
-func separatorColumns(rule string) []int {
+type tableColumns struct {
+	left       int
+	separators []int
+}
+
+func columnsOf(rule string) tableColumns {
 	plain := ansi.Strip(rule)
-	var columns []int
+	columns := tableColumns{left: ansi.StringWidth(plain[:max(0, strings.IndexRune(plain, ruleSegment))])}
 	for index, character := range plain {
 		if character == ruleCrossing {
-			columns = append(columns, ansi.StringWidth(plain[:index]))
+			columns.separators = append(columns.separators, ansi.StringWidth(plain[:index]))
 		}
 	}
 	return columns
 }
 
+func (columns tableColumns) isBlankIn(line string) bool {
+	return strings.TrimSpace(ansi.Strip(ansi.Cut(line, columns.left, ansi.StringWidth(line)))) == ""
+}
+
 type span struct{ left, right int }
 
-func cellSpans(line string, separators []int) []span {
+func cellSpans(line string, columns tableColumns) []span {
 	var spans []span
-	left := 0
-	for _, separator := range separators {
+	left := columns.left
+	for _, separator := range columns.separators {
 		spans = append(spans, span{left, separator})
 		left = separator + 1
 	}
@@ -251,6 +221,7 @@ func cellSpans(line string, separators []int) []span {
 
 func joinCells(line string, spans []span, cells []string) string {
 	var joined strings.Builder
+	joined.WriteString(ansi.Cut(line, 0, spans[0].left))
 	for index, cell := range cells {
 		if index > 0 {
 			joined.WriteString(ansi.Cut(line, spans[index].left-1, spans[index].left))
@@ -261,15 +232,15 @@ func joinCells(line string, spans []span, cells []string) string {
 	return joined.String()
 }
 
-func blankRow(line string, separators []int) string {
-	spans := cellSpans(line, separators)
+func blankRow(line string, columns tableColumns) string {
+	spans := cellSpans(line, columns)
 	return joinCells(line, spans, make([]string, len(spans)))
 }
 
 type placedImages map[rune][]string
 
-func (placed placedImages) row(lines []string, separators []int) []string {
-	spans := cellSpans(lines[0], separators)
+func (placed placedImages) row(lines []string, columns tableColumns) []string {
+	spans := cellSpans(lines[0], columns)
 	cells := make([][]string, len(spans))
 	height := 1
 	for column, bounds := range spans {
