@@ -2,9 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -96,8 +98,45 @@ func Fit(text string, width int) string {
 	return text + strings.Repeat(" ", max(0, width-lipgloss.Width(text)))
 }
 
-func ContainsIgnoringCase(text, part string) bool {
-	return strings.Contains(strings.ToLower(text), strings.ToLower(part))
+type matchKind int
+
+const (
+	matchesTextStart matchKind = iota
+	matchesWordStart
+	matchesInsideWord
+	matchesNowhere
+)
+
+func RankedMatches(texts []string, typed string) []int {
+	typed = strings.ToLower(typed)
+	var matches [matchesNowhere][]int
+	for index, text := range texts {
+		if kind := bestMatch(strings.ToLower(text), typed); kind != matchesNowhere {
+			matches[kind] = append(matches[kind], index)
+		}
+	}
+	return slices.Concat(matches[:]...)
+}
+
+func bestMatch(text, typed string) matchKind {
+	if strings.HasPrefix(text, typed) {
+		return matchesTextStart
+	}
+	best := matchesNowhere
+	for offset := 0; ; {
+		found := strings.Index(text[offset:], typed)
+		if found < 0 {
+			return best
+		}
+		offset += found
+		previous, _ := utf8.DecodeLastRuneInString(text[:offset])
+		if !unicode.IsLetter(previous) && !unicode.IsDigit(previous) {
+			return matchesWordStart
+		}
+		best = matchesInsideWord
+		_, size := utf8.DecodeRuneInString(text[offset:])
+		offset += size
+	}
 }
 
 func HelpLine(keysAndLabels ...string) string {

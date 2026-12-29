@@ -164,13 +164,13 @@ func TestMenuCursorStopsAtTheEnds(t *testing.T) {
 	}
 }
 
-func TestMenuCursorFollowsANarrowedList(t *testing.T) {
+func TestMenuTypingPutsTheCursorOnTheBestMatch(t *testing.T) {
 	var picked []string
 	model := menuModel(t, fruitNames, &picked)
 
-	plugintest.Press(t, model, "x", "down", "down", "down", "g", "enter")
+	plugintest.Press(t, model, "x", "down", "e", "enter")
 
-	if len(picked) != 1 || picked[0] != "grape" {
+	if len(picked) != 1 || picked[0] != fruitNames[4] {
 		t.Fatalf("picked %v", picked)
 	}
 }

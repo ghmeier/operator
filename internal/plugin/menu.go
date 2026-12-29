@@ -18,11 +18,13 @@ func (m *Model) menuOpen() bool {
 }
 
 func (choice *Choice) matching(typed string) []string {
+	labels := make([]string, len(choice.Options))
+	for index, option := range choice.Options {
+		labels[index] = option.Label
+	}
 	var matches []string
-	for _, option := range choice.Options {
-		if ui.ContainsIgnoringCase(option.Label, typed) {
-			matches = append(matches, option.Label)
-		}
+	for _, index := range ui.RankedMatches(labels, typed) {
+		matches = append(matches, labels[index])
 	}
 	return matches
 }
@@ -58,6 +60,7 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 		if m.choiceTyped != "" {
 			_, size := utf8.DecodeLastRuneInString(m.choiceTyped)
 			m.choiceTyped = m.choiceTyped[:len(m.choiceTyped)-size]
+			m.choiceCursor = 0
 		}
 	case "enter":
 		if m.choiceCursor >= len(matches) {
@@ -69,10 +72,8 @@ func (m *Model) handleMenuKey(key string) tea.Cmd {
 	default:
 		if character, _ := utf8.DecodeRuneInString(key); utf8.RuneCountInString(key) == 1 && unicode.IsPrint(character) {
 			m.choiceTyped += key
+			m.choiceCursor = 0
 		}
-	}
-	if m.choice != nil {
-		m.choiceCursor = clampCursor(m.choiceCursor, len(m.choice.matching(m.choiceTyped)))
 	}
 	return nil
 }
