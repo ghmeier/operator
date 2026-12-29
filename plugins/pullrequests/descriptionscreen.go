@@ -60,13 +60,11 @@ func (board *pullRequestBoard) updateDescription(selection plugin.Selection, des
 
 type descriptionScreen struct {
 	commentOutbox
-	width               int
-	height              int
+	plugin.ScrollBody
 	title               string
 	body                string
 	failedEdit          string
 	descriptionLines    []string
-	lines               []string
 	conversation        []ConversationEntry
 	conversationLoaded  bool
 	conversationFailure string
@@ -74,15 +72,13 @@ type descriptionScreen struct {
 	renderedWidth       int
 	loading             bool
 	descriptionLoaded   bool
-	viewport            ui.Viewport
-	mouse               ui.LineMouse
 	selected            int
 	headerLines         []int
 }
 
 func (board *pullRequestBoard) newDescriptionScreen(selection plugin.Selection) *descriptionScreen {
 	return &descriptionScreen{
-		commentOutbox: newCommentOutbox(board, pullRequestOf(selection), selection), width: 120, height: 30, loading: true, selected: -1,
+		commentOutbox: newCommentOutbox(board, pullRequestOf(selection), selection), ScrollBody: plugin.ScrollBody{Width: 120, Height: 30}, loading: true, selected: -1,
 	}
 }
 
@@ -95,17 +91,13 @@ func (screen *descriptionScreen) Init() tea.Cmd {
 	return tea.Batch(screen.board.loadDescription(screen.pullRequest), screen.loadConversation())
 }
 
-func (screen *descriptionScreen) rows() int {
-	return max(screen.height-1, 1)
-}
-
 func (screen *descriptionScreen) show(body string) {
 	screen.body = body
-	screen.descriptionLines = screen.board.images.Render(body, screen.width)
+	screen.descriptionLines = screen.board.images.Render(body, screen.Width)
 	if len(screen.descriptionLines) == 0 {
 		screen.descriptionLines = []string{ui.DimStyle.Render("No description.")}
 	}
-	screen.renderedWidth = screen.width
+	screen.renderedWidth = screen.Width
 	screen.layOut()
 }
 
@@ -114,7 +106,7 @@ func (screen *descriptionScreen) redraw() {
 		screen.show(screen.body)
 		return
 	}
-	screen.renderedWidth = screen.width
+	screen.renderedWidth = screen.Width
 	screen.layOut()
 }
 
@@ -143,8 +135,8 @@ func (screen *descriptionScreen) showConversation(entries []ConversationEntry, e
 
 func (screen *descriptionScreen) layOut() {
 	conversationLines, headers := screen.renderConversation()
-	screen.lines = append(slices.Clone(screen.descriptionLines), conversationLines...)
-	screen.mouse.Selection.Clear()
+	screen.Lines = append(slices.Clone(screen.descriptionLines), conversationLines...)
+	screen.Mouse.Selection.Clear()
 	screen.headerLines = nil
 	for _, header := range headers {
 		screen.headerLines = append(screen.headerLines, len(screen.descriptionLines)+header)
@@ -166,7 +158,7 @@ func (screen *descriptionScreen) renderConversation() (lines []string, headers [
 		lines = append(lines, "")
 		headers = append(headers, len(lines))
 		lines = append(lines, screen.entryHeader(index))
-		lines = append(lines, screen.board.images.Render(entry.Body, screen.width)...)
+		lines = append(lines, screen.board.images.Render(entry.Body, screen.Width)...)
 	}
 	return lines, headers
 }
@@ -187,7 +179,7 @@ func (screen *descriptionScreen) selectEntry(step int) {
 	screen.selected = max(-1, min(previous+step, len(screen.conversation)-1))
 	for _, index := range []int{previous, screen.selected} {
 		if index >= 0 {
-			screen.lines[screen.headerLines[index]] = screen.entryHeader(index)
+			screen.Lines[screen.headerLines[index]] = screen.entryHeader(index)
 		}
 	}
 	if screen.selected >= 0 {
@@ -196,15 +188,15 @@ func (screen *descriptionScreen) selectEntry(step int) {
 }
 
 func (screen *descriptionScreen) scrollToEntry(index int) {
-	header, last := screen.headerLines[index], len(screen.lines)-1
+	header, last := screen.headerLines[index], len(screen.Lines)-1
 	if index+1 < len(screen.headerLines) {
 		last = screen.headerLines[index+1] - 2
 	}
 	switch {
-	case header < screen.viewport.Offset:
-		screen.viewport.Offset = header
-	case last >= screen.viewport.Offset+screen.rows():
-		screen.viewport.Offset = min(header, last-screen.rows()+1)
+	case header < screen.Viewport.Offset:
+		screen.Viewport.Offset = header
+	case last >= screen.Viewport.Offset+screen.Rows():
+		screen.Viewport.Offset = min(header, last-screen.Rows()+1)
 	}
 }
 
@@ -290,7 +282,7 @@ func (screen *descriptionScreen) comment() tea.Cmd {
 
 func (screen *descriptionScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
+	screen.Clamp()
 	return next, command
 }
 
@@ -354,19 +346,16 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 }
 
 func (screen *descriptionScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
-	lines := screen.lines
 	if screen.loading {
-		lines = nil
+		screen.Mouse.HandleScrolled(event, &screen.Viewport, screen.Rows(), nil)
+		return nil
 	}
-	if text, copied := screen.mouse.HandleScrolled(event, &screen.viewport, screen.rows(), lines); copied {
-		return screen.selection.Run(plugin.Effect{Copy: text})
-	}
-	return nil
+	return screen.CopySelected(event, screen.selection)
 }
 
 func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
-	screen.mouse.Selection.Clear()
-	if screen.viewport.Scroll(key, len(screen.lines), screen.rows()) {
+	screen.Mouse.Selection.Clear()
+	if screen.Viewport.Scroll(key, len(screen.Lines), screen.Rows()) {
 		return screen, nil
 	}
 	switch key {
@@ -398,7 +387,7 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 }
 
 func (screen *descriptionScreen) View(width, height int) string {
-	screen.width, screen.height = width, height
+	screen.Width, screen.Height = width, height
 	if !screen.loading && screen.renderedWidth != width {
 		screen.redraw()
 	}
@@ -406,14 +395,9 @@ func (screen *descriptionScreen) View(width, height int) string {
 	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)
 	body := []string{ui.DimStyle.Render("Loading description…")}
 	if !screen.loading {
-		body = screen.viewport.Visible(screen.lines, screen.rows())
-		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
+		body = screen.Visible()
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
-}
-
-func (screen *descriptionScreen) Status() string {
-	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
 func (screen *descriptionScreen) Help() []string {

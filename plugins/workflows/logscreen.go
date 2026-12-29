@@ -33,6 +33,7 @@ type logLoadedMessage struct {
 }
 
 type logScreen struct {
+	plugin.ScrollBody
 	provider     Provider
 	run          Run
 	job          Job
@@ -42,16 +43,11 @@ type logScreen struct {
 	loadsStarted int
 	state        logState
 	landed       bool
-	lines        []LogLine
+	logLines     []LogLine
 	errorLines   []int
 	jumpedTo     int
-	width        int
-	height       int
-	drawn        []string
 	drawnKinds   []LogLineKind
 	lineStarts   []int
-	viewport     ui.Viewport
-	mouse        ui.LineMouse
 	search       logSearch
 }
 
@@ -77,7 +73,7 @@ func newLogScreen(provider Provider, run Run, job Job, startingStep *Step, selec
 	input.Cursor.SetMode(cursor.CursorStatic)
 	return &logScreen{
 		provider: provider, run: run, job: job, startingStep: startingStep, selection: selection, jumpedTo: -1,
-		width: 120, height: 30, search: logSearch{input: input, current: -1},
+		ScrollBody: plugin.ScrollBody{Width: 120, Height: 30}, search: logSearch{input: input, current: -1},
 	}
 }
 
@@ -128,13 +124,9 @@ func (screen *logScreen) load() tea.Cmd {
 	}
 }
 
-func (screen *logScreen) rows() int {
-	return max(screen.height-1, 1)
-}
-
 func (screen *logScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	screen.viewport.Clamp(len(screen.drawn), screen.rows())
+	screen.Clamp()
 	return next, command
 }
 
@@ -157,7 +149,7 @@ func (screen *logScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		screen.choosesJob = false
 		return screen, screen.show(message.lines)
 	case tea.MouseMsg:
-		return screen, screen.handleMouse(message)
+		return screen, screen.CopySelected(message, screen.selection)
 	case tea.KeyMsg:
 		return screen.handleKey(message)
 	}
@@ -165,7 +157,7 @@ func (screen *logScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 }
 
 func (screen *logScreen) show(lines []LogLine) tea.Cmd {
-	screen.lines = lines
+	screen.logLines = lines
 	screen.errorLines = nil
 	for index, line := range lines {
 		if line.Kind == LogLineError {
@@ -174,7 +166,7 @@ func (screen *logScreen) show(lines []LogLine) tea.Cmd {
 	}
 	screen.jumpedTo = -1
 	screen.draw()
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 	screen.findMatches()
 	if !screen.landed && len(lines) > 0 {
 		screen.landed = true
@@ -187,7 +179,7 @@ func (screen *logScreen) landOnStartingLine() tea.Cmd {
 	step := screen.stepToStartAt()
 	if step != nil {
 		if line := screen.firstLineFrom(*step); line >= 0 {
-			screen.viewport.Offset = max(0, screen.lineStarts[line]-contextLinesAboveStep)
+			screen.Viewport.Offset = max(0, screen.lineStarts[line]-contextLinesAboveStep)
 			return nil
 		}
 	}
@@ -203,7 +195,7 @@ func (screen *logScreen) landOnJob() {
 		screen.revealError(screen.errorLines[0])
 		return
 	}
-	screen.viewport.Offset = max(0, screen.lineStarts[screen.failedStepLine()]-contextLinesAboveStep)
+	screen.Viewport.Offset = max(0, screen.lineStarts[screen.failedStepLine()]-contextLinesAboveStep)
 }
 
 func (screen *logScreen) stepToStartAt() *Step {
@@ -220,7 +212,7 @@ func (screen *logScreen) firstLineFrom(step Step) int {
 	if step.StartedAt.IsZero() {
 		return -1
 	}
-	return slices.IndexFunc(screen.lines, func(line LogLine) bool { return !line.Time.Before(step.StartedAt) })
+	return slices.IndexFunc(screen.logLines, func(line LogLine) bool { return !line.Time.Before(step.StartedAt) })
 }
 
 func (screen *logScreen) failedStepLine() int {
@@ -237,18 +229,18 @@ func (screen *logScreen) failedStepLine() int {
 
 func (screen *logScreen) revealError(line int) {
 	screen.jumpedTo = line
-	screen.viewport.Offset = max(0, screen.lineStarts[line]-(screen.rows()-1-contextLinesBelowError))
+	screen.Viewport.Offset = max(0, screen.lineStarts[line]-(screen.Rows()-1-contextLinesBelowError))
 }
 
 func (screen *logScreen) draw() {
-	screen.drawn = screen.drawn[:0]
+	screen.Lines = screen.Lines[:0]
 	screen.drawnKinds = screen.drawnKinds[:0]
 	screen.lineStarts = screen.lineStarts[:0]
-	for _, line := range screen.lines {
-		screen.lineStarts = append(screen.lineStarts, len(screen.drawn))
+	for _, line := range screen.logLines {
+		screen.lineStarts = append(screen.lineStarts, len(screen.Lines))
 		text := strings.ReplaceAll(line.Text, "\t", strings.Repeat(" ", logTabWidth))
-		for _, wrapped := range strings.Split(ansi.Wrap(text, max(screen.width, 1), ""), "\n") {
-			screen.drawn = append(screen.drawn, wrapped)
+		for _, wrapped := range strings.Split(ansi.Wrap(text, max(screen.Width, 1), ""), "\n") {
+			screen.Lines = append(screen.Lines, wrapped)
 			screen.drawnKinds = append(screen.drawnKinds, line.Kind)
 		}
 	}
@@ -272,15 +264,8 @@ func (screen *logScreen) lineAtDrawnRow(row int) int {
 	return max(0, sort.SearchInts(screen.lineStarts, row+1)-1)
 }
 
-func (screen *logScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
-	if text, copied := screen.mouse.HandleScrolled(event, &screen.viewport, screen.rows(), screen.drawn); copied {
-		return screen.selection.Run(plugin.Effect{Copy: text})
-	}
-	return nil
-}
-
 func (screen *logScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd) {
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 	if screen.Typing() {
 		return screen, screen.handleSearchKey(message)
 	}
@@ -291,7 +276,7 @@ func (screen *logScreen) handleKey(message tea.KeyMsg) (plugin.Screen, tea.Cmd) 
 	case "j":
 		key = "down"
 	}
-	if screen.viewport.Scroll(key, len(screen.drawn), screen.rows()) {
+	if screen.Viewport.Scroll(key, len(screen.Lines), screen.Rows()) {
 		return screen, nil
 	}
 	switch key {
@@ -353,7 +338,7 @@ func (screen *logScreen) findMatches() {
 		return
 	}
 	wanted := strings.ToLower(screen.search.query)
-	for index, line := range screen.lines {
+	for index, line := range screen.logLines {
 		if strings.Contains(strings.ToLower(line.Text), wanted) {
 			screen.search.matches = append(screen.search.matches, index)
 		}
@@ -370,7 +355,7 @@ func (screen *logScreen) jumpToMatch(direction int) tea.Cmd {
 	count := len(screen.search.matches)
 	position := (screen.search.current + direction + count) % count
 	if screen.search.current < 0 {
-		top := screen.lineAtDrawnRow(screen.viewport.Offset)
+		top := screen.lineAtDrawnRow(screen.Viewport.Offset)
 		after := sort.SearchInts(screen.search.matches, top)
 		position = after % count
 		if direction < 0 {
@@ -379,7 +364,7 @@ func (screen *logScreen) jumpToMatch(direction int) tea.Cmd {
 	}
 	screen.search.current = position
 	screen.jumpedTo = -1
-	screen.viewport.Offset = max(0, screen.lineStarts[screen.search.matches[position]]-screen.rows()/3)
+	screen.Viewport.Offset = max(0, screen.lineStarts[screen.search.matches[position]]-screen.Rows()/3)
 	return nil
 }
 
@@ -436,14 +421,14 @@ func (screen *logScreen) jumpToError(direction int) tea.Cmd {
 func (screen *logScreen) referenceLine() int {
 	if screen.jumpedTo >= 0 {
 		start := screen.lineStarts[screen.jumpedTo]
-		if start >= screen.viewport.Offset && start < screen.viewport.Offset+screen.rows() {
+		if start >= screen.Viewport.Offset && start < screen.Viewport.Offset+screen.Rows() {
 			return screen.jumpedTo
 		}
 	}
 	if len(screen.lineStarts) == 0 {
 		return 0
 	}
-	return screen.lineAtDrawnRow(screen.viewport.Offset)
+	return screen.lineAtDrawnRow(screen.Viewport.Offset)
 }
 
 func (screen *logScreen) Status() string {
@@ -453,7 +438,7 @@ func (screen *logScreen) Status() string {
 	if screen.search.current >= 0 {
 		return fmt.Sprintf("match %d of %d", screen.search.current+1, len(screen.search.matches))
 	}
-	return screen.viewport.Position(len(screen.drawn), screen.rows())
+	return screen.ScrollBody.Status()
 }
 
 func (screen *logScreen) Help() []string {
@@ -464,13 +449,13 @@ func (screen *logScreen) Help() []string {
 }
 
 func (screen *logScreen) View(width, height int) string {
-	screen.height = height
-	if width != screen.width {
-		top := screen.lineAtDrawnRow(screen.viewport.Offset)
-		screen.width = width
-		if len(screen.lines) > 0 {
+	screen.Height = height
+	if width != screen.Width {
+		top := screen.lineAtDrawnRow(screen.Viewport.Offset)
+		screen.Width = width
+		if len(screen.logLines) > 0 {
 			screen.draw()
-			screen.viewport.Offset = screen.lineStarts[top]
+			screen.Viewport.Offset = screen.lineStarts[top]
 		}
 	}
 	header := ui.BoldStyle.Render(screen.run.Repository.FullName())
@@ -480,13 +465,13 @@ func (screen *logScreen) View(width, height int) string {
 
 	var body []string
 	switch {
-	case len(screen.lines) > 0:
-		visible := screen.viewport.Visible(screen.drawn, screen.rows())
+	case len(screen.logLines) > 0:
+		visible := screen.Viewport.Visible(screen.Lines, screen.Rows())
 		body = make([]string, len(visible))
 		for index, row := range visible {
-			body[index] = screen.styledRow(row, screen.drawnKinds[screen.viewport.Offset+index])
+			body[index] = screen.styledRow(row, screen.drawnKinds[screen.Viewport.Offset+index])
 		}
-		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, width)
+		body = screen.Mouse.Selection.Highlighted(body, screen.Viewport.Offset, width)
 	case screen.state == logLoading:
 		body = []string{ui.DimStyle.Render("Loading log…")}
 	case screen.state == logFailed:
@@ -500,10 +485,10 @@ func (screen *logScreen) View(width, height int) string {
 	}
 	if screen.Typing() {
 		screen.search.input.Width = max(width-ansi.StringWidth(screen.search.input.Prompt)-1, 1)
-		for len(body) < screen.rows() {
+		for len(body) < screen.Rows() {
 			body = append(body, "")
 		}
-		body[screen.rows()-1] = screen.search.input.View()
+		body[screen.Rows()-1] = screen.search.input.View()
 	}
 	return strings.Join(append([]string{header}, body...), "\n")
 }

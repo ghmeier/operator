@@ -37,17 +37,13 @@ type notesLoadedMessage struct {
 }
 
 type documentScreen struct {
+	plugin.ScrollBody
 	settings        settings
 	row             Row
 	selection       plugin.Selection
-	width           int
-	height          int
 	body            string
-	lines           []string
 	renderedWidth   int
 	loading         bool
-	viewport        ui.Viewport
-	mouse           ui.LineMouse
 	notes           []Note
 	notesError      error
 	notesLoading    bool
@@ -58,7 +54,7 @@ type documentScreen struct {
 
 func newDocumentScreen(settings settings, selection plugin.Selection) *documentScreen {
 	return &documentScreen{
-		settings: settings, row: selection.Row.(Row), selection: selection, width: 120, height: 30, loading: true, notesLoading: true,
+		settings: settings, row: selection.Row.(Row), selection: selection, ScrollBody: plugin.ScrollBody{Width: 120, Height: 30}, loading: true, notesLoading: true,
 	}
 }
 
@@ -77,31 +73,27 @@ func (screen *documentScreen) Init() tea.Cmd {
 }
 
 func (screen *documentScreen) splitWidths() (documentWidth, notesWidth int) {
-	if screen.width < notesShownFrom {
-		return screen.width, 0
+	if screen.Width < notesShownFrom {
+		return screen.Width, 0
 	}
-	documentWidth = screen.width * 2 / 3
-	return documentWidth, screen.width - documentWidth - lipgloss.Width(notesRule)
-}
-
-func (screen *documentScreen) rows() int {
-	return max(screen.height-1, 1)
+	documentWidth = screen.Width * 2 / 3
+	return documentWidth, screen.Width - documentWidth - lipgloss.Width(notesRule)
 }
 
 func (screen *documentScreen) show(body string) {
 	screen.body = body
 	documentWidth, _ := screen.splitWidths()
-	screen.lines = screen.settings.images.Render(withLocalImageAddresses(body, screen.row), documentWidth)
-	if len(screen.lines) == 0 {
-		screen.lines = []string{ui.DimStyle.Render("This document is empty.")}
+	screen.Lines = screen.settings.images.Render(withLocalImageAddresses(body, screen.row), documentWidth)
+	if len(screen.Lines) == 0 {
+		screen.Lines = []string{ui.DimStyle.Render("This document is empty.")}
 	}
 	screen.renderedWidth = documentWidth
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 }
 
 func (screen *documentScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 	next, command := screen.update(message)
-	screen.viewport.Clamp(len(screen.lines), screen.rows())
+	screen.Clamp()
 	return next, command
 }
 
@@ -113,7 +105,7 @@ func (screen *documentScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 		}
 		screen.loading = false
 		if message.err != nil {
-			screen.lines = []string{ui.DimStyle.Render("This document failed to load.")}
+			screen.Lines = []string{ui.DimStyle.Render("This document failed to load.")}
 			return screen, screen.selection.Run(plugin.Effect{Notice: "Failed: " + ui.FirstLine(message.err)})
 		}
 		screen.show(withoutFrontMatter(message.body))
@@ -139,32 +131,29 @@ func (screen *documentScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 	if documentWidth, notesWidth := screen.splitWidths(); notesWidth > 0 && event.X >= documentWidth {
 		if scrolled := ui.WheelScroll(event); scrolled != 0 {
 			screen.notesViewport.Offset += scrolled
-			screen.notesViewport.Clamp(len(screen.noteLines(notesWidth)), screen.rows())
+			screen.notesViewport.Clamp(len(screen.noteLines(notesWidth)), screen.Rows())
 			return nil
 		}
 		if event.Button == tea.MouseButtonLeft && event.Action == tea.MouseActionPress {
 			return nil
 		}
 	}
-	lines := screen.lines
 	if screen.loading {
-		lines = nil
+		screen.Mouse.HandleScrolled(event, &screen.Viewport, screen.Rows(), nil)
+		return nil
 	}
-	if text, copied := screen.mouse.HandleScrolled(event, &screen.viewport, screen.rows(), lines); copied {
-		return screen.selection.Run(plugin.Effect{Copy: text})
-	}
-	return nil
+	return screen.CopySelected(event, screen.selection)
 }
 
 func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
-	screen.mouse.Selection.Clear()
+	screen.Mouse.Selection.Clear()
 	switch key {
 	case "k":
 		key = "up"
 	case "j":
 		key = "down"
 	}
-	if screen.viewport.Scroll(key, len(screen.lines), screen.rows()) {
+	if screen.Viewport.Scroll(key, len(screen.Lines), screen.Rows()) {
 		return screen, nil
 	}
 	switch key {
@@ -179,7 +168,7 @@ func (screen *documentScreen) handleKey(key string) (plugin.Screen, tea.Cmd) {
 }
 
 func (screen *documentScreen) View(width, height int) string {
-	screen.width, screen.height = width, height
+	screen.Width, screen.Height = width, height
 	documentWidth, notesWidth := screen.splitWidths()
 	if !screen.loading && screen.body != "" && screen.renderedWidth != documentWidth {
 		screen.show(screen.body)
@@ -187,16 +176,16 @@ func (screen *documentScreen) View(width, height int) string {
 	header := ui.BoldStyle.Render(screen.row.Repository+" "+screen.row.Doc.File) + "  " + screen.row.Doc.Title
 	body := []string{ui.DimStyle.Render("Loading…")}
 	if !screen.loading {
-		body = screen.viewport.Visible(screen.lines, screen.rows())
-		body = screen.mouse.Selection.Highlighted(body, screen.viewport.Offset, documentWidth)
+		body = screen.Viewport.Visible(screen.Lines, screen.Rows())
+		body = screen.Mouse.Selection.Highlighted(body, screen.Viewport.Offset, documentWidth)
 	}
 	if notesWidth == 0 {
 		return strings.Join(append([]string{header}, body...), "\n")
 	}
-	notes := screen.notesViewport.Visible(screen.noteLines(notesWidth), screen.rows())
+	notes := screen.notesViewport.Visible(screen.noteLines(notesWidth), screen.Rows())
 	rule := ui.DimStyle.Render(notesRule)
 	lines := []string{header}
-	for row := 0; row < screen.rows(); row++ {
+	for row := 0; row < screen.Rows(); row++ {
 		lines = append(lines, ui.Fit(lineAt(body, row), documentWidth)+rule+lineAt(notes, row))
 	}
 	return strings.Join(lines, "\n")
@@ -240,10 +229,6 @@ func (screen *documentScreen) drawNoteLines(width int) []string {
 		lines = append(lines, "")
 	}
 	return lines
-}
-
-func (screen *documentScreen) Status() string {
-	return screen.viewport.Position(len(screen.lines), screen.rows())
 }
 
 func (screen *documentScreen) Help() []string {
