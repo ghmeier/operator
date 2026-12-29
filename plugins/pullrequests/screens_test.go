@@ -438,6 +438,19 @@ func TestDescriptionFailureToLoadIsShownInTheDescription(t *testing.T) {
 	}
 }
 
+func TestEditingADescriptionThatFailedToLoadOpensNoEditor(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("Description", errorForTests)
+	session := editorWrites(t, "")
+	model := loadedBoardWith(t, provider)
+
+	press(t, model, "p", "e")
+
+	if len(session.opened) != 0 {
+		t.Fatalf("the editor was opened with %q", session.opened)
+	}
+}
+
 func firstPullRequestText(provider *fakeProvider) string {
 	return provider.pullRequest(1).Title + "\n\n" + provider.description
 }

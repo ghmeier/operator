@@ -73,6 +73,7 @@ type descriptionScreen struct {
 	conversationLoads   int
 	renderedWidth       int
 	loading             bool
+	descriptionLoaded   bool
 	viewport            ui.Viewport
 	mouse               ui.LineMouse
 	selected            int
@@ -294,6 +295,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		if message.err != nil {
 			return screen, screen.say("Failed: " + ui.FirstLine(message.err))
 		}
+		screen.descriptionLoaded = true
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, screen.loadImages(message.description.Body)
@@ -304,8 +306,11 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		screen.showConversation(message.entries, message.err)
 		return screen, screen.loadImages(screen.conversationBodies()...)
 	case images.LoadedMessage:
-		if !screen.loading {
+		switch {
+		case screen.descriptionLoaded:
 			screen.show(screen.body)
+		case !screen.loading:
+			screen.layOut()
 		}
 	case descriptionSavedMessage:
 		if message.pullRequest.URL != screen.pullRequest.URL {
@@ -367,7 +372,7 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 	case "c":
 		return screen, screen.comment()
 	case "e":
-		if !screen.loading {
+		if screen.descriptionLoaded {
 			return screen, screen.edit()
 		}
 	case "o":
