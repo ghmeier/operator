@@ -1,8 +1,8 @@
 ---
 title: Images in markdown tables and indented details blocks
 status: active
-last_pr:
-next_step: Implement images in tables on markdown-table-images
+last_pr: 124
+next_step: Fix table detection on PR 124, then start markdown-details-blocks
 tags: [host]
 created: 2026-12-29
 updated: 2026-12-29
