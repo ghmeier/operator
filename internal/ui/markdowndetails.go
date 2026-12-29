@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,7 +12,6 @@ import (
 )
 
 const (
-	paragraphMargin     = 2
 	detailsIndentation  = "  "
 	detailsMarker       = "▾ "
 	defaultSummary      = "Details"
@@ -23,10 +23,10 @@ const (
 var detailsTagPattern = regexp.MustCompile(`(?i)<(/?)(details|summary)(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?/?>`)
 
 type detailsTag struct {
-	start, end   int
-	element      string
-	closing      bool
-	opensAtLevel bool
+	start, end int
+	element    string
+	closing    bool
+	atTopLevel bool
 }
 
 type detailsBlock struct {
@@ -54,9 +54,12 @@ func RenderWithDetails(body string, width int, render func(body string, width in
 		}
 		lines = append(lines, section...)
 	}
+	addText := func(text string) {
+		add(withoutBlankEdges(render(strings.TrimLeft(text, " \t"), width)))
+	}
 	consumed := 0
 	for _, block := range blocks {
-		add(withoutBlankEdges(render(strings.TrimLeft(body[consumed:block.start], " \t"), width)))
+		addText(body[consumed:block.start])
 		section := detailsTitle(block.summary, width)
 		for _, line := range withoutBlankEdges(RenderWithDetails(block.content, contentWidth, render)) {
 			section = append(section, detailsIndentation+line)
@@ -64,7 +67,7 @@ func RenderWithDetails(body string, width int, render func(body string, width in
 		add(section)
 		consumed = block.end
 	}
-	add(withoutBlankEdges(render(strings.TrimLeft(body[consumed:], " \t"), width)))
+	addText(body[consumed:])
 	return lines
 }
 
@@ -83,14 +86,14 @@ func withoutBlankEdges(lines []string) []string {
 
 func detailsTitle(summary string, width int) []string {
 	markerWidth := ansi.StringWidth(detailsMarker)
-	wrapped := ansi.Wrap(summary, max(width-2*paragraphMargin-markerWidth, 1), "")
+	wrapped := ansi.Wrap(cmp.Or(summary, defaultSummary), max(width-markdownWrapInset-markerWidth, 1), "")
 	var lines []string
 	for index, text := range strings.Split(wrapped, "\n") {
 		lead := detailsMarker
 		if index > 0 {
 			lead = strings.Repeat(" ", markerWidth)
 		}
-		lines = append(lines, strings.Repeat(" ", paragraphMargin)+BoldStyle.Render(lead+text))
+		lines = append(lines, strings.Repeat(" ", markdownMargin)+BoldStyle.Render(lead+text))
 	}
 	return lines
 }
@@ -100,24 +103,17 @@ func detailsBlocks(body string) []detailsBlock {
 	var blocks []detailsBlock
 	consumed := 0
 	for index, tag := range tags {
-		if tag.element != detailsElement || !tag.opensAtLevel || tag.start < consumed {
+		if tag.element != detailsElement || !tag.atTopLevel || tag.start < consumed {
 			continue
 		}
 		closer, closed := closingDetails(tags[index+1:])
 		if !closed {
 			continue
 		}
-		block := detailsBlock{start: tag.start, end: closer.end, summary: defaultSummary}
-		contentStart := tag.end
-		if summary, end, found := leadingSummary(body, tag.end, tags[index+1:]); found {
-			contentStart = end
-			if summary != "" {
-				block.summary = summary
-			}
-		}
-		block.content = strings.TrimLeft(body[contentStart:closer.start], " \t")
-		blocks = append(blocks, block)
-		consumed = block.end
+		summary, contentStart := leadingSummary(body, tag.end, tags[index+1:])
+		content := strings.TrimLeft(body[contentStart:closer.start], " \t")
+		blocks = append(blocks, detailsBlock{start: tag.start, end: closer.end, summary: summary, content: content})
+		consumed = closer.end
 	}
 	return blocks
 }
@@ -138,23 +134,23 @@ func closingDetails(following []detailsTag) (detailsTag, bool) {
 	return detailsTag{}, false
 }
 
-func leadingSummary(body string, from int, following []detailsTag) (summary string, end int, found bool) {
+func leadingSummary(body string, from int, following []detailsTag) (summary string, contentStart int) {
 	if len(following) == 0 {
-		return "", 0, false
+		return "", from
 	}
 	opening := following[0]
 	if opening.element != summaryElement || opening.closing || strings.TrimSpace(body[from:opening.start]) != "" {
-		return "", 0, false
+		return "", from
 	}
 	for _, tag := range following[1:] {
 		if tag.element == detailsElement {
 			break
 		}
 		if tag.closing {
-			return summaryText(body[opening.end:tag.start]), tag.end, true
+			return summaryText(body[opening.end:tag.start]), tag.end
 		}
 	}
-	return "", 0, false
+	return "", from
 }
 
 func summaryText(markup string) string {
@@ -173,16 +169,16 @@ func detailsTags(body string) []detailsTag {
 	if len(matches) == 0 {
 		return nil
 	}
-	// goldmark reads from a tag's line to the next blank line as raw HTML, hiding any code there. A heading interrupts
-	// the same blocks a details tag does and ends with its line.
-	masked := []byte(body)
+	// goldmark reads from a tag's line to the next blank line as raw HTML, hiding any code there, so it parses a copy
+	// with headings for the tags: a heading interrupts the same blocks a details tag does and ends with its line.
+	tagsAsHeadings := []byte(body)
 	for _, match := range matches {
 		lineStart := strings.LastIndexByte(body[:match[0]], '\n') + 1
 		if indentation := body[lineStart:match[0]]; len(indentation) <= 3 && strings.Trim(indentation, " ") == "" {
-			copy(masked[match[0]:], headingInPlaceOfTag)
+			copy(tagsAsHeadings[match[0]:], headingInPlaceOfTag)
 		}
 	}
-	root := parsedMarkdown(string(masked))
+	root := parsedMarkdown(string(tagsAsHeadings))
 	topLevelHeadings := map[int]bool{}
 	for node := root.FirstChild(); node != nil; node = node.NextSibling() {
 		if node.Kind() == ast.KindHeading && node.Lines().Len() > 0 {
@@ -196,11 +192,11 @@ func detailsTags(body string) []detailsTag {
 			continue
 		}
 		tags = append(tags, detailsTag{
-			start:        match[0],
-			end:          match[1],
-			element:      strings.ToLower(body[match[4]:match[5]]),
-			closing:      match[3] > match[2],
-			opensAtLevel: topLevelHeadings[match[0]+len(headingInPlaceOfTag)],
+			start:      match[0],
+			end:        match[1],
+			element:    strings.ToLower(body[match[4]:match[5]]),
+			closing:    match[3] > match[2],
+			atTopLevel: topLevelHeadings[match[0]+len(headingInPlaceOfTag)],
 		})
 	}
 	return tags

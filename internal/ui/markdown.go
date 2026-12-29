@@ -10,7 +10,8 @@ import (
 
 const (
 	narrowestMarkdownWrap = 20
-	markdownWrapInset     = 4
+	markdownMargin        = 2
+	markdownWrapInset     = 2 * markdownMargin
 )
 
 var numericCharacterReference = regexp.MustCompile(`&#(?:[xX][0-9a-fA-F]+|[0-9]+);?`)
