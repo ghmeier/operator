@@ -168,7 +168,7 @@ func checkInputs(workflow Workflow, values map[string]string) error {
 			continue
 		}
 		if problem := inputProblem(input.Kind, input.Required, value); problem != "" {
-			return refuse("input %q is %s", input.Name, problem)
+			return refuse("input %q: %s", input.Name, problem)
 		}
 		switch {
 		case input.Kind == InputKindChoice && value != "" && !slices.Contains(input.Options, value):
@@ -186,6 +186,8 @@ type readJobLogInput struct {
 	Job        string `json:"job,omitempty" jsonschema:"the name of one job; the run's failed jobs when left out"`
 	Lines      int    `json:"lines,omitempty" jsonschema:"how many lines of each log to return, ending at its last error line or at the end of the log when it has none; 100 when left out, at most 1000"`
 }
+
+const concurrentJobLogDownloads = 4
 
 type jobLogError struct {
 	Step string `json:"step"`
@@ -255,7 +257,9 @@ func readJobLogs(provider Provider, repository Repository, request readJobLogInp
 		result.Note = "no job of this run failed"
 		return result, nil
 	}
+	downloads := newSlots(concurrentJobLogDownloads)
 	result.Jobs, err = inEach(chosen, func(job Job) ([]jobLogSummary, error) {
+		defer downloads.hold()()
 		summary, err := summarizeJobLog(provider, run, job, request.Lines)
 		return []jobLogSummary{summary}, err
 	})

@@ -38,10 +38,7 @@ func withSession(sessions matchedSessions, question, cancelled string, next func
 	if len(sessions) == 1 {
 		return next(sessions[0])
 	}
-	labels := make([]string, len(sessions))
-	for index, session := range sessions {
-		labels[index] = sessionOption(session)
-	}
+	labels := sessionLabels(sessions)
 	return plugin.Effect{Choice: &plugin.Choice{
 		Question: question,
 		Options:  plugin.UnkeyedOptions(labels),
@@ -54,6 +51,34 @@ func withSession(sessions matchedSessions, question, cancelled string, next func
 		},
 	}}
 }
+
+func sessionLabels(sessions matchedSessions) []string {
+	withProvider := func(session Session) string { return sessionOption(session) + " (" + session.Provider + ")" }
+	counts := map[string]int{}
+	for _, session := range sessions {
+		counts[sessionOption(session)]++
+		counts[withProvider(session)]++
+	}
+	labels := make([]string, len(sessions))
+	for index, session := range sessions {
+		switch {
+		case counts[sessionOption(session)] == 1:
+			labels[index] = sessionOption(session)
+		case counts[withProvider(session)] == 1:
+			labels[index] = withProvider(session)
+		default:
+			labels[index] = sessionOption(session) + " (" + shortSessionID(session.ID) + ")"
+		}
+	}
+	return labels
+}
+
+// Some session IDs begin with the time they were made, so sessions started together differ only further on.
+func shortSessionID(id string) string {
+	return id[max(len(id)-shortSessionIDLength, 0):]
+}
+
+const shortSessionIDLength = 8
 
 func sendMessage(provider Provider, session Session, text string) plugin.Effect {
 	effect := plugin.Effect{

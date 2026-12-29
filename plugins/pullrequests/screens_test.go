@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
 	"github.com/ghmeier/operator/internal/ui"
@@ -429,12 +427,18 @@ func TestEscapeReturnsFromDescriptionToWhereItWasOpened(t *testing.T) {
 func TestDescriptionFailureToLoadIsShownInTheDescription(t *testing.T) {
 	provider := newFakeProvider()
 	provider.fail("Description", errorForTests)
-
+	session := editorWrites(t, "")
 	model := loadedBoardWith(t, provider)
-	press(t, model, "p")
 
-	if !strings.Contains(view(model), "Failed: "+errorForTests.Error()) {
-		t.Fatalf("view:\n%s", view(model))
+	press(t, model, "p")
+	afterLoading := view(model)
+	press(t, model, "e")
+
+	if !strings.Contains(afterLoading, "Failed: "+errorForTests.Error()) {
+		t.Fatalf("after loading:\n%s", afterLoading)
+	}
+	if len(session.opened) != 0 || !strings.Contains(view(model), "The description did not load.") {
+		t.Fatalf("the editor was opened with %q, view:\n%s", session.opened, view(model))
 	}
 }
 
@@ -557,6 +561,24 @@ func TestEditingAgainAfterAFailedSaveOpensTheFailedEdit(t *testing.T) {
 	}
 }
 
+func TestEditingAgainOpensTheFailedEditOnAReopenedScreenWhoseDescriptionFailedToLoad(t *testing.T) {
+	provider := newFakeProvider()
+	provider.fail("SaveDescription", errorForTests)
+	session := editorWrites(t, "Edited title\n\nEdited description\n")
+	model := loadedBoardWith(t, provider)
+	press(t, model, "p")
+	beforeTheEditorCloses(func() {
+		provider.fail("Description", errorForTests)
+		press(t, model, "esc", "p")
+	})
+
+	press(t, model, "e", "e")
+
+	if len(session.opened) != 2 || session.opened[1] != "Edited title\n\nEdited description" {
+		t.Fatalf("the editor was opened with %q", session.opened)
+	}
+}
+
 func TestEditingAfterASuccessfulSaveOpensTheSavedTitleAndDescription(t *testing.T) {
 	provider := newFakeProvider()
 	session := editorWrites(t, "Edited title\n\nEdited description\n")
@@ -576,14 +598,7 @@ func TestFailedSaveOfTheDescriptionLeavesANoticeOnTheBoardWhenTheScreenClosedWhi
 	model := loadedBoardWith(t, provider)
 	plugintest.Resize(t, model, 400, 30)
 	press(t, model, "p")
-	editInEditor := plugin.RunEditor
-	plugin.RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
-		finishEditing := editInEditor(path, finished)
-		return func() tea.Msg {
-			model.Update(keyMessage("esc"))
-			return finishEditing()
-		}
-	}
+	beforeTheEditorCloses(func() { model.Update(keyMessage("esc")) })
 
 	press(t, model, "e")
 

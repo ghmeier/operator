@@ -45,23 +45,37 @@ func availableExchange() Exchange {
 func isMailbox(address string) bool { return strings.HasPrefix(address, "@") }
 
 func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
+	built := map[string]plugin.Event{}
 	return plugin.Feed{Name: pluginName + "_answers", Interval: answerInterval, Poll: func() ([]plugin.Event, error) {
 		answers, err := exchange.Answers()
-		if err != nil || len(answers) == 0 {
+		if err != nil {
 			return nil, err
 		}
-		names := map[string]string{}
-		if sessions, err := provider.Sessions(); err == nil {
-			for _, session := range sessions {
-				names[session.ID] = session.Name
-			}
-		}
+		var names map[string]string
 		events := make([]plugin.Event, len(answers))
+		stillListed := make(map[string]plugin.Event, len(answers))
 		for index, answer := range answers {
-			events[index] = answerEvent(answer, names[answer.SessionID])
+			event, found := built[answer.ID]
+			if !found {
+				if names == nil {
+					names = sessionNames(provider)
+				}
+				event = answerEvent(answer, names[answer.SessionID])
+			}
+			events[index], stillListed[answer.ID] = event, event
 		}
+		built = stillListed
 		return events, nil
 	}}
+}
+
+func sessionNames(provider Provider) map[string]string {
+	sessions, _ := provider.Sessions()
+	names := make(map[string]string, len(sessions))
+	for _, session := range sessions {
+		names[session.ID] = session.Name
+	}
+	return names
 }
 
 func answerEvent(answer Answer, sessionName string) plugin.Event {

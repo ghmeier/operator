@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/ghmeier/operator/internal/shell"
+	"github.com/ghmeier/operator/plugins/workflows"
 )
 
 // A request that sends the entity tag and gets 304 back does not count against the rate limit.
 type keptListing struct {
 	etag string
-	body []byte
+	runs []workflows.Run
 }
 
 type response struct {
@@ -56,7 +58,7 @@ func isNotModified(err error) bool {
 		(strings.HasSuffix(message, "HTTP 304") || strings.HasSuffix(message, "HTTP 304)"))
 }
 
-func (github *provider) listingBody(endpoint string) ([]byte, error) {
+func (github *provider) listingRuns(repository workflows.Repository, endpoint string) ([]workflows.Run, error) {
 	github.mutex.Lock()
 	kept, hasKept := github.keptListings[endpoint]
 	github.mutex.Unlock()
@@ -68,7 +70,7 @@ func (github *provider) listingBody(endpoint string) ([]byte, error) {
 	output, err := shell.Run(append(arguments, endpoint)...)
 	if err != nil {
 		if hasKept && isNotModified(err) {
-			return kept.body, nil
+			return slices.Clone(kept.runs), nil
 		}
 		return nil, err
 	}
@@ -76,10 +78,14 @@ func (github *provider) listingBody(endpoint string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	runs, err := parseRuns(repository, answer.body)
+	if err != nil {
+		return nil, err
+	}
 	if answer.etag != "" {
 		github.mutex.Lock()
-		github.keptListings[endpoint] = keptListing{etag: answer.etag, body: answer.body}
+		github.keptListings[endpoint] = keptListing{etag: answer.etag, runs: runs}
 		github.mutex.Unlock()
 	}
-	return answer.body, nil
+	return slices.Clone(runs), nil
 }

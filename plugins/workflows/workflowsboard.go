@@ -183,9 +183,11 @@ func (fallbacks *latestRunFallbacks) latestRun(workflow Workflow) (lastRun, bool
 		return lastRun{}, false
 	}
 	latest := lastRun{Run: run, Exists: exists}
-	fallbacks.mutex.Lock()
-	fallbacks.answers[key] = latestRunAnswer{latest: latest, answered: fallbacks.now()}
-	fallbacks.mutex.Unlock()
+	if !exists || run.Status.finished() {
+		fallbacks.mutex.Lock()
+		fallbacks.answers[key] = latestRunAnswer{latest: latest, answered: fallbacks.now()}
+		fallbacks.mutex.Unlock()
+	}
 	return latest, true
 }
 

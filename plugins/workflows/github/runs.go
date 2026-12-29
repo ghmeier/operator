@@ -124,7 +124,7 @@ func (github *provider) Runs(query workflows.RunQuery) ([]workflows.Run, error) 
 	}
 	var runs []workflows.Run
 	var err error
-	if query.WorkflowFile == "" && statusParameter == "" && eventParameter == "" {
+	if query.WorkflowFile == "" && statusParameter == "" && eventParameter == "" && query.Limit <= recentRunsPageSize {
 		runs, err = github.recentRuns(query.Repository)
 	} else {
 		runs, err = github.narrowedRuns(query, statusParameter, eventParameter)
@@ -153,11 +153,7 @@ func (github *provider) narrowedRuns(query workflows.RunQuery, statusParameter, 
 	if eventParameter != "" {
 		endpoint += "&event=" + eventParameter
 	}
-	output, err := github.listingBody(endpoint)
-	if err != nil {
-		return nil, err
-	}
-	return parseRuns(query.Repository, output)
+	return github.listingRuns(query.Repository, endpoint)
 }
 
 const recentRunsPageSize = 50
@@ -183,11 +179,7 @@ func (github *provider) recentRuns(repository workflows.Repository) ([]workflows
 	listing.mutex.Lock()
 	defer listing.mutex.Unlock()
 	if !listing.listed || github.now().Sub(listing.listedAt) >= recentRunsLifetime {
-		output, err := github.listingBody(fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
-		if err != nil {
-			return nil, err
-		}
-		runs, err := parseRuns(repository, output)
+		runs, err := github.listingRuns(repository, fmt.Sprintf("repos/%s/actions/runs?per_page=%d", repository.FullName(), recentRunsPageSize))
 		if err != nil {
 			return nil, err
 		}

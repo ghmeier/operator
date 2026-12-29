@@ -369,6 +369,19 @@ func TestLatestRunFallbacksAskAgainOnceAnAnswerIsAnHourOld(t *testing.T) {
 	}
 }
 
+func TestLatestRunFallbacksAskAgainForAnUnfinishedRun(t *testing.T) {
+	provider := newFakeProvider()
+	workflow := provider.workflows[storefrontRepository][0]
+	fallbacks := newLatestRunFallbacks(provider)
+
+	fallbacks.latestRun(workflow)
+	fallbacks.latestRun(workflow)
+
+	if lookups := provider.latestRunWorkflows(); len(lookups) != 2 {
+		t.Fatalf("latest runs were asked for %v", lookups)
+	}
+}
+
 type slowLatestRuns struct {
 	Provider
 	mutex    sync.Mutex

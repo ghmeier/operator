@@ -73,6 +73,7 @@ type descriptionScreen struct {
 	conversationLoads   int
 	renderedWidth       int
 	loading             bool
+	descriptionLoaded   bool
 	viewport            ui.Viewport
 	mouse               ui.LineMouse
 	selected            int
@@ -103,6 +104,15 @@ func (screen *descriptionScreen) show(body string) {
 	screen.descriptionLines = screen.board.images.Render(body, screen.width)
 	if len(screen.descriptionLines) == 0 {
 		screen.descriptionLines = []string{ui.DimStyle.Render("No description.")}
+	}
+	screen.renderedWidth = screen.width
+	screen.layOut()
+}
+
+func (screen *descriptionScreen) redraw() {
+	if screen.descriptionLoaded {
+		screen.show(screen.body)
+		return
 	}
 	screen.renderedWidth = screen.width
 	screen.layOut()
@@ -294,6 +304,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		if message.err != nil {
 			return screen, screen.say("Failed: " + ui.FirstLine(message.err))
 		}
+		screen.descriptionLoaded = true
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, screen.loadImages(message.description.Body)
@@ -305,7 +316,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		return screen, screen.loadImages(screen.conversationBodies()...)
 	case images.LoadedMessage:
 		if !screen.loading {
-			screen.show(screen.body)
+			screen.redraw()
 		}
 	case descriptionSavedMessage:
 		if message.pullRequest.URL != screen.pullRequest.URL {
@@ -316,6 +327,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 			return screen, screen.say("Failed: " + ui.FirstLine(message.err) + " · press e to edit again")
 		}
 		screen.failedEdit = ""
+		screen.descriptionLoaded = true
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, tea.Batch(
@@ -367,8 +379,11 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 	case "c":
 		return screen, screen.comment()
 	case "e":
-		if !screen.loading {
+		switch {
+		case screen.descriptionLoaded || screen.failedEdit != "":
 			return screen, screen.edit()
+		case !screen.loading:
+			return screen, screen.say("The description did not load. Close and open it again.")
 		}
 	case "o":
 		return screen, screen.selection.Run(screen.board.openInBrowser(screen.selection))
@@ -385,12 +400,7 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 func (screen *descriptionScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	if !screen.loading && screen.renderedWidth != width {
-		if screen.descriptionLines != nil {
-			screen.show(screen.body)
-		} else {
-			screen.renderedWidth = width
-			screen.layOut()
-		}
+		screen.redraw()
 	}
 	pr := screen.pullRequest
 	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)

@@ -112,6 +112,22 @@ func TestMessageActionAsksWhichSessionWhenSeveralMatchAndSendsToTheChosenOne(t *
 	}
 }
 
+func TestChoosingTheSecondOfTwoSessionsWithTheSameNameSendsToIt(t *testing.T) {
+	fixture := newBoardFixture()
+	first := fixture.workingOn("storefront-1", fixture.signIn)
+	second := first
+	second.ID = "id-storefront-again"
+	provider := &fakeProvider{sessions: []Session{first, second}}
+	model := fixture.start(t, provider)
+	editorWrites(t, prefillFor(fixture)+"\n\nLooks good.")
+
+	plugintest.Press(t, model, "c", "2")
+
+	if len(provider.sent) != 1 || provider.sent[0].session.ID != second.ID {
+		t.Fatalf("sent = %+v, expected a message to %s", provider.sent, second.ID)
+	}
+}
+
 func TestMessageActionShowsTheFailureWhenTheSendFails(t *testing.T) {
 	fixture := newBoardFixture()
 	provider := &fakeProvider{sessions: []Session{fixture.workingOn("storefront-1", fixture.signIn)}, sendErr: errors.New("no such session")}

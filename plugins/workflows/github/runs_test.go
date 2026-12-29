@@ -1,6 +1,8 @@
 package github
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +40,21 @@ func TestRunsKeepsTheNewestRunsUpToTheLimitFromTheSharedListing(t *testing.T) {
 	if err != nil || len(runs) != 1 || runs[0].ID != 11 {
 		t.Fatalf("runs = %+v, error = %v", runs, err)
 	}
+}
+
+func TestRunsWithALimitAboveTheSharedPageAsksForThatManyRuns(t *testing.T) {
+	listed := make([]string, recentRunsPageSize+1)
+	for index := range listed {
+		listed[index] = fmt.Sprintf(`{"id": %d}`, index+1)
+	}
+	stub := stubShell(t, withHeaders(`{"workflow_runs": [`+strings.Join(listed, ",")+`]}`))
+
+	runs, err := newProvider(nil).Runs(workflows.RunQuery{Repository: storefront, Limit: 100})
+
+	if err != nil || len(runs) != len(listed) {
+		t.Fatalf("got %d runs, error = %v", len(runs), err)
+	}
+	stub.assertCommands(t, listingCommand("repos/acme/storefront/actions/runs?per_page=100"))
 }
 
 func TestRunsOfOneWorkflowUseTheWorkflowsEndpointWithTheSameParameters(t *testing.T) {
