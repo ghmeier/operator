@@ -120,6 +120,31 @@ func TestAnOptionIsChosenOnlyAfterTheEndWasOnScreen(t *testing.T) {
 	}
 }
 
+func TestAFailedAnswerShowsTheQuestionsAsTheyAreNowFromTheStart(t *testing.T) {
+	long := permission
+	long.Detail = strings.Repeat("echo\n", 100) + "rm -r build"
+	renewed := long
+	renewed.Address = "renewed"
+	editorWrites(t, "Not this one")
+	fixture := openQuestions(t, long)
+	fixture.fails = func() {
+		screenLines(fixture.Model)
+		for session := range fixture.questions {
+			fixture.questions[session] = []Question{renewed}
+		}
+	}
+
+	fixture.press(t, "t")
+	failure := lineWith(fixture.Model, "Not answered")
+	fixture.press(t, "1")
+	early := len(fixture.replies)
+	fixture.press(t, "end", "1")
+
+	if expected := []string{renewed.Address + ": " + renewed.Options[0].Label}; failure == "" || early != 0 || !slices.Equal(fixture.replies, expected) {
+		t.Fatalf("failure = %q, %d replies before the end was shown, replies = %q", failure, early, fixture.replies)
+	}
+}
+
 func TestAQuestionShowsCharactersThatWouldHideText(t *testing.T) {
 	hiding := permission
 	hiding.Detail = "echo \u202ehidden\rshown"

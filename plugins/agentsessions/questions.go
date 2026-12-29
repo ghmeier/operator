@@ -63,6 +63,7 @@ type questionScreen struct {
 
 	questions []Question
 	standing  string
+	failure   string
 	answering bool
 	closed    bool
 
@@ -92,20 +93,21 @@ func (screen *questionScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, nil
 		}
 		screen.show(message.questions)
+		screen.standing, screen.failure, screen.answering = screen.failure, "", false
 		if message.err != nil {
 			screen.standing = ui.FirstLine(message.err)
-		} else if len(message.questions) == 0 {
+		} else if len(message.questions) == 0 && screen.standing == "" {
 			screen.standing = "This one can be answered only in the session's own window."
 		}
 	case questionAnsweredMessage:
 		if message.screen != screen {
 			return screen, nil
 		}
-		screen.answering = false
 		if message.err != nil {
-			screen.standing = "Not answered: " + ui.FirstLine(message.err)
-			return screen, nil
+			screen.failure = "Not answered: " + ui.FirstLine(message.err)
+			return screen, screen.Init()
 		}
+		screen.answering = false
 		screen.show(screen.questions[1:])
 		if len(screen.questions) == 0 {
 			return nil, screen.selection.Run(plugin.Effect{Refresh: true})
