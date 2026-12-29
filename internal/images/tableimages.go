@@ -278,7 +278,7 @@ func (placed placedImages) row(lines []string, separators []int) (drawn []string
 		for index, line := range lines {
 			cell := ansi.Cut(line, bounds.left, bounds.right)
 			if index == 0 && column == 0 {
-				cell = strings.Replace(strings.Replace(cell, rowMarker+" ", "", 1), rowMarker, "", 1)
+				cell = withoutRowMarker(cell)
 			}
 			if strings.IndexFunc(cell, placed.covers) >= 0 {
 				hasImage = true
@@ -300,6 +300,14 @@ func (placed placedImages) row(lines []string, separators []int) (drawn []string
 		drawn = append(drawn, joinCells(lines[0], spans, row))
 	}
 	return drawn, hasImage
+}
+
+func withoutRowMarker(cell string) string {
+	before, after, _ := strings.Cut(cell, rowMarker)
+	if strings.HasPrefix(ansi.Strip(after), " ") {
+		after = strings.Replace(after, " ", "", 1)
+	}
+	return before + after
 }
 
 func (placed placedImages) covers(character rune) bool {

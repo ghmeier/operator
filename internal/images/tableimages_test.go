@@ -132,6 +132,30 @@ func TestRenderLeavesOneEmptyLineBelowATableRowWithAnImage(t *testing.T) {
 	}
 }
 
+func TestRenderStartsTheTextsOfAFirstColumnAtTheSameColumn(t *testing.T) {
+	body := "| Heading | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n| Details | ![](" + secondAddress + ") |\n"
+	gallery, _, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 300, 200))
+
+	lines := gallery.Render(body, 100)
+
+	starts := map[string]int{}
+	var compared []string
+	for _, line := range lines {
+		plain := ansi.Strip(line)
+		for _, text := range []string{"Heading", "The solicitation", "Details"} {
+			if before, _, found := strings.Cut(plain, text); found {
+				starts[text] = ansi.StringWidth(before)
+				compared = append(compared, plain)
+			}
+		}
+	}
+	if len(starts) != 3 || starts["The solicitation"] != starts["Heading"] || starts["Details"] != starts["Heading"] {
+		t.Fatalf("starts = %v in %q", starts, compared)
+	}
+	t.Log(strings.ReplaceAll(strings.Join(compared, "\n"), string(ui.ImagePlaceholder), "#"))
+}
+
 func TestRenderContinuesWrappedTextBesideATableImage(t *testing.T) {
 	body := "| a | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n"
 	gallery, _, _ := enabledGallery(t)
