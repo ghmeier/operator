@@ -74,37 +74,18 @@ const recentDocsLifetime = 3 * time.Second
 
 var currentTime = time.Now
 
-type recentDocs struct {
-	mutex    sync.Mutex
-	docs     []Doc
-	listedAt time.Time
-	listed   bool
-}
-
 func (checkout checkout) docs() ([]Doc, error) {
-	recent := checkout.recent
-	if recent == nil {
-		return checkout.documents.List(checkout.path)
+	list := func() ([]Doc, error) { return checkout.documents.List(checkout.path) }
+	if checkout.recent == nil {
+		return list()
 	}
-	recent.mutex.Lock()
-	defer recent.mutex.Unlock()
-	if !recent.listed || currentTime().Sub(recent.listedAt) >= recentDocsLifetime {
-		docs, err := checkout.documents.List(checkout.path)
-		if err != nil {
-			return nil, err
-		}
-		recent.docs, recent.listedAt, recent.listed = docs, currentTime(), true
-	}
-	return slices.Clone(recent.docs), nil
+	return checkout.recent.Get(list)
 }
 
 func (checkout checkout) forgetDocs() {
-	if checkout.recent == nil {
-		return
+	if checkout.recent != nil {
+		checkout.recent.Forget()
 	}
-	checkout.recent.mutex.Lock()
-	defer checkout.recent.mutex.Unlock()
-	checkout.recent.listed = false
 }
 
 type typesCache struct {

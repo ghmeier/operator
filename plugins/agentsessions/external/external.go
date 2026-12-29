@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/recent"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/agentsessions"
 )
@@ -21,18 +21,14 @@ func init() {
 }
 
 func newProvider(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-	return &provider{command: settings.Command, now: time.Now}, nil
+	return &provider{command: settings.Command, recent: recent.NewListing[agentsessions.Session](listingLifetime, time.Now)}, nil
 }
 
 const listingLifetime = 5 * time.Second
 
 type provider struct {
 	command []string
-	now     func() time.Time
-
-	mutex    sync.Mutex
-	sessions []agentsessions.Session
-	listedAt time.Time
+	recent  *recent.Listing[agentsessions.Session]
 }
 
 type listing struct {
@@ -65,17 +61,7 @@ func (provider *provider) Validate() error {
 }
 
 func (provider *provider) Sessions() ([]agentsessions.Session, error) {
-	provider.mutex.Lock()
-	defer provider.mutex.Unlock()
-	if !provider.listedAt.IsZero() && provider.now().Sub(provider.listedAt) < listingLifetime {
-		return slices.Clone(provider.sessions), nil
-	}
-	sessions, err := provider.list()
-	if err != nil {
-		return nil, err
-	}
-	provider.sessions, provider.listedAt = sessions, provider.now()
-	return slices.Clone(sessions), nil
+	return provider.recent.Get(provider.list)
 }
 
 func (provider *provider) list() ([]agentsessions.Session, error) {

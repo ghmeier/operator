@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
+	"github.com/ghmeier/operator/internal/recent"
 	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/internal/ui"
 	"github.com/ghmeier/operator/plugins/agentsessions"
@@ -21,7 +21,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing()}, nil
+		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing(time.Now)}, nil
 	})
 }
 
@@ -31,7 +31,7 @@ type provider struct {
 	relayModel    string
 	toolServerURL string
 	cache         *discoveryCache
-	recent        *recentListing
+	recent        *recent.Listing[agentsessions.Session]
 }
 
 // A session that runs in the background reports a state instead of a status.
@@ -70,33 +70,15 @@ func statusOf(entry agent) agentsessions.Status {
 
 const listingLifetime = 5 * time.Second
 
-type recentListing struct {
-	mutex    sync.Mutex
-	sessions []agentsessions.Session
-	listedAt time.Time
-	now      func() time.Time
-}
-
-func newRecentListing() *recentListing {
-	return &recentListing{now: time.Now}
+func newRecentListing(now func() time.Time) *recent.Listing[agentsessions.Session] {
+	return recent.NewListing[agentsessions.Session](listingLifetime, now)
 }
 
 func (provider provider) Sessions() ([]agentsessions.Session, error) {
-	recent := provider.recent
-	if recent == nil {
+	if provider.recent == nil {
 		return provider.listSessions()
 	}
-	recent.mutex.Lock()
-	defer recent.mutex.Unlock()
-	if !recent.listedAt.IsZero() && recent.now().Sub(recent.listedAt) < listingLifetime {
-		return slices.Clone(recent.sessions), nil
-	}
-	sessions, err := provider.listSessions()
-	if err != nil {
-		return nil, err
-	}
-	recent.sessions, recent.listedAt = sessions, recent.now()
-	return slices.Clone(sessions), nil
+	return provider.recent.Get(provider.listSessions)
 }
 
 func (provider provider) listSessions() ([]agentsessions.Session, error) {

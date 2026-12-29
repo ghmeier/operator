@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/images"
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/recent"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
@@ -25,7 +27,7 @@ type checkout struct {
 	path       string
 	documents  Documents
 	types      *typesCache
-	recent     *recentDocs
+	recent     *recent.Listing[Doc]
 }
 
 type settings struct {
@@ -90,7 +92,7 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 }
 
 func (settings *settings) addCheckout(path string) {
-	settings.checkouts = append(settings.checkouts, checkout{name: filepath.Base(path), path: path, documents: settings.documents, types: &typesCache{}, recent: &recentDocs{}})
+	settings.checkouts = append(settings.checkouts, checkout{name: filepath.Base(path), path: path, documents: settings.documents, types: &typesCache{}, recent: recent.NewListing[Doc](recentDocsLifetime, func() time.Time { return currentTime() })})
 }
 
 func (settings *settings) addSharedCheckouts(repositories []string, checkouts plugin.Checkouts) {

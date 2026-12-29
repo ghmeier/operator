@@ -415,8 +415,7 @@ func countAgentListings(t *testing.T) *int {
 
 func providerWithClock() (provider, *time.Time) {
 	now := time.Now()
-	recent := newRecentListing()
-	recent.now = func() time.Time { return now }
+	recent := newRecentListing(func() time.Time { return now })
 	return provider{cache: newDiscoveryCache(), recent: recent}, &now
 }
 
