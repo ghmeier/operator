@@ -723,6 +723,18 @@ func editorWrites(t *testing.T, texts ...string) *editorSession {
 	return session
 }
 
+func beforeTheEditorCloses(act func()) {
+	edit := plugin.RunEditor
+	plugin.RunEditor = func(path string, finished func(error) tea.Msg) tea.Cmd {
+		plugin.RunEditor = edit
+		finishEditing := edit(path, finished)
+		return func() tea.Msg {
+			act()
+			return finishEditing()
+		}
+	}
+}
+
 func providerWithRepositories(repositories ...Repository) *fakeProvider {
 	provider := newFakeProvider()
 	provider.repositories = repositories

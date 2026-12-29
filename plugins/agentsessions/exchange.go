@@ -52,34 +52,30 @@ func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 			return nil, err
 		}
 		var names map[string]string
-		var listFailure error
 		events := make([]plugin.Event, len(answers))
 		stillListed := make(map[string]plugin.Event, len(answers))
 		for index, answer := range answers {
 			event, found := built[answer.ID]
 			if !found {
 				if names == nil {
-					names, listFailure = sessionNames(provider)
+					names = sessionNames(provider)
 				}
 				event = answerEvent(answer, names[answer.SessionID])
 			}
-			events[index] = event
-			if found || listFailure == nil {
-				stillListed[answer.ID] = event
-			}
+			events[index], stillListed[answer.ID] = event, event
 		}
 		built = stillListed
 		return events, nil
 	}}
 }
 
-func sessionNames(provider Provider) (map[string]string, error) {
-	sessions, err := provider.Sessions()
+func sessionNames(provider Provider) map[string]string {
+	sessions, _ := provider.Sessions()
 	names := make(map[string]string, len(sessions))
 	for _, session := range sessions {
 		names[session.ID] = session.Name
 	}
-	return names, err
+	return names
 }
 
 func answerEvent(answer Answer, sessionName string) plugin.Event {

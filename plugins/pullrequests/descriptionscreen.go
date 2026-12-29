@@ -327,6 +327,7 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 			return screen, screen.say("Failed: " + ui.FirstLine(message.err) + " · press e to edit again")
 		}
 		screen.failedEdit = ""
+		screen.descriptionLoaded = true
 		screen.title = message.description.Title
 		screen.show(message.description.Body)
 		return screen, tea.Batch(
@@ -378,8 +379,11 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 	case "c":
 		return screen, screen.comment()
 	case "e":
-		if screen.descriptionLoaded {
+		switch {
+		case screen.descriptionLoaded || screen.failedEdit != "":
 			return screen, screen.edit()
+		case !screen.loading:
+			return screen, screen.say("The description did not load. Close and open it again.")
 		}
 	case "o":
 		return screen, screen.selection.Run(screen.board.openInBrowser(screen.selection))
