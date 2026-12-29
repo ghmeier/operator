@@ -105,9 +105,9 @@ type chatScreen struct {
 	following bool
 }
 
-func openChatScreen(provider Provider, selection plugin.Selection, session Session, about topic) plugin.Effect {
+func openChatScreen(provider combinedProvider, selection plugin.Selection, session Session, about topic) plugin.Effect {
 	send := func(text string) error { return provider.Send(session, text) }
-	return plugin.Effect{Screen: newChatScreen(provider.(chatProvider), send, session, selection, about)}
+	return plugin.Effect{Screen: newChatScreen(provider, send, session, selection, about)}
 }
 
 func newChatScreen(chat chatProvider, send func(text string) error, session Session, selection plugin.Selection, about topic) *chatScreen {

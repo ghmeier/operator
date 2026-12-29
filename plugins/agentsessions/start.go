@@ -280,7 +280,7 @@ func (starter *sessionStarter) startCommand(providerName, sessionName, prompt st
 
 func (starter *sessionStarter) asksForAnswers(providerName string) bool {
 	member, found := starter.member(providerName)
-	return found && starter.provider.asksForAnswers(member.provider)
+	return found && starter.provider.asksForAnswers(member)
 }
 
 func (starter *sessionStarter) claim(key string) (recentStart time.Time, recent bool) {

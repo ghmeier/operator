@@ -65,13 +65,10 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 		provider.answerLine = answerLine
 		host.AddTool(replyTool(host))
 	}
-	for index, member := range members {
+	for _, member := range members {
 		host.AddChecksOf(member.provider)
-		if provider.asksForAnswers(member.provider) {
-			members[index].provider = replyLineProvider{Provider: member.provider, line: provider.answerLine}
-		}
 	}
-	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { _, chats := member.provider.(chatProvider); return chats }) {
+	if settings.chat && !slices.ContainsFunc(members, func(member namedProvider) bool { return member.chat != nil }) {
 		return fmt.Errorf("[%s] none of the providers can follow a conversation; leave out chat", pluginName)
 	}
 	host.AddChecksOf(registeredExchange)

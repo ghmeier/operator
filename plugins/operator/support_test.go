@@ -145,7 +145,7 @@ func newHarness(t *testing.T, maxTurnsPerHour int) *harness {
 	fixture := &harness{t: t, loop: loop, provider: provider, events: events, start: start, current: start}
 	loop.now = fixture.now
 	loop.wait = fixture.wait
-	t.Cleanup(func() { close(loop.stop) })
+	t.Cleanup(loop.cancelQuit)
 	return fixture
 }
 
