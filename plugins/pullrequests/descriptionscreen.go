@@ -109,6 +109,15 @@ func (screen *descriptionScreen) show(body string) {
 	screen.layOut()
 }
 
+func (screen *descriptionScreen) redraw() {
+	if screen.descriptionLoaded {
+		screen.show(screen.body)
+		return
+	}
+	screen.renderedWidth = screen.width
+	screen.layOut()
+}
+
 func (screen *descriptionScreen) loadImages(bodies ...string) tea.Cmd {
 	return screen.board.images.Load(bodies, screen.board.provider.Image)
 }
@@ -306,11 +315,8 @@ func (screen *descriptionScreen) update(message tea.Msg) (plugin.Screen, tea.Cmd
 		screen.showConversation(message.entries, message.err)
 		return screen, screen.loadImages(screen.conversationBodies()...)
 	case images.LoadedMessage:
-		switch {
-		case screen.descriptionLoaded:
-			screen.show(screen.body)
-		case !screen.loading:
-			screen.layOut()
+		if !screen.loading {
+			screen.redraw()
 		}
 	case descriptionSavedMessage:
 		if message.pullRequest.URL != screen.pullRequest.URL {
@@ -390,12 +396,7 @@ func (screen *descriptionScreen) handleKey(key string) (plugin.Screen, tea.Cmd) 
 func (screen *descriptionScreen) View(width, height int) string {
 	screen.width, screen.height = width, height
 	if !screen.loading && screen.renderedWidth != width {
-		if screen.descriptionLines != nil {
-			screen.show(screen.body)
-		} else {
-			screen.renderedWidth = width
-			screen.layOut()
-		}
+		screen.redraw()
 	}
 	pr := screen.pullRequest
 	header := headerLabel(pr, screen.selection) + "  " + cmp.Or(screen.title, pr.Title)

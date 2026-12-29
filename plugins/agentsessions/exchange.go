@@ -51,33 +51,35 @@ func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 		if err != nil {
 			return nil, err
 		}
+		var names map[string]string
+		var listFailure error
 		events := make([]plugin.Event, len(answers))
 		stillListed := make(map[string]plugin.Event, len(answers))
-		var unbuilt []int
 		for index, answer := range answers {
-			if event, found := built[answer.ID]; found {
-				events[index], stillListed[answer.ID] = event, event
-			} else {
-				unbuilt = append(unbuilt, index)
-			}
-		}
-		if len(unbuilt) > 0 {
-			sessions, err := provider.Sessions()
-			names := map[string]string{}
-			for _, session := range sessions {
-				names[session.ID] = session.Name
-			}
-			for _, index := range unbuilt {
-				answer := answers[index]
-				events[index] = answerEvent(answer, names[answer.SessionID])
-				if err == nil {
-					stillListed[answer.ID] = events[index]
+			event, found := built[answer.ID]
+			if !found {
+				if names == nil {
+					names, listFailure = sessionNames(provider)
 				}
+				event = answerEvent(answer, names[answer.SessionID])
+			}
+			events[index] = event
+			if found || listFailure == nil {
+				stillListed[answer.ID] = event
 			}
 		}
 		built = stillListed
 		return events, nil
 	}}
+}
+
+func sessionNames(provider Provider) (map[string]string, error) {
+	sessions, err := provider.Sessions()
+	names := make(map[string]string, len(sessions))
+	for _, session := range sessions {
+		names[session.ID] = session.Name
+	}
+	return names, err
 }
 
 func answerEvent(answer Answer, sessionName string) plugin.Event {

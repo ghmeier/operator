@@ -53,20 +53,21 @@ func withSession(sessions matchedSessions, question, cancelled string, next func
 }
 
 func sessionLabels(sessions matchedSessions) []string {
-	counts, countsByProvider := map[string]int{}, map[[2]string]int{}
+	withProvider := func(session Session) string { return sessionOption(session) + " (" + session.Provider + ")" }
+	counts := map[string]int{}
+	for _, session := range sessions {
+		counts[sessionOption(session)]++
+		counts[withProvider(session)]++
+	}
 	labels := make([]string, len(sessions))
 	for index, session := range sessions {
-		labels[index] = sessionOption(session)
-		counts[labels[index]]++
-		countsByProvider[[2]string{labels[index], session.Provider}]++
-	}
-	for index, label := range labels {
-		if counts[label] > 1 {
-			distinction := sessions[index].Provider
-			if countsByProvider[[2]string{label, distinction}] > 1 {
-				distinction = shortSessionID(sessions[index].ID)
-			}
-			labels[index] = label + " (" + distinction + ")"
+		switch {
+		case counts[sessionOption(session)] == 1:
+			labels[index] = sessionOption(session)
+		case counts[withProvider(session)] == 1:
+			labels[index] = withProvider(session)
+		default:
+			labels[index] = sessionOption(session) + " (" + shortSessionID(session.ID) + ")"
 		}
 	}
 	return labels
