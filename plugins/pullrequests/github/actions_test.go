@@ -68,7 +68,7 @@ func TestDescriptionReadsTheTitleAndTheBodyWithUnixLineEndings(t *testing.T) {
 	stub.assertCommands(t, []string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7"})
 }
 
-func TestSaveDescriptionPatchesTheTitleAndTheBodyThroughAJSONFileOnTheOwnersRepository(t *testing.T) {
+func TestSaveDescriptionPatchesTheTitleAndTheBodyAsJSONOnTheOwnersRepository(t *testing.T) {
 	pr := fixturePullRequest(partners)
 	stub := stubShell(t, "")
 
@@ -77,7 +77,7 @@ func TestSaveDescriptionPatchesTheTitleAndTheBodyThroughAJSONFileOnTheOwnersRepo
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "PATCH", "repos/" + partners.FullName() + "/pulls/7"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "PATCH", "repos/" + partners.FullName() + "/pulls/7", "--input", "-"})
 	stub.assertInputs(t, `{"body":"Edited \"description\"","title":"Edited title"}`)
 }
 
@@ -122,7 +122,7 @@ func TestPostCommentOnALineSendsTheHeadCommitAndTheSideOfTheDiff(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + test.repository.FullName() + "/pulls/7/comments"})
+			stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + test.repository.FullName() + "/pulls/7/comments", "--input", "-"})
 			stub.assertInputs(t, `{"body":"Looks good","commit_id":"`+pr.HeadCommit+`","line":2,"path":"first.py","side":"`+test.wire+`"}`)
 		})
 	}
@@ -138,7 +138,7 @@ func TestPostCommentOnAWholeFileSendsTheHeadCommitAndTheFileSubjectWithoutALine(
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/comments"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/comments", "--input", "-"})
 	stub.assertInputs(t, `{"body":"Split this file","commit_id":"`+pr.HeadCommit+`","path":"first.py","subject_type":"file"}`)
 }
 
@@ -152,7 +152,7 @@ func TestPostCommentAsAReplySendsOnlyTheBodyAndTheCommentItAnswers(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/pulls/7/comments"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/pulls/7/comments", "--input", "-"})
 	stub.assertInputs(t, `{"body":"Thanks","in_reply_to":10}`)
 }
 
@@ -166,7 +166,7 @@ func TestPostCommentOnTheConversationSendsOnlyTheBodyToTheIssueComments(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/issues/7/comments"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/issues/7/comments", "--input", "-"})
 	stub.assertInputs(t, `{"body":"@reviewer thanks"}`)
 }
 
@@ -341,7 +341,7 @@ func TestSubmitReviewOfAnApprovalWithoutABodyOrCommentsSendsOnlyTheEvent(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/pulls/7/reviews"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + storefront.FullName() + "/pulls/7/reviews", "--input", "-"})
 	stub.assertInputs(t, `{"event":"APPROVE"}`)
 }
 
@@ -362,7 +362,7 @@ func TestSubmitReviewThatRequestsChangesSendsTheBodyAndEachCommentWithItsSide(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/reviews"})
+	stub.assertCommands(t, []string{"gh", "api", "--method", "POST", "repos/" + partners.FullName() + "/pulls/7/reviews", "--input", "-"})
 	stub.assertInputs(t, `{"body":"Please fix \"these\"","comments":[`+
 		`{"body":"Added line","line":2,"path":"first.py","side":"RIGHT"},`+
 		`{"body":"Removed line","line":1,"path":"first.py","side":"LEFT"}],`+
@@ -422,7 +422,7 @@ func TestSubmitReviewWithAWholeFileCommentBuildsAPendingReviewAddsTheFileThreadA
 	if err != nil {
 		t.Fatal(err)
 	}
-	graphQL := []string{"gh", "api", "--method", "POST", "graphql"}
+	graphQL := []string{"gh", "api", "--method", "POST", "graphql", "--input", "-"}
 	stub.assertCommands(t,
 		[]string{"gh", "api", "repos/" + partners.FullName() + "/pulls/7", "--jq", ".node_id"},
 		graphQL, graphQL, graphQL)

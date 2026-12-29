@@ -1,12 +1,10 @@
 package github
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/ghmeier/operator/internal/shell"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
@@ -50,23 +48,15 @@ func (github *provider) ciStatesSelection() string {
 
 func (github *provider) CIStates(source pullrequests.Repository) (map[string]pullrequests.CIState, error) {
 	selection := github.ciStatesSelection()
-	output, err := shell.Run(github.openPullRequestsCommand(source, ciStatesQuery(selection), selection)...)
+	nodes, err := queryOpenPullRequests[struct {
+		URL     string `json:"url"`
+		Commits commitNodes
+	}](github, source, ciStatesQuery(selection), selection)
 	if err != nil {
 		return nil, err
 	}
-	var response struct {
-		Data struct {
-			Repository openPullRequests[struct {
-				URL     string `json:"url"`
-				Commits commitNodes
-			}]
-		}
-	}
-	if err := json.Unmarshal(output, &response); err != nil {
-		return nil, err
-	}
 	states := map[string]pullrequests.CIState{}
-	for _, node := range response.Data.Repository.nodes() {
+	for _, node := range nodes {
 		states[node.URL] = node.Commits.latest().ciState()
 	}
 	return states, nil

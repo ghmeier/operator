@@ -149,6 +149,20 @@ func (list openPullRequests[Node]) nodes() []Node {
 	return slices.Concat(list.PullRequests.Nodes, list.Nodes)
 }
 
+func queryOpenPullRequests[Node any](github *provider, source pullrequests.Repository, repositoryQuery, selection string, variables ...string) ([]Node, error) {
+	output, err := shell.Run(github.openPullRequestsCommand(source, repositoryQuery, selection, variables...)...)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data struct{ Repository openPullRequests[Node] }
+	}
+	if err := json.Unmarshal(output, &response); err != nil {
+		return nil, err
+	}
+	return response.Data.Repository.nodes(), nil
+}
+
 type pullRequestNode struct {
 	Number            int
 	Title             string
@@ -372,24 +386,16 @@ func (github *provider) PullRequest(pr pullrequests.PullRequest) (pullrequests.P
 
 // GitHub computes line counts and CI states slowly, so they are fetched apart from the board.
 func (github *provider) LineCounts(source pullrequests.Repository) (map[string]pullrequests.LineCount, error) {
-	output, err := shell.Run(github.openPullRequestsCommand(source, lineCountsQuery, lineCountsSelection)...)
+	nodes, err := queryOpenPullRequests[struct {
+		URL       string `json:"url"`
+		Additions int
+		Deletions int
+	}](github, source, lineCountsQuery, lineCountsSelection)
 	if err != nil {
 		return nil, err
 	}
-	var response struct {
-		Data struct {
-			Repository openPullRequests[struct {
-				URL       string `json:"url"`
-				Additions int
-				Deletions int
-			}]
-		}
-	}
-	if err := json.Unmarshal(output, &response); err != nil {
-		return nil, err
-	}
 	counts := map[string]pullrequests.LineCount{}
-	for _, node := range response.Data.Repository.nodes() {
+	for _, node := range nodes {
 		counts[node.URL] = pullrequests.LineCount{Additions: node.Additions, Deletions: node.Deletions}
 	}
 	return counts, nil
