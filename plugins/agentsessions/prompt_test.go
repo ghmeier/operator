@@ -12,13 +12,12 @@ import (
 func openPrompt(t *testing.T, prompt Prompt) (*plugin.Model, *fakeExchange) {
 	t.Helper()
 	fixture := newBoardFixture()
-	fixture.noPullRequests = true
 	session := fixture.workingOn("storefront-1", fixture.signIn)
 	session.Status = StatusBlocked
 	exchange := &fakeExchange{prompts: map[string]*Prompt{session.ID: &prompt}}
 	useExchange(t, exchange)
 	model := fixture.start(t, &fakeProvider{sessions: []Session{session}})
-	plugintest.Press(t, model, "a")
+	plugintest.Press(t, model, "tab", "a")
 	return model, exchange
 }
 

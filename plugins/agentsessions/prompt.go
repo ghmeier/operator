@@ -96,7 +96,7 @@ func (screen *promptScreen) Update(message tea.Msg) (plugin.Screen, tea.Cmd) {
 			return screen, nil
 		}
 		if message.err == nil {
-			return nil, screen.selection.Run(plugin.Effect{Notice: "Answered " + screen.session.Name, Refresh: true})
+			return nil, screen.selection.Run(plugin.Effect{Refresh: true})
 		}
 		screen.answering, screen.standing = false, "Not answered: "+ui.FirstLine(message.err)
 	case tea.MouseMsg:
@@ -224,6 +224,8 @@ func withHiddenCharactersShown(text string) string {
 	}
 	return shown.String()
 }
+
+func (screen *promptScreen) Typing() bool { return true }
 
 func (screen *promptScreen) Help() []string {
 	if screen.prompt == nil || screen.answering {
