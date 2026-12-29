@@ -44,7 +44,7 @@ func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(sessions, expected) {
 		t.Fatalf("sessions = %+v, %v", sessions, err)
 	}
-	if !slices.Equal((*runs)[0], []string{"ase", "list"}) {
+	if !slices.Equal((*runs)[0], []string{"ase", "who", "--json"}) {
 		t.Fatalf("ran %q", *runs)
 	}
 }

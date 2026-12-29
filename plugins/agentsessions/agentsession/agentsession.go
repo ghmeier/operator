@@ -67,7 +67,7 @@ func list() ([]listedSession, error) {
 	var listed struct {
 		Sessions []listedSession `json:"sessions"`
 	}
-	err := read(&listed, "list")
+	err := read(&listed, "who", "--json")
 	return listed.Sessions, err
 }
 
