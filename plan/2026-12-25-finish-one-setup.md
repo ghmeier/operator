@@ -1,9 +1,9 @@
 ---
 title: "Finish one setup: releases that install, and nothing to paste"
-status: active
+status: completed
 tags: [setup, agents]
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-29
 next_step: The user tries opr --setup on a Mac and tags opr v0.15.0
 ---
 
