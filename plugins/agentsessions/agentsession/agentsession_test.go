@@ -134,20 +134,21 @@ func TestAnAgentSaysWhenAseIsMissingOrTooOld(t *testing.T) {
 	}
 }
 
-func TestAPromptIsReadFromTheListAndAnsweredOnStandardInput(t *testing.T) {
-	runs := programPrints(t, `{"sessions": [{"id": "one"}, {"id": "two", "prompt": {"id": "a", "questions": [
-		{"text": "Which size?", "detail": "For the desk", "options": [{"label": "Small", "description": "Fits"}], "multiple": true, "free_text": true}]}}]}`)
+func TestQuestionsAreReadFromTheListAndAnsweredOnStandardInput(t *testing.T) {
+	const answer = "--help"
+	runs := programPrints(t, `{"sessions": [{"id": "one"}, {"id": "two", "questions": [{"id": "a",
+		"text": "Which size?", "detail": "For the desk", "options": [{"label": "Small", "description": "Fits"}], "multiple": true, "free_text": true}]}]}`)
 
-	prompt, openErr := exchange{}.OpenPrompt("two")
-	answerErr := exchange{}.AnswerPrompt("a", []string{"--help"})
+	questions, listErr := exchange{}.Questions("two")
+	replyErr := exchange{}.Reply("a", answer)
 
-	expected := &agentsessions.Prompt{ID: "a", Questions: []agentsessions.PromptQuestion{{
-		Text: "Which size?", Detail: "For the desk", Options: []agentsessions.PromptOption{{Label: "Small", Description: "Fits"}}, Multiple: true, FreeText: true,
-	}}}
-	if openErr != nil || !reflect.DeepEqual(prompt, expected) {
-		t.Errorf("prompt = %+v, %v", prompt, openErr)
+	expected := []agentsessions.Question{{
+		ID: "a", Text: "Which size?", Detail: "For the desk", Options: []agentsessions.QuestionOption{{Label: "Small", Description: "Fits"}}, Multiple: true, FreeText: true,
+	}}
+	if listErr != nil || !reflect.DeepEqual(questions, expected) {
+		t.Errorf("questions = %+v, %v", questions, listErr)
 	}
-	if command := []string{"ase", "answer", "a", `["--help"]`}; answerErr != nil || !slices.Equal((*runs)[1], command) {
-		t.Errorf("ran %q, expected %q, %v", *runs, command, answerErr)
+	if command := []string{"ase", "reply", "a", answer}; replyErr != nil || !slices.Equal((*runs)[1], command) {
+		t.Errorf("ran %q, expected %q, %v", *runs, command, replyErr)
 	}
 }

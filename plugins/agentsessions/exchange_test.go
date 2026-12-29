@@ -24,8 +24,8 @@ type fakeExchange struct {
 	checks  []plugin.Check
 	program plugin.SetupProgram
 
-	prompts  map[string]*Prompt
-	answered []answeredPrompt
+	questions map[string][]Question
+	replies   []string
 }
 
 func (exchange *fakeExchange) Available() bool        { return !exchange.missing }
@@ -46,17 +46,12 @@ func (exchange *fakeExchange) Send(sessionID, message string) error {
 	return nil
 }
 
-func (exchange *fakeExchange) OpenPrompt(sessionID string) (*Prompt, error) {
-	return exchange.prompts[sessionID], nil
+func (exchange *fakeExchange) Questions(sessionID string) ([]Question, error) {
+	return exchange.questions[sessionID], nil
 }
-func (exchange *fakeExchange) AnswerPrompt(id string, answers []string) error {
-	exchange.answered = append(exchange.answered, answeredPrompt{id, answers})
+func (exchange *fakeExchange) Reply(id, text string) error {
+	exchange.replies = append(exchange.replies, id+": "+text)
 	return nil
-}
-
-type answeredPrompt struct {
-	id      string
-	answers []string
 }
 
 func useExchange(t *testing.T, exchange *fakeExchange) {

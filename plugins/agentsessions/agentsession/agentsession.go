@@ -58,7 +58,7 @@ type listedSession struct {
 		Text string    `json:"text"`
 		At   time.Time `json:"at"`
 	} `json:"last_reply"`
-	Prompt     *agentsessions.Prompt `json:"prompt"`
+	Questions  []agentsessions.Question `json:"questions"`
 	UsageLimit *struct {
 		ResetsAt time.Time `json:"resets_at"`
 	} `json:"usage_limit"`
@@ -112,22 +112,18 @@ func (exchange) Send(sessionID, message string) error {
 	return err
 }
 
-func (exchange) OpenPrompt(sessionID string) (*agentsessions.Prompt, error) {
+func (exchange) Questions(sessionID string) ([]agentsessions.Question, error) {
 	listed, err := list()
 	for _, session := range listed {
 		if session.ID == sessionID {
-			return session.Prompt, nil
+			return session.Questions, nil
 		}
 	}
 	return nil, err
 }
 
-func (exchange) AnswerPrompt(id string, answers []string) error {
-	content, err := json.Marshal(answers)
-	if err != nil {
-		return err
-	}
-	_, err = shell.RunWithInput(string(content), program, "answer", id)
+func (exchange) Reply(id, text string) error {
+	_, err := shell.RunWithInput(text, program, "reply", id)
 	return err
 }
 
