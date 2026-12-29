@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -123,20 +122,17 @@ func bestMatch(text, typed string) matchKind {
 		return matchesTextStart
 	}
 	best := matchesNowhere
-	for offset := 0; ; {
-		found := strings.Index(text[offset:], typed)
-		if found < 0 {
-			return best
+	var previous rune
+	for offset, character := range text {
+		if strings.HasPrefix(text[offset:], typed) {
+			if !unicode.IsLetter(previous) && !unicode.IsDigit(previous) {
+				return matchesWordStart
+			}
+			best = matchesInsideWord
 		}
-		offset += found
-		previous, _ := utf8.DecodeLastRuneInString(text[:offset])
-		if !unicode.IsLetter(previous) && !unicode.IsDigit(previous) {
-			return matchesWordStart
-		}
-		best = matchesInsideWord
-		_, size := utf8.DecodeRuneInString(text[offset:])
-		offset += size
+		previous = character
 	}
+	return best
 }
 
 func HelpLine(keysAndLabels ...string) string {
