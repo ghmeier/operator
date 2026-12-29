@@ -52,7 +52,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	members, err := newNamedProviders(settings.providers, ProviderSettings{Command: settings.command, RelayModel: settings.relayModel, ToolServerURL: host.ToolServerURL()})
+	members, err := newNamedProviders(settings.providers, ProviderSettings{Command: settings.command, ToolServerURL: host.ToolServerURL()})
 	if err != nil {
 		return err
 	}

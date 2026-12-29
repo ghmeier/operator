@@ -120,6 +120,7 @@ func TestWorksOnPullRequestCountsWhatASessionWorksOnAndNotWhatItMentions(t *test
 		"works on that number in another repository":   {working(PullRequestReference{Repository: otherOwner, Number: reference.Number}), false},
 		"only mentions it":                             {mentioning, false},
 		"on its head branch":                           {onHeadBranch(repository), true},
+		"on the main branch, editing its head branch":  {Session{Repository: repository, Branch: "main", ClaimedBranches: []BranchReference{{Repository: pullRequest.Repository.FullName(), Branch: pullRequest.HeadBranch}}}, true},
 		"on its head branch, repository with an owner": {onHeadBranch(pullRequest.Repository.FullName()), true},
 		"on its head branch in another owner's":        {onHeadBranch(otherOwner), false},
 		"named for it":                                 {named(pullRequestSessionName(pullRequest), repository), true},

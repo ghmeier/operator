@@ -1,6 +1,7 @@
 package agentsession
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -76,5 +77,59 @@ func TestAnswersReadsTheMailbox(t *testing.T) {
 	}
 	if !slices.Equal((*runs)[0], []string{"ase", "inbox", "@opr"}) {
 		t.Fatalf("ran %q", *runs)
+	}
+}
+
+func aseIsInstalled(t *testing.T, installed bool) {
+	t.Helper()
+	original := shell.LookPath
+	t.Cleanup(func() { shell.LookPath = original })
+	shell.LookPath = func(program string) (string, error) {
+		if !installed {
+			return "", errors.New("not found")
+		}
+		return "/bin/" + program, nil
+	}
+}
+
+func TestAnAgentHasItsOwnSessionsOnThisDevice(t *testing.T) {
+	const here, limited = "one", "two"
+	aseIsInstalled(t, true)
+	programPrints(t, `{"sessions": [
+		{"id": "one", "agent": "claude", "directory": "/work/storefront", "pull_requests": [{"repository": "acme/storefront", "number": 3}, {"repository": "acme/storefront", "number": 7}],
+			"works_on": [{"repository": "acme/storefront", "number": 7}], "claimed_branches": [{"repository": "acme/storefront", "branch": "issue-12"}]},
+		{"id": "two", "agent": "claude", "directory": "/work/billing", "usage_limit": {"resets_at": "2026-12-29T15:00:00Z"}},
+		{"id": "three", "agent": "claude", "name": "claude in storefront, desktop"},
+		{"id": "four", "agent": "codex", "directory": "/work/storefront"}]}`)
+
+	sessions, err := Agent("claude").Sessions()
+
+	expected := []agentsessions.Session{{
+		ID: here, Directory: "/work/storefront", Status: agentsessions.StatusUnknown,
+		PullRequests:    []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 3}, {Repository: "acme/storefront", Number: 7}},
+		WorksOn:         []agentsessions.PullRequestReference{{Repository: "acme/storefront", Number: 7}},
+		ClaimedBranches: []agentsessions.BranchReference{{Repository: "acme/storefront", Branch: "issue-12"}},
+	}, {
+		ID: limited, Directory: "/work/billing", Status: agentsessions.StatusUnknown,
+		Limited: true, LimitedUntil: time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC),
+	}}
+	if err != nil || !reflect.DeepEqual(sessions, expected) {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+}
+
+func TestAnAgentSaysWhenAseIsMissingOrTooOld(t *testing.T) {
+	for name, test := range map[string]struct {
+		installed bool
+		expected  error
+	}{"missing": {false, errNotInstalled}, "too old": {true, errTooOld}} {
+		t.Run(name, func(t *testing.T) {
+			aseIsInstalled(t, test.installed)
+			programPrints(t, `{"sessions": [{"id": "one", "name": "claude in acme/storefront on main"}]}`)
+
+			if _, err := Agent("claude").Sessions(); !errors.Is(err, test.expected) {
+				t.Fatalf("error = %v, expected %v", err, test.expected)
+			}
+		})
 	}
 }

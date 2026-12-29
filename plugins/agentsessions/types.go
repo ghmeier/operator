@@ -18,6 +18,11 @@ type PullRequestReference struct {
 	Number     int    `json:"number"`
 }
 
+type BranchReference struct {
+	Repository string `json:"repository"`
+	Branch     string `json:"branch"`
+}
+
 type DocumentReference struct {
 	Repository string `json:"repository"`
 	File       string `json:"file"`
@@ -49,19 +54,20 @@ type ChatUpdate struct {
 }
 
 type Session struct {
-	Provider     string
-	ID           string
-	Name         string
-	Repository   string
-	Branch       string
-	Status       Status
-	LastActive   time.Time
-	PullRequests []PullRequestReference
-	WorksOn      []PullRequestReference
-	Documents    []DocumentReference
-	URL          string
-	LastReply    Reply
-	Directory    string
-	Limited      bool
-	LimitedUntil time.Time
+	Provider        string
+	ID              string
+	Name            string
+	Repository      string
+	Branch          string
+	Status          Status
+	LastActive      time.Time
+	PullRequests    []PullRequestReference
+	WorksOn         []PullRequestReference
+	Documents       []DocumentReference
+	ClaimedBranches []BranchReference
+	URL             string
+	LastReply       Reply
+	Directory       string
+	Limited         bool
+	LimitedUntil    time.Time
 }

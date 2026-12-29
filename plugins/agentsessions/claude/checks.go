@@ -12,16 +12,11 @@ func init() {
 	agentsessions.RegisterAdvice(suggestAgentSessions)
 }
 
-func (provider) Available() bool {
-	_, err := shell.LookPath("claude")
-	return err == nil
-}
-
 func (provider provider) Checks() []plugin.Check {
 	checks := []plugin.Check{{Title: "claude", Run: func() []plugin.Finding {
 		return []plugin.Finding{plugin.ProgramFinding("claude", plugin.Finding{
 			Severity: plugin.Problem,
-			Text:     "claude is not on the PATH, so agent_sessions cannot list sessions or send messages.",
+			Text:     "claude is not on the PATH, so agent_sessions cannot start Claude Code sessions.",
 			Fix:      "Install Claude Code and make sure the claude command is on the PATH, or remove \"agent_sessions\" from plugins.",
 		})}
 	}}}

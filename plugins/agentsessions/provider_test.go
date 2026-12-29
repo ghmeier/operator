@@ -9,21 +9,6 @@ import (
 	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
 )
 
-func TestPluginPassesTheConfiguredRelayModelToTheProvider(t *testing.T) {
-	provider := &fakeProvider{}
-	registerFake(t, provider)
-	fixture := newBoardFixture()
-	pullRequestProvider := &pullrequeststest.Provider{Source: fixture.source}
-	text := "plugins = [\"pull_requests\", \"agent_sessions\"]\n[pull_requests]\nprovider = \"" + pullrequeststest.Register(t, pullRequestProvider) +
-		"\"\n[agent_sessions]\nprovider = \"fake\"\nrelay_model = \"sonnet\"\n"
-
-	_, err := plugin.NewHost("config.toml", configtest.Load(t, text), plugin.Registered())
-
-	if err != nil || provider.settings.RelayModel != "sonnet" {
-		t.Fatalf("error = %v, settings = %+v", err, provider.settings)
-	}
-}
-
 func TestPluginRejectsAnUnknownProviderNamingTheKey(t *testing.T) {
 	pullRequestProvider := &pullrequeststest.Provider{Source: newBoardFixture().source}
 	text := "plugins = [\"pull_requests\", \"agent_sessions\"]\n[pull_requests]\nprovider = \"" + pullrequeststest.Register(t, pullRequestProvider) +

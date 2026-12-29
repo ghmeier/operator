@@ -10,7 +10,6 @@ import (
 
 const (
 	defaultProviderName = "claude"
-	defaultRelayModel   = "haiku"
 	defaultMark         = "🤖"
 )
 
@@ -25,7 +24,6 @@ type settings struct {
 	display       plugin.Display
 	mark          string
 	providers     configuredProviders
-	relayModel    string
 	windowCommand []string
 }
 
@@ -37,13 +35,13 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 		Mark          *string   `toml:"mark"`
 		Provider      *string   `toml:"provider"`
 		Providers     *[]string `toml:"providers"`
-		RelayModel    *string   `toml:"relay_model"`
+		RelayModel    any       `toml:"relay_model"`
 		WindowCommand *[]string `toml:"window_command"`
 	}
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
-	loaded := settings{chat: section.Chat, display: section.Display, relayModel: defaultRelayModel, mark: defaultMark}
+	loaded := settings{chat: section.Chat, display: section.Display, mark: defaultMark}
 	if section.Mark != nil {
 		loaded.mark = *section.Mark
 	}
@@ -57,12 +55,6 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	}
 	if err := validateProviderNames(loaded.providers); err != nil {
 		return settings{}, err
-	}
-	if section.RelayModel != nil {
-		loaded.relayModel = *section.RelayModel
-	}
-	if loaded.relayModel == "" {
-		return settings{}, fmt.Errorf("[%s] relay_model must name a model, such as %q", pluginName, defaultRelayModel)
 	}
 	if section.WindowCommand != nil {
 		windowCommand := *section.WindowCommand
