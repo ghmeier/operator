@@ -171,9 +171,9 @@ func TestRenderGivesTheTextFormWhenDrawingIsOff(t *testing.T) {
 	}
 }
 
-func TestAnImageInATableRowIsNeitherFetchedNorDrawn(t *testing.T) {
+func TestAnImageInALinkIsNeitherFetchedNorDrawn(t *testing.T) {
 	gallery, terminal, _ := enabledGallery(t)
-	body := "| a |\n| - |\n| ![cell](" + pictureAddress + ") |\n"
+	body := "| a |\n| - |\n| [![cell](" + pictureAddress + ")](https://example.test/open) |\n"
 
 	command := gallery.Load([]string{body}, func(string) ([]byte, error) { return encodedPicture(t, 30, 60), nil })
 	gallery.Render(body, 80)

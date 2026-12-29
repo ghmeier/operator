@@ -84,17 +84,17 @@ func TestRenderMarkdownLeavesAnImageTagInsideCodeAsWritten(t *testing.T) {
 }
 
 func TestMarkdownImagesReportsTableRowsAndTheWidthAttribute(t *testing.T) {
-	body := "![plain](a.png \"title\")\n\n  | <img src=\"b.png\" width=\"250px\" alt=\"wide\"> |\n"
+	body := "![plain](a.png \"title\")\n\n  | <img src=\"b.png\" width=\"250px\" alt=\"wide\"> |\n  |---|\n"
 
 	images := MarkdownImages(body)
 
 	if len(images) != 2 {
 		t.Fatalf("images = %+v", images)
 	}
-	if images[0].Address != "a.png" || images[0].Alt != "plain" || images[0].Inline {
+	if images[0].Address != "a.png" || images[0].Alt != "plain" || images[0].InTableRow {
 		t.Fatalf("first image = %+v", images[0])
 	}
-	if images[1].Address != "b.png" || images[1].Width != 250 || !images[1].Inline {
+	if images[1].Address != "b.png" || images[1].Width != 250 || !images[1].InTableRow {
 		t.Fatalf("second image = %+v", images[1])
 	}
 }
@@ -120,18 +120,24 @@ func TestRenderMarkdownKeepsAnImageInsideALinkInlineAndTheLinkReadable(t *testin
 	}
 }
 
-func TestMarkdownImagesMarksImagesInsideLinksAndTablesAsInline(t *testing.T) {
-	body := "![free](a.png)\n\n[![linked](b.png)](u)\n\n[<img src=\"c.png\">](u)\n\n<a href=\"u\"><img src=\"d.png\"></a>\n\n| ![cell](e.png) |\n"
+func TestMarkdownImagesTellsImagesInLinksFromImagesInTableRows(t *testing.T) {
+	body := "![free](a.png)\n\n[![linked](b.png)](u)\n\n[<img src=\"c.png\">](u)\n\n<a href=\"u\"><img src=\"d.png\"></a>\n\n| ![cell](e.png) |\n|---|\n\n| ![no table](f.png) |\n\nx | y\n---|---\nz | ![bare](g.png)\n\n- | ![listed](h.png) |\n  |---|\n"
 
-	var inline []string
+	var inLinks, inTableRows []string
 	for _, image := range MarkdownImages(body) {
-		if image.Inline {
-			inline = append(inline, image.Address)
+		if image.InLink {
+			inLinks = append(inLinks, image.Address)
+		}
+		if image.InTableRow {
+			inTableRows = append(inTableRows, image.Address)
 		}
 	}
 
-	if strings.Join(inline, " ") != "b.png c.png e.png" {
-		t.Fatalf("inline images = %v", inline)
+	if strings.Join(inLinks, " ") != "b.png c.png" {
+		t.Fatalf("images in links = %v", inLinks)
+	}
+	if strings.Join(inTableRows, " ") != "e.png g.png h.png" {
+		t.Fatalf("images in table rows = %v", inTableRows)
 	}
 }
 

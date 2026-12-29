@@ -8,6 +8,8 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	extensionast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 	"golang.org/x/net/html"
 )
@@ -17,7 +19,12 @@ type MarkdownImage struct {
 	Alt        string
 	Address    string
 	Width      int
-	Inline     bool
+	InTableRow bool
+	InLink     bool
+}
+
+type MarkdownTableCell struct {
+	Start, End int
 }
 
 const defaultImageAlt = "image"
@@ -29,7 +36,8 @@ var (
 )
 
 func MarkdownImages(body string) []MarkdownImage {
-	code := codeRanges(body)
+	root := parsedMarkdown(body)
+	code, tables := codeRanges(root), tableCells(root)
 	var found []MarkdownImage
 	for _, match := range markdownImagePattern.FindAllStringSubmatchIndex(body, -1) {
 		address := strings.TrimSuffix(strings.TrimPrefix(body[match[4]:match[5]], "<"), ">")
@@ -49,8 +57,12 @@ func MarkdownImages(body string) []MarkdownImage {
 	for index := range found {
 		image := &found[index]
 		lineStart := strings.LastIndexByte(body[:image.Start], '\n') + 1
-		inTableRow := strings.HasPrefix(strings.TrimLeft(body[lineStart:image.Start], " \t"), "|")
-		image.Inline = inTableRow || slices.ContainsFunc(linked, func(span [2]int) bool { return image.Start >= span[0] && image.End <= span[1] })
+		image.InTableRow = slices.ContainsFunc(tables, func(table [][]MarkdownTableCell) bool {
+			return slices.ContainsFunc(table, func(row []MarkdownTableCell) bool {
+				return row[0].Start >= lineStart && row[0].Start <= image.Start
+			})
+		})
+		image.InLink = slices.ContainsFunc(linked, func(span [2]int) bool { return image.Start >= span[0] && image.End <= span[1] })
 	}
 	return found
 }
@@ -87,9 +99,39 @@ func imageFromTag(tag string) (MarkdownImage, bool) {
 	}
 }
 
-func codeRanges(body string) [][2]int {
-	source := []byte(body)
-	root := goldmark.DefaultParser().Parse(text.NewReader(source))
+func MarkdownTables(body string) [][][]MarkdownTableCell {
+	return tableCells(parsedMarkdown(body))
+}
+
+func parsedMarkdown(body string) ast.Node {
+	return goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader([]byte(body)))
+}
+
+func tableCells(root ast.Node) [][][]MarkdownTableCell {
+	var tables [][][]MarkdownTableCell
+	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering || node.Kind() != extensionast.KindTable {
+			return ast.WalkContinue, nil
+		}
+		var rows [][]MarkdownTableCell
+		for row := node.FirstChild(); row != nil; row = row.NextSibling() {
+			var cells []MarkdownTableCell
+			for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+				if lines := cell.Lines(); lines.Len() > 0 {
+					cells = append(cells, MarkdownTableCell{Start: lines.At(0).Start, End: lines.At(0).Stop})
+				}
+			}
+			if len(cells) > 0 {
+				rows = append(rows, cells)
+			}
+		}
+		tables = append(tables, rows)
+		return ast.WalkSkipChildren, nil
+	})
+	return tables
+}
+
+func codeRanges(root ast.Node) [][2]int {
 	var spans [][2]int
 	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -120,7 +162,7 @@ func withTextImages(body string) string {
 			continue
 		}
 		replacement := textImage(image)
-		if !image.Inline {
+		if !image.InTableRow && !image.InLink {
 			replacement = "\n\n" + replacement + "\n\n"
 		}
 		rewritten.WriteString(body[consumed:image.Start])

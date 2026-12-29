@@ -2,6 +2,7 @@ package images
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -92,7 +94,7 @@ func (gallery *Gallery) Load(bodies []string, fetch func(address string) ([]byte
 	var addresses []string
 	for _, body := range bodies {
 		for _, image := range ui.MarkdownImages(body) {
-			if _, known := gallery.entries[image.Address]; known || image.Inline {
+			if _, known := gallery.entries[image.Address]; known || image.InLink {
 				continue
 			}
 			gallery.entries[image.Address] = &entry{}
@@ -199,44 +201,70 @@ func (gallery *Gallery) Render(body string, width int) []string {
 	for strings.Contains(body, prefix) {
 		prefix += "x"
 	}
+	images := ui.MarkdownImages(body)
 	rowsByToken := map[string][]string{}
-	var withTokens strings.Builder
-	consumed := 0
-	for index, image := range ui.MarkdownImages(body) {
-		rows := gallery.placeholderRows(image, width)
-		if rows == nil {
+	var tokens []replacement
+	for index, image := range images {
+		if image.InTableRow || image.InLink {
 			continue
 		}
+		picture, loaded := gallery.picture(image.Address)
+		if !loaded {
+			continue
+		}
+		columns, rows := cellSize(picture.width, picture.height, image.Width, width)
 		token := fmt.Sprintf("%s%dx", prefix, index)
-		rowsByToken[token] = rows
-		withTokens.WriteString(body[consumed:image.Start])
-		withTokens.WriteString("\n\n" + token + "\n\n")
-		consumed = image.End
+		rowsByToken[token] = gallery.placeholderRows(image.Address, picture.path, columns, rows)
+		tokens = append(tokens, replacement{start: image.Start, end: image.End, text: "\n\n" + token + "\n\n"})
 	}
-	withTokens.WriteString(body[consumed:])
-	rendered := ui.RenderMarkdown(withTokens.String(), width)
+	tables := gallery.imageTables(body, images, width)
+	var rendered []string
+	for narrowed := true; narrowed; narrowed = tables.narrowToColumns(rendered) {
+		rendered = ui.RenderMarkdown(replaced(body, slices.Concat(tokens, tables.replacements(body))), width)
+	}
+	rendered = gallery.drawTableImages(tables, rendered)
 	if len(rowsByToken) == 0 {
 		return rendered
 	}
 	var lines []string
 	for _, line := range rendered {
 		plain := ansi.Strip(line)
-		replaced := false
+		drawn := false
 		for token, rows := range rowsByToken {
 			if strings.Contains(plain, token) {
 				indentation := strings.Repeat(" ", len(plain)-len(strings.TrimLeft(plain, " ")))
 				for _, row := range rows {
 					lines = append(lines, indentation+row)
 				}
-				replaced = true
+				drawn = true
 				break
 			}
 		}
-		if !replaced {
+		if !drawn {
 			lines = append(lines, line)
 		}
 	}
 	return lines
+}
+
+type replacement struct {
+	start, end int
+	text       string
+}
+
+func replaced(body string, replacements []replacement) string {
+	slices.SortFunc(replacements, func(first, second replacement) int {
+		return cmp.Or(first.start-second.start, first.end-second.end)
+	})
+	var rewritten strings.Builder
+	consumed := 0
+	for _, change := range replacements {
+		rewritten.WriteString(body[consumed:change.start])
+		rewritten.WriteString(change.text)
+		consumed = change.end
+	}
+	rewritten.WriteString(body[consumed:])
+	return rewritten.String()
 }
 
 func (gallery *Gallery) enabled() bool {
@@ -245,16 +273,19 @@ func (gallery *Gallery) enabled() bool {
 	return gallery.output != nil
 }
 
-func (gallery *Gallery) placeholderRows(image ui.MarkdownImage, width int) []string {
+func (gallery *Gallery) picture(address string) (entry, bool) {
 	gallery.mutex.Lock()
-	loaded, found := gallery.entries[image.Address]
-	if image.Inline || !found || !loaded.loaded {
-		gallery.mutex.Unlock()
-		return nil
+	defer gallery.mutex.Unlock()
+	found, known := gallery.entries[address]
+	if !known || !found.loaded {
+		return entry{}, false
 	}
-	picture := *loaded
-	columns, rows := cellSize(picture.width, picture.height, image.Width, width)
-	key := placement{address: image.Address, columns: columns, rows: rows}
+	return *found, true
+}
+
+func (gallery *Gallery) placeholderRows(address, path string, columns, rows int) []string {
+	gallery.mutex.Lock()
+	key := placement{address: address, columns: columns, rows: rows}
 	id, sent := gallery.ids[key]
 	if !sent {
 		id = uint32(len(gallery.ids) + 1)
@@ -263,7 +294,7 @@ func (gallery *Gallery) placeholderRows(image ui.MarkdownImage, width int) []str
 	output := gallery.output
 	gallery.mutex.Unlock()
 	if !sent {
-		encodedPath := base64.StdEncoding.EncodeToString([]byte(picture.path))
+		encodedPath := base64.StdEncoding.EncodeToString([]byte(path))
 		_, _ = fmt.Fprintf(output, "\x1b_Ga=T,U=1,i=%d,f=100,t=f,c=%d,r=%d,q=2;%s\x1b\\", id, columns, rows, encodedPath)
 	}
 	lines := make([]string, rows)
