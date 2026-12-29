@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -134,5 +135,28 @@ func TestWrapSegmentsTreatsAWidthBelowOneAsOne(t *testing.T) {
 
 	if !reflect.DeepEqual(lines, []string{"a", "b", "c"}) {
 		t.Fatalf("lines = %q", lines)
+	}
+}
+
+func TestRankedMatchesListsTheBestMatchFirst(t *testing.T) {
+	for name, example := range map[string]struct {
+		texts []string
+		typed string
+		want  []int
+	}{
+		"text start, word start, inside":  {[]string{"spears", "ripe pears", "pears"}, "pear", []int{2, 1, 0}},
+		"ties in their own order":         {[]string{"a pear", "pears", "b pear", "pearl"}, "pear", []int{1, 3, 0, 2}},
+		"case ignored":                    {[]string{"ripe PEARS", "Pears"}, "pEaR", []int{1, 0}},
+		"word after a separator":          {[]string{"cooper", "ghmeier/operator"}, "oper", []int{1, 0}},
+		"later occurrence starts a word":  {[]string{"berry", "cherry error"}, "er", []int{1, 0}},
+		"accented letter is part of word": {[]string{"néon", "add-on"}, "on", []int{1, 0}},
+		"texts without it left out":       {[]string{"fig", "pear", "date"}, "pe", []int{1}},
+		"nothing typed":                   {[]string{"fig", "date"}, "", []int{0, 1}},
+	} {
+		matches := RankedMatches(example.texts, example.typed)
+
+		if !slices.Equal(matches, example.want) {
+			t.Errorf("%s: matches = %v, want %v", name, matches, example.want)
+		}
 	}
 }

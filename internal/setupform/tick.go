@@ -78,7 +78,7 @@ func newTickList(question string, options []plugin.SetupOption, ticked []string)
 	shown.SetShowPagination(false)
 	shown.SetShowHelp(false)
 	shown.DisableQuitKeybindings()
-	shown.Filter = labelsContaining
+	shown.Filter = rankedLabels
 	shown.FilterInput.Prompt = filterPrompt
 	shown.FilterInput.PromptStyle = ui.DimStyle
 	shown.FilterInput.Cursor.Style = ui.PlainStyle
@@ -86,12 +86,10 @@ func newTickList(question string, options []plugin.SetupOption, ticked []string)
 	return &tickList{question: question, options: options, ticked: marked, list: shown}
 }
 
-func labelsContaining(typed string, labels []string) []list.Rank {
+func rankedLabels(typed string, labels []string) []list.Rank {
 	var matches []list.Rank
-	for index, label := range labels {
-		if ui.ContainsIgnoringCase(label, typed) {
-			matches = append(matches, list.Rank{Index: index})
-		}
+	for _, index := range ui.RankedMatches(labels, typed) {
+		matches = append(matches, list.Rank{Index: index})
 	}
 	return matches
 }
