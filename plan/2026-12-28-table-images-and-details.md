@@ -1,8 +1,8 @@
 ---
 title: Images in markdown tables and indented details blocks
-status: active
+status: completed
 last_pr: 125
-next_step: Merge PR 125, then complete the plan and write the handoff
+next_step: None
 tags: [host]
 created: 2026-12-29
 updated: 2026-12-29
