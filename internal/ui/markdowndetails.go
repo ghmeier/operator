@@ -36,7 +36,11 @@ type detailsBlock struct {
 }
 
 func RenderWithDetails(body string, width int, render func(body string, width int) []string) []string {
-	blocks := detailsBlocks(body)
+	contentWidth := width - len(detailsIndentation)
+	var blocks []detailsBlock
+	if contentWidth >= narrowestMarkdownWrap+markdownWrapInset {
+		blocks = detailsBlocks(body)
+	}
 	if len(blocks) == 0 {
 		return render(body, width)
 	}
@@ -54,7 +58,7 @@ func RenderWithDetails(body string, width int, render func(body string, width in
 	for _, block := range blocks {
 		add(withoutBlankEdges(render(strings.TrimLeft(body[consumed:block.start], " \t"), width)))
 		section := detailsTitle(block.summary, width)
-		for _, line := range withoutBlankEdges(RenderWithDetails(block.content, width-len(detailsIndentation), render)) {
+		for _, line := range withoutBlankEdges(RenderWithDetails(block.content, contentWidth, render)) {
 			section = append(section, detailsIndentation+line)
 		}
 		add(section)

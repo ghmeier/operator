@@ -92,3 +92,19 @@ func TestRenderMarkdownLeavesDetailsTagsThatAreNotABlockAsText(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderMarkdownStopsIndentingDetailsBlocksBeforeLinesOutgrowTheWidth(t *testing.T) {
+	const width, depth, innermost = 40, 100, "innermost"
+	body := strings.Repeat("<details>\n\n", depth) + innermost + "\n\n" + strings.Repeat("</details>\n\n", depth)
+
+	lines := plainLines(RenderMarkdown(body, width))
+
+	for _, line := range lines {
+		if ansi.StringWidth(line) > width {
+			t.Fatalf("a line is %d wide: %q", ansi.StringWidth(line), line)
+		}
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), innermost) {
+		t.Fatalf("lines = %q", lines)
+	}
+}

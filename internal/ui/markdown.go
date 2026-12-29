@@ -8,6 +8,11 @@ import (
 	"github.com/charmbracelet/glamour"
 )
 
+const (
+	narrowestMarkdownWrap = 20
+	markdownWrapInset     = 4
+)
+
 var numericCharacterReference = regexp.MustCompile(`&#(?:[xX][0-9a-fA-F]+|[0-9]+);?`)
 
 // glamour decodes character references after parsing, so "&#27;" would reach the terminal as an escape.
@@ -33,7 +38,7 @@ func renderMarkdownText(body string, width int) []string {
 	if DarkBackground {
 		theme = "dark"
 	}
-	renderer, err := glamour.NewTermRenderer(glamour.WithStandardStyle(theme), glamour.WithWordWrap(max(width-4, 20)))
+	renderer, err := glamour.NewTermRenderer(glamour.WithStandardStyle(theme), glamour.WithWordWrap(max(width-markdownWrapInset, narrowestMarkdownWrap)))
 	if err == nil {
 		if rendered, err := renderer.Render(body); err == nil {
 			return strings.Split(strings.Trim(rendered, "\n"), "\n")
