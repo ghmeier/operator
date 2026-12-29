@@ -57,14 +57,14 @@ func parseJobLog(log string) []workflows.LogLine {
 			continue
 		}
 		line := workflows.LogLine{Time: logged, Text: text}
-		if after, ok := strings.CutPrefix(text, bareCommandMarker); ok {
-			line.Kind, line.Text = workflows.LogLineCommand, after
+		if command, found := strings.CutPrefix(text, bareCommandMarker); found {
+			line.Kind, line.Text = workflows.LogLineCommand, command
 			lines = append(lines, line)
 			continue
 		}
 		for _, marker := range logMarkers {
-			if after, ok := strings.CutPrefix(text, marker.prefix); ok {
-				line.Kind, line.Text = marker.kind, after
+			if unmarked, found := strings.CutPrefix(text, marker.prefix); found {
+				line.Kind, line.Text = marker.kind, unmarked
 				break
 			}
 		}

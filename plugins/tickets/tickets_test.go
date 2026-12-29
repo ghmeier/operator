@@ -54,10 +54,10 @@ func startedWith(t *testing.T, example fixture, enabled []string) *plugin.Model 
 		quoted[index] = fmt.Sprintf("%q", name)
 	}
 	var text strings.Builder
-	text.WriteString(fmt.Sprintf("plugins = [%s]\n", strings.Join(quoted, ", ")))
+	fmt.Fprintf(&text, "plugins = [%s]\n", strings.Join(quoted, ", "))
 	for _, name := range enabled {
 		if name == pullrequests.BoardName {
-			text.WriteString(fmt.Sprintf("[pull_requests]\nprovider = %q\n", pullrequeststest.Register(t, example.provider())))
+			fmt.Fprintf(&text, "[pull_requests]\nprovider = %q\n", pullrequeststest.Register(t, example.provider()))
 		}
 	}
 	host, err := plugin.NewHost("config.toml", configtest.Load(t, text.String()), plugin.Registered())

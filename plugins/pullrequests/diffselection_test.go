@@ -25,7 +25,7 @@ func showColors(t *testing.T) {
 func positionOf(t *testing.T, model *plugin.Model, text string) (x, y int) {
 	t.Helper()
 	for y, line := range strings.Split(view(model), "\n") {
-		if before, _, ok := strings.Cut(line, text); ok {
+		if before, _, found := strings.Cut(line, text); found {
 			return lipgloss.Width(before), y
 		}
 	}

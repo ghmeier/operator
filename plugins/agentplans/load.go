@@ -73,17 +73,7 @@ const recentDocsLifetime = 3 * time.Second
 var currentTime = time.Now
 
 func (checkout checkout) docs() ([]Doc, error) {
-	list := func() ([]Doc, error) { return checkout.documents.List(checkout.path) }
-	if checkout.recent == nil {
-		return list()
-	}
-	return checkout.recent.Get(list)
-}
-
-func (checkout checkout) forgetDocs() {
-	if checkout.recent != nil {
-		checkout.recent.Forget()
-	}
+	return checkout.recent.Get(func() ([]Doc, error) { return checkout.documents.List(checkout.path) })
 }
 
 type typesCache struct {
@@ -93,10 +83,6 @@ type typesCache struct {
 
 func (checkout checkout) cachedStatusesByType() map[string][]string {
 	cache := checkout.types
-	if cache == nil {
-		statuses, _ := checkout.documents.Types(checkout.path)
-		return statuses
-	}
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	if cache.statuses == nil {

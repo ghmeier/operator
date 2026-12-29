@@ -155,7 +155,7 @@ func TestEditTurnsMouseReportingBackOnAfterTheEditorReturns(t *testing.T) {
 
 			_, afterwards := model.Update(finished)
 
-			if !containsMessage(flatten(afterwards), tea.EnableMouseCellMotion()) {
+			if !slices.Contains(flatten(afterwards), tea.EnableMouseCellMotion()) {
 				t.Fatalf("messages after the editor returned: %v", flatten(afterwards))
 			}
 		})
@@ -269,10 +269,6 @@ func TestEditWithATextCommandThatFailsShowsEditorFailedAndDoesNotCallDone(t *tes
 	if called {
 		t.Fatalf("Done was called")
 	}
-}
-
-func containsMessage(messages []tea.Msg, expected tea.Msg) bool {
-	return slices.Contains(messages, expected)
 }
 
 func TestEditDoneCommandRuns(t *testing.T) {

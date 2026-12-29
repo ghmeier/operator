@@ -21,7 +21,7 @@ import (
 
 func init() {
 	agentsessions.RegisterProvider("claude", func(settings agentsessions.ProviderSettings) (agentsessions.Provider, error) {
-		return provider{relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(), recent: newRecentListing(time.Now)}, nil
+		return newProvider(settings, time.Now), nil
 	})
 }
 
@@ -70,14 +70,14 @@ func statusOf(entry agent) agentsessions.Status {
 
 const listingLifetime = 5 * time.Second
 
-func newRecentListing(now func() time.Time) *recent.Listing[agentsessions.Session] {
-	return recent.NewListing[agentsessions.Session](listingLifetime, now)
+func newProvider(settings agentsessions.ProviderSettings, now func() time.Time) provider {
+	return provider{
+		relayModel: settings.RelayModel, toolServerURL: settings.ToolServerURL, cache: newDiscoveryCache(),
+		recent: recent.NewListing[agentsessions.Session](listingLifetime, now),
+	}
 }
 
 func (provider provider) Sessions() ([]agentsessions.Session, error) {
-	if provider.recent == nil {
-		return provider.listSessions()
-	}
 	return provider.recent.Get(provider.listSessions)
 }
 

@@ -28,7 +28,7 @@ func (opener *changeSetOpener) Setup(host *plugin.Host) error {
 
 func addedLineDiff(path string, lines ...string) string {
 	var text strings.Builder
-	text.WriteString(fmt.Sprintf("diff --git a/%[1]s b/%[1]s\n--- a/%[1]s\n+++ b/%[1]s\n@@ -0,0 +1,%d @@\n", path, len(lines)))
+	fmt.Fprintf(&text, "diff --git a/%[1]s b/%[1]s\n--- a/%[1]s\n+++ b/%[1]s\n@@ -0,0 +1,%d @@\n", path, len(lines))
 	for _, line := range lines {
 		text.WriteString("+" + line + "\n")
 	}

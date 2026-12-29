@@ -9,13 +9,14 @@ import (
 
 func TestListingAsksAgainAfterAFailedListing(t *testing.T) {
 	listing := NewListing[string](time.Minute, time.Now)
-	listing.Get(func() ([]string, error) { return nil, errors.New("offline") })
+	offline := errors.New("offline")
 	want := []string{"storefront"}
 
+	_, failure := listing.Get(func() ([]string, error) { return nil, offline })
 	items, err := listing.Get(func() ([]string, error) { return want, nil })
 
-	if err != nil || !slices.Equal(items, want) {
-		t.Errorf("items = %v, err = %v, want %v", items, err, want)
+	if failure != offline || err != nil || !slices.Equal(items, want) {
+		t.Errorf("failure = %v, items = %v, err = %v, want %v", failure, items, err, want)
 	}
 }
 

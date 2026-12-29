@@ -105,7 +105,7 @@ func boardResponseWithOpenPullRequests(repositories, count int) string {
 	var response strings.Builder
 	response.WriteString(`{"data": {"viewer": {"login": "person"}`)
 	for index := range repositories {
-		response.WriteString(fmt.Sprintf(`, "repository%d": {"pullRequests": {"nodes": [%s]}}`, index, nodes))
+		fmt.Fprintf(&response, `, "repository%d": {"pullRequests": {"nodes": [%s]}}`, index, nodes)
 	}
 	return response.String() + "}}"
 }

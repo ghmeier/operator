@@ -138,10 +138,6 @@ func (screen *documentScreen) handleMouse(event tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 	}
-	if screen.loading {
-		screen.Mouse.HandleScrolled(event, &screen.Viewport, screen.Rows(), nil)
-		return nil
-	}
 	return screen.CopySelected(event, screen.selection)
 }
 
