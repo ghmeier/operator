@@ -1,0 +1,175 @@
+package images
+
+import (
+	"errors"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ghmeier/operator/internal/ui"
+)
+
+const (
+	firstAddress  = "https://example.test/first.png"
+	secondAddress = "https://example.test/second.png"
+	longSentence  = "The solicitation holds different values from the signed agreement, so this sentence wraps onto further lines before reaching its lastword"
+)
+
+var (
+	transmissionPattern = regexp.MustCompile(`i=(\d+),f=100,t=f,c=(\d+),r=(\d+)`)
+	drawnRunPattern     = regexp.MustCompile("\x1b\\[38;2;0;0;(\\d+)m(" + string(ui.ImagePlaceholder) + "[^\x1b]*)\x1b\\[39m")
+)
+
+func picturesOf(t *testing.T, width, height int) func(string) ([]byte, error) {
+	t.Helper()
+	encoded := encodedPicture(t, width, height)
+	return func(string) ([]byte, error) { return encoded, nil }
+}
+
+func drawnCells(lines []string) map[string][]int {
+	cells := map[string][]int{}
+	for _, line := range lines {
+		for _, match := range drawnRunPattern.FindAllStringSubmatch(line, -1) {
+			cells[match[1]] = append(cells[match[1]], strings.Count(match[2], string(ui.ImagePlaceholder)))
+		}
+	}
+	return cells
+}
+
+func linesDrawing(lines []string, id string) []int {
+	var indexes []int
+	for index, line := range lines {
+		if _, drawn := drawnCells([]string{line})[id]; drawn {
+			indexes = append(indexes, index)
+		}
+	}
+	return indexes
+}
+
+func assertDrawnAtTransmittedSizes(t *testing.T, name string, lines []string, terminal string, images, width int) {
+	t.Helper()
+	transmissions := transmissionPattern.FindAllStringSubmatch(terminal, -1)
+	if len(transmissions) != images {
+		t.Errorf("%s: transmissions = %d, expected %d", name, len(transmissions), images)
+	}
+	cells := drawnCells(lines)
+	for _, transmission := range transmissions {
+		columns, _ := strconv.Atoi(transmission[2])
+		rows, _ := strconv.Atoi(transmission[3])
+		if !slices.Equal(cells[transmission[1]], slices.Repeat([]int{columns}, rows)) {
+			t.Errorf("%s: image %s is drawn as %v, expected %d rows of %d", name, transmission[1], cells[transmission[1]], rows, columns)
+		}
+	}
+	for _, line := range lines {
+		plain := ansi.Strip(line)
+		if ansi.StringWidth(line) > width {
+			t.Errorf("%s: a line is %d wide: %q", name, ansi.StringWidth(line), plain)
+		}
+		if strings.ContainsAny(plain, rowMarker+"\ue000\ue001\ue002\ue003") {
+			t.Errorf("%s: a layout character remains: %q", name, plain)
+		}
+	}
+}
+
+func TestRenderDrawsTheImagesOfATableAtEveryTerminalWidth(t *testing.T) {
+	body := "| | |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n| Details | ![](" + secondAddress + ") |\n"
+	for _, width := range []int{100, 140, 180} {
+		gallery, terminal, _ := enabledGallery(t)
+		loaded(t, gallery, []string{body}, picturesOf(t, 1600, 900))
+
+		lines := gallery.Render(body, width)
+
+		assertDrawnAtTransmittedSizes(t, strconv.Itoa(width), lines, terminal.String(), 2, width)
+	}
+}
+
+func TestRenderDrawsEveryImageOfATableWhole(t *testing.T) {
+	first, second := "![one]("+firstAddress+")", "![two]("+secondAddress+")"
+	for name, body := range map[string]string{
+		"two in one cell":       "| a | b |\n|-|-|\n| " + first + " " + second + " | x |\n",
+		"beside text in a cell": "| a |\n|-|\n| _before_ " + first + " after |\n| " + second + " |\n",
+		"in the header":         "| " + first + " | " + second + " |\n|-|-|\n| x | y |\n",
+		"two in a header cell":  "| " + first + " " + second + " | b |\n|-|-|\n| x | y |\n",
+		"in following tables":   "| a |\n|-|\n| " + first + " |\n\n| b |\n|-|\n| " + second + " |\n",
+		"an image tag":          "| a | b |\r\n|-|-|\r\n| <img src=\"" + firstAddress + "\"> | " + second + " |\r\n",
+	} {
+		gallery, terminal, _ := enabledGallery(t)
+		loaded(t, gallery, []string{body}, picturesOf(t, 1600, 900))
+
+		lines := gallery.Render(body, 100)
+
+		assertDrawnAtTransmittedSizes(t, name, lines, terminal.String(), 2, 100)
+	}
+}
+
+func TestRenderDrawsImagesSideBySideInATableRow(t *testing.T) {
+	body := "| Before | After |\n|---|---|\n| ![](" + firstAddress + ") | ![](" + secondAddress + ") |\n"
+	gallery, _, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 300, 200))
+
+	lines := gallery.Render(body, 100)
+
+	first, second := linesDrawing(lines, "1"), linesDrawing(lines, "2")
+	if len(first) == 0 || !slices.Equal(first, second) {
+		t.Fatalf("first image on lines %v, second on %v", first, second)
+	}
+}
+
+func TestRenderLeavesOneEmptyLineBelowATableRowWithAnImage(t *testing.T) {
+	body := "| a | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n| Details | ![](" + secondAddress + ") |\n"
+	gallery, _, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 300, 200))
+
+	lines := gallery.Render(body, 100)
+
+	first, second := linesDrawing(lines, "1"), linesDrawing(lines, "2")
+	if len(first) == 0 || len(second) == 0 || second[0] != first[len(first)-1]+2 {
+		t.Fatalf("first image on lines %v, second on %v", first, second)
+	}
+}
+
+func TestRenderContinuesWrappedTextBesideATableImage(t *testing.T) {
+	body := "| a | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n"
+	gallery, _, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 400, 400))
+
+	lines := gallery.Render(body, 100)
+
+	last := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(ansi.Strip(line), "lastword") })
+	if !slices.Contains(linesDrawing(lines, "1"), last) {
+		t.Fatalf("the text ends on line %d, the image is on %v", last, linesDrawing(lines, "1"))
+	}
+}
+
+func TestRenderTransmitsAnImageNarrowedByItsColumnOnceAtTheDrawnSize(t *testing.T) {
+	body := "| a | b |\n|---|---|\n| " + longSentence + " | ![](" + firstAddress + ") |\n"
+	gallery, terminal, _ := enabledGallery(t)
+	loaded(t, gallery, []string{body}, picturesOf(t, 1000, 500))
+
+	lines := gallery.Render(body, 80)
+
+	assertDrawnAtTransmittedSizes(t, "narrowed", lines, terminal.String(), 1, 80)
+}
+
+func TestRenderKeepsTheAltTextOfAFailedImageBesideADrawnOne(t *testing.T) {
+	body := "| a | b |\n|---|---|\n| ![broken](" + firstAddress + ") | ![](" + secondAddress + ") |\n"
+	gallery, terminal, _ := enabledGallery(t)
+	picture := encodedPicture(t, 300, 200)
+	loaded(t, gallery, []string{body}, func(address string) ([]byte, error) {
+		if address == firstAddress {
+			return nil, errors.New("not found")
+		}
+		return picture, nil
+	})
+
+	lines := gallery.Render(body, 100)
+
+	assertDrawnAtTransmittedSizes(t, "one failed", lines, terminal.String(), 1, 100)
+	if !strings.Contains(ansi.Strip(strings.Join(lines, "\n")), "broken") {
+		t.Fatalf("lines = %q", lines)
+	}
+}

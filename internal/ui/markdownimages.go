@@ -17,7 +17,8 @@ type MarkdownImage struct {
 	Alt        string
 	Address    string
 	Width      int
-	Inline     bool
+	InTableRow bool
+	InLink     bool
 }
 
 const defaultImageAlt = "image"
@@ -49,8 +50,8 @@ func MarkdownImages(body string) []MarkdownImage {
 	for index := range found {
 		image := &found[index]
 		lineStart := strings.LastIndexByte(body[:image.Start], '\n') + 1
-		inTableRow := strings.HasPrefix(strings.TrimLeft(body[lineStart:image.Start], " \t"), "|")
-		image.Inline = inTableRow || slices.ContainsFunc(linked, func(span [2]int) bool { return image.Start >= span[0] && image.End <= span[1] })
+		image.InTableRow = strings.HasPrefix(strings.TrimLeft(body[lineStart:image.Start], " \t"), "|")
+		image.InLink = slices.ContainsFunc(linked, func(span [2]int) bool { return image.Start >= span[0] && image.End <= span[1] })
 	}
 	return found
 }
@@ -120,7 +121,7 @@ func withTextImages(body string) string {
 			continue
 		}
 		replacement := textImage(image)
-		if !image.Inline {
+		if !image.InTableRow && !image.InLink {
 			replacement = "\n\n" + replacement + "\n\n"
 		}
 		rewritten.WriteString(body[consumed:image.Start])
