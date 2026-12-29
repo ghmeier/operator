@@ -16,7 +16,7 @@ import (
 )
 
 func TestChecksReportWhetherAseIsInstalledAndCanListSessions(t *testing.T) {
-	list := [][]string{{"ase", "list"}}
+	list := [][]string{{"ase", "who", "--json"}}
 	tests := []struct {
 		name       string
 		installed  bool

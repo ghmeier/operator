@@ -80,7 +80,7 @@ func sessionChanges(previous, current plugin.Row) []plugin.Event {
 	}
 	return []plugin.Event{{
 		RowKey: row.Key(), Row: row, Kind: EventSessionBlocked,
-		Summary: row.Session.Name + ": waits for the user", Detail: "Session ID: " + row.Session.ID,
+		Summary: row.Session.Name + ": " + waitsFor(row.Session), Detail: "Session ID: " + row.Session.ID,
 	}}
 }
 
@@ -93,6 +93,20 @@ func fullStatus(session Session) string {
 		return "limited"
 	}
 	return string(session.Status)
+}
+
+func waitsFor(session Session) string {
+	if session.WaitingFor == "" {
+		return "waits for the user"
+	}
+	return "waits for the user: " + session.WaitingFor
+}
+
+func standingOf(session Session) string {
+	if session.Status == StatusBlocked {
+		return waitsFor(session)
+	}
+	return fullStatus(session)
 }
 
 func mentionsOf(session Session) []string {
@@ -118,7 +132,7 @@ func documentNames(session Session) []string {
 func viewSession(selection plugin.Selection) plugin.Effect {
 	session := selection.Row.(Row).Session
 	var facts []string
-	for _, fact := range []string{fullStatus(session), session.Repository, session.Branch, session.URL} {
+	for _, fact := range []string{standingOf(session), session.Repository, session.Branch, session.URL} {
 		if fact != "" {
 			facts = append(facts, fact)
 		}

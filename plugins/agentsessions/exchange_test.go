@@ -23,6 +23,10 @@ type fakeExchange struct {
 	listErr error
 	checks  []plugin.Check
 	program plugin.SetupProgram
+
+	questions map[string][]Question
+	replies   []string
+	fails     func()
 }
 
 func (exchange *fakeExchange) Available() bool        { return !exchange.missing }
@@ -40,6 +44,19 @@ func (exchange *fakeExchange) Answers() ([]Answer, error) { return exchange.answ
 func (exchange *fakeExchange) AnswerCommand() string      { return "exchange answer" }
 func (exchange *fakeExchange) Send(sessionID, message string) error {
 	exchange.sent[sessionID] = message
+	return nil
+}
+
+func (exchange *fakeExchange) Questions(sessionID string) ([]Question, error) {
+	return exchange.questions[sessionID], nil
+}
+func (exchange *fakeExchange) Answer(question Question, text string) error {
+	if fails := exchange.fails; fails != nil {
+		exchange.fails = nil
+		fails()
+		return errors.New("that question is no longer open")
+	}
+	exchange.replies = append(exchange.replies, question.Address+": "+text)
 	return nil
 }
 

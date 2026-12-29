@@ -29,6 +29,8 @@ type Exchange interface {
 	Send(sessionID, message string) error
 	Answers() ([]Answer, error)
 	AnswerCommand() string
+	Questions(sessionID string) ([]Question, error)
+	Answer(question Question, text string) error
 }
 
 var registeredExchange Exchange

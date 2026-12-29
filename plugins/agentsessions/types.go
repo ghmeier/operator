@@ -60,6 +60,7 @@ type Session struct {
 	Repository      string
 	Branch          string
 	Status          Status
+	WaitingFor      string
 	LastActive      time.Time
 	PullRequests    []PullRequestReference
 	WorksOn         []PullRequestReference

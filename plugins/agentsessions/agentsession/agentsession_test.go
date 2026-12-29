@@ -44,7 +44,7 @@ func TestSessionsReadsTheSessionsTheProgramLists(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(sessions, expected) {
 		t.Fatalf("sessions = %+v, %v", sessions, err)
 	}
-	if !slices.Equal((*runs)[0], []string{"ase", "list"}) {
+	if !slices.Equal((*runs)[0], []string{"ase", "who", "--json"}) {
 		t.Fatalf("ran %q", *runs)
 	}
 }
@@ -131,5 +131,25 @@ func TestAnAgentSaysWhenAseIsMissingOrTooOld(t *testing.T) {
 				t.Fatalf("error = %v, expected %v", err, test.expected)
 			}
 		})
+	}
+}
+
+func TestTheQuestionsOfASessionAreReadFromTheInboxAndAnsweredOnStandardInput(t *testing.T) {
+	const answer = "--help"
+	runs := programPrints(t, `{"messages": [{"address": "question:a", "from": {"session": "one"}, "text": "Allow Bash?"},
+		{"address": "question:b", "from": {"session": "two"}, "text": "Which size?", "detail": "For the desk",
+		"options": [{"label": "Small", "description": "Fits"}], "multiple": true, "free_text": true}]}`)
+
+	questions, listErr := exchange{}.Questions("two")
+	expected := agentsessions.Question{
+		Address: "question:b", Text: "Which size?", Detail: "For the desk", Options: []agentsessions.QuestionOption{{Label: "Small", Description: "Fits"}}, Multiple: true, FreeText: true,
+	}
+	answerErr := exchange{}.Answer(expected, answer)
+
+	if listErr != nil || !reflect.DeepEqual(questions, []agentsessions.Question{expected}) {
+		t.Errorf("questions = %+v, %v", questions, listErr)
+	}
+	if commands := [][]string{{"ase", "inbox", "--json"}, {"ase", "send", expected.Address, answer}}; answerErr != nil || !reflect.DeepEqual(*runs, commands) {
+		t.Errorf("ran %q, expected %q, %v", *runs, commands, answerErr)
 	}
 }

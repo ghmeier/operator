@@ -48,6 +48,7 @@ type listedSession struct {
 	Repository   string                               `json:"repository"`
 	Branch       string                               `json:"branch"`
 	Status       string                               `json:"status"`
+	WaitingFor   string                               `json:"waiting_for"`
 	LastActive   time.Time                            `json:"last_active"`
 	PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
 	WorksOn      []agentsessions.PullRequestReference `json:"works_on"`
@@ -66,14 +67,14 @@ func list() ([]listedSession, error) {
 	var listed struct {
 		Sessions []listedSession `json:"sessions"`
 	}
-	err := read(&listed, "list")
+	err := read(&listed, "who", "--json")
 	return listed.Sessions, err
 }
 
 func (listed listedSession) session() agentsessions.Session {
 	session := agentsessions.Session{
 		ID: listed.ID, Name: listed.Name, Repository: listed.Repository, Branch: listed.Branch, Directory: listed.Directory,
-		Status: statusOf(listed.Status), LastActive: listed.LastActive, LastReply: agentsessions.Reply(listed.LastReply),
+		Status: statusOf(listed.Status), WaitingFor: listed.WaitingFor, LastActive: listed.LastActive, LastReply: agentsessions.Reply(listed.LastReply),
 		PullRequests: listed.PullRequests, WorksOn: listed.WorksOn, Documents: listed.Documents, ClaimedBranches: listed.Claims,
 	}
 	if listed.UsageLimit != nil {
@@ -107,6 +108,32 @@ func statusOf(status string) agentsessions.Status {
 
 func (exchange) Send(sessionID, message string) error {
 	_, err := shell.RunWithInput(message, program, "send", "--from", mailbox, sessionID)
+	return err
+}
+
+func (exchange) Questions(sessionID string) ([]agentsessions.Question, error) {
+	var inbox struct {
+		Messages []struct {
+			agentsessions.Question
+			From struct {
+				Session string `json:"session"`
+			} `json:"from"`
+		} `json:"messages"`
+	}
+	if err := read(&inbox, "inbox", "--json"); err != nil {
+		return nil, err
+	}
+	var questions []agentsessions.Question
+	for _, message := range inbox.Messages {
+		if message.From.Session == sessionID {
+			questions = append(questions, message.Question)
+		}
+	}
+	return questions, nil
+}
+
+func (exchange) Answer(question agentsessions.Question, text string) error {
+	_, err := shell.RunWithInput(text, program, "send", question.Address)
 	return err
 }
 
