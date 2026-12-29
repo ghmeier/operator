@@ -92,13 +92,13 @@ Switch plugins on with `opr --setup`. Where one needs settings of its own, fill 
 | `pull_requests` | The pull request board. On by default. | `gh` |
 | `requests` | GitHub issues and Shortcut stories. `n` starts an agent session on one. | `gh`, or `short` for Shortcut |
 | `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan) |
-| `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, and `H` hands off one at its usage limit. | `claude` or `codex` |
+| `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, and `H` hands off one at its usage limit. | [`ase`](https://github.com/ghmeier/agent-session), and `claude` or `codex` |
 | `workflows` | CI runs, logs, and merge queues. `x` starts or reruns a workflow. | `gh` |
 | `events` | A searchable history of what changed on the boards. | |
 | `operator` | An agent that follows your pull requests and sessions (see below). | `claude` or `codex`, and `[mcp]` |
 
-With [`ase`](https://github.com/ghmeier/agent-session) on your `PATH`, `opr` uses it to message sessions, including those
-on your other devices.
+`opr` lists and messages Claude Code and Codex sessions through [`ase`](https://github.com/ghmeier/agent-session), including
+those on your other devices. A session shows once the `ase` plugin runs in it.
 
 ## Tools for agents
 

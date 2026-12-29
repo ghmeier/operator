@@ -24,7 +24,7 @@ type exchange struct{}
 func (exchange) SetupPrograms() []plugin.SetupProgram {
 	return []plugin.SetupProgram{{
 		Name:           program,
-		Purpose:        "messages your sessions, also those on your other devices",
+		Purpose:        "lists and messages your sessions, also those on your other devices",
 		Install:        "brew install --cask ghmeier/tap/ase, or download it from https://github.com/ghmeier/agent-session/releases",
 		InstallCommand: []string{"brew", "install", "--cask", "ghmeier/tap/ase"},
 		Update:         "brew upgrade --cask ghmeier/tap/ase, or the way you installed it",
@@ -40,32 +40,58 @@ func (exchange) Available() bool {
 	return err == nil
 }
 
-func (exchange) Sessions() ([]agentsessions.Session, error) {
+type listedSession struct {
+	ID           string                               `json:"id"`
+	Name         string                               `json:"name"`
+	Agent        string                               `json:"agent"`
+	Directory    string                               `json:"directory"`
+	Repository   string                               `json:"repository"`
+	Branch       string                               `json:"branch"`
+	Status       string                               `json:"status"`
+	LastActive   time.Time                            `json:"last_active"`
+	PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
+	WorksOn      []agentsessions.PullRequestReference `json:"works_on"`
+	Documents    []agentsessions.DocumentReference    `json:"documents"`
+	Claims       []agentsessions.BranchReference      `json:"claimed_branches"`
+	LastReply    struct {
+		Text string    `json:"text"`
+		At   time.Time `json:"at"`
+	} `json:"last_reply"`
+	UsageLimit *struct {
+		ResetsAt time.Time `json:"resets_at"`
+	} `json:"usage_limit"`
+}
+
+func list() ([]listedSession, error) {
 	var listed struct {
-		Sessions []struct {
-			ID           string                               `json:"id"`
-			Name         string                               `json:"name"`
-			Repository   string                               `json:"repository"`
-			Branch       string                               `json:"branch"`
-			Status       string                               `json:"status"`
-			LastActive   time.Time                            `json:"last_active"`
-			PullRequests []agentsessions.PullRequestReference `json:"pull_requests"`
-			Documents    []agentsessions.DocumentReference    `json:"documents"`
-			LastReply    struct {
-				Text string    `json:"text"`
-				At   time.Time `json:"at"`
-			} `json:"last_reply"`
-		} `json:"sessions"`
+		Sessions []listedSession `json:"sessions"`
 	}
-	if err := read(&listed, "list"); err != nil {
+	err := read(&listed, "list")
+	return listed.Sessions, err
+}
+
+func (listed listedSession) session() agentsessions.Session {
+	session := agentsessions.Session{
+		ID: listed.ID, Name: listed.Name, Repository: listed.Repository, Branch: listed.Branch, Directory: listed.Directory,
+		Status: statusOf(listed.Status), LastActive: listed.LastActive, LastReply: agentsessions.Reply(listed.LastReply),
+		PullRequests: listed.PullRequests, WorksOn: listed.WorksOn, Documents: listed.Documents, ClaimedBranches: listed.Claims,
+	}
+	if listed.UsageLimit != nil {
+		session.Limited, session.LimitedUntil = true, listed.UsageLimit.ResetsAt
+	}
+	return session
+}
+
+func (exchange) Sessions() ([]agentsessions.Session, error) {
+	listed, err := list()
+	if err != nil {
 		return nil, err
 	}
-	sessions := make([]agentsessions.Session, len(listed.Sessions))
-	for index, session := range listed.Sessions {
-		sessions[index] = agentsessions.Session{
-			ID: session.ID, Name: session.Name, Repository: session.Repository, Branch: session.Branch,
-			Status: statusOf(session.Status), LastActive: session.LastActive, LastReply: agentsessions.Reply(session.LastReply),
-			PullRequests: session.PullRequests, WorksOn: session.PullRequests, Documents: session.Documents,
+	sessions := make([]agentsessions.Session, len(listed))
+	for index, entry := range listed {
+		sessions[index] = entry.session()
+		if entry.Directory == "" {
+			sessions[index].WorksOn = entry.PullRequests
 		}
 	}
 	return sessions, nil

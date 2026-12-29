@@ -17,6 +17,11 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 	}) {
 		return true
 	}
+	if slices.ContainsFunc(session.ClaimedBranches, func(claimed BranchReference) bool {
+		return claimed.Branch == pullRequest.HeadBranch && repositoryname.Same(claimed.Repository, repository)
+	}) {
+		return true
+	}
 	name := pullRequestSessionName(pullRequest)
 	onHeadBranch := session.Branch != "" && session.Branch == pullRequest.HeadBranch
 	namedForIt := session.Name == name || session.Name == handOffSessionName(name, session.Provider)

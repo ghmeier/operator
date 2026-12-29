@@ -30,7 +30,6 @@ type configurationValidator interface {
 
 type ProviderSettings struct {
 	Command       []string
-	RelayModel    string
 	ToolServerURL string
 }
 
@@ -234,9 +233,11 @@ func (combined combinedProvider) matchableSessions() ([]Session, error) {
 type sourceFailures []error
 
 func (failures sourceFailures) Error() string {
-	messages := make([]string, len(failures))
-	for index, failure := range failures {
-		messages[index] = ui.FirstLine(failure)
+	var messages []string
+	for _, failure := range failures {
+		if message := ui.FirstLine(failure); !slices.Contains(messages, message) {
+			messages = append(messages, message)
+		}
 	}
 	return strings.Join(messages, "; ")
 }

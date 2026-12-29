@@ -486,17 +486,15 @@ provider = "github"
 # [agent_sessions]
 # Where sessions come from, in order: every listed provider's sessions show on the boards, a message
 # goes to the provider of its session, and start_session starts a session with the first one.
-# "claude", "codex", and "external" are supported; each uses the login of its own program. A message to a Codex
-# session is queued until that session is next open in a terminal. Leave it out to use every supported
-# provider whose program is installed. The older single-name key, provider = "claude", still works
+# "claude", "codex", and "external" are supported. The sessions of Claude Code and Codex are listed and messaged
+# through ase (https://github.com/ghmeier/agent-session), so they need it and its plugin. A message to an idle Codex
+# session is read with your next prompt there. Leave it out to use every supported provider whose program is installed. The older single-name key, provider = "claude", still works
 # but cannot be set together with providers.
 # providers = ["claude", "codex"]
 # A third provider, "external", is a program of your own that lists sessions, sends them messages, and
 # starts them; docs/connecting-an-agent.md in operator's repository describes what it must do. Setting
 # command adds it to the default providers.
 # command = ["~/bin/agents"]
-# Model that relays each message to a session. A small model keeps a send to a few seconds.
-# relay_model = "haiku"
 # The command that opens a new terminal window or tab for a session that the start_session tool starts.
 # operator adds the session's command line at the end and replaces {directory} in any argument with the
 # session's checkout. The command must return once the window or tab is open, not run until the

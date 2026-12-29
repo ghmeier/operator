@@ -24,7 +24,7 @@ func TestChecksReportWhetherAseIsInstalledAndCanListSessions(t *testing.T) {
 		severities []plugin.Severity
 		runs       [][]string
 	}{
-		{"missing", false, nil, []plugin.Severity{plugin.Suggestion}, nil},
+		{"missing", false, nil, []plugin.Severity{plugin.Warning}, nil},
 		{"working", true, nil, []plugin.Severity{plugin.Passed, plugin.Passed}, list},
 		{"failing", true, errors.New("the node is broken"), []plugin.Severity{plugin.Passed, plugin.Warning}, list},
 	}

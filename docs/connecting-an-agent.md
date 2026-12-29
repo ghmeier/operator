@@ -1,6 +1,6 @@
 # Connecting an agent
 
-`opr` shows Claude Code and Codex sessions by default. To use any other agent, write a small program that knows
+`opr` shows Claude Code and Codex sessions by default, through [`ase`](https://github.com/ghmeier/agent-session). To use any other agent, write a small program that knows
 about it and name that program in `[agent_sessions] command`. `opr` itself does not change, and the sessions of
 your agent show next to those of the other providers.
 
