@@ -128,9 +128,9 @@ func TestReleaseDeletesEveryTransmittedImageOnce(t *testing.T) {
 	gallery.Release()
 	gallery.Release()
 
-	expected := "\x1b_Ga=d,d=I,i=1,q=2\x1b\\\x1b_Ga=d,d=I,i=2,q=2\x1b\\"
-	if terminal.String() != expected {
-		t.Fatalf("terminal = %q, expected %q", terminal.String(), expected)
+	first, second := "\x1b_Ga=d,d=I,i=1,q=2\x1b\\", "\x1b_Ga=d,d=I,i=2,q=2\x1b\\"
+	if deletions := terminal.String(); deletions != first+second && deletions != second+first {
+		t.Fatalf("terminal = %q, expected %q and %q in either order", deletions, first, second)
 	}
 }
 

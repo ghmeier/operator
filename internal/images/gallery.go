@@ -293,10 +293,11 @@ func (gallery *Gallery) picture(address string) (entry, bool) {
 
 func (gallery *Gallery) placeholderRows(address, path string, columns, rows int) []string {
 	imageID, placementID := gallery.place(address, path, cellDimensions{columns: columns, rows: rows})
+	colors := fmt.Sprintf("\x1b[38;2;%sm\x1b[58;2;%sm", idColor(imageID), idColor(placementID))
 	lines := make([]string, rows)
 	for row := range lines {
 		var line strings.Builder
-		fmt.Fprintf(&line, "\x1b[38;2;%sm\x1b[58;2;%sm", idColor(imageID), idColor(placementID))
+		line.WriteString(colors)
 		for column := range columns {
 			line.WriteRune(ui.ImagePlaceholder)
 			line.WriteRune(diacritics[row])
@@ -334,8 +335,8 @@ func idColor(id uint32) string {
 func (gallery *Gallery) Release() {
 	gallery.mutex.Lock()
 	defer gallery.mutex.Unlock()
-	for index := range len(gallery.sent) {
-		_, _ = fmt.Fprintf(gallery.output, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", index+1)
+	for _, image := range gallery.sent {
+		_, _ = fmt.Fprintf(gallery.output, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", image.id)
 	}
 	clear(gallery.sent)
 }
