@@ -20,8 +20,9 @@ const (
 )
 
 var (
-	transmissionPattern = regexp.MustCompile(`i=(\d+),f=100,t=f,c=(\d+),r=(\d+)`)
-	drawnRunPattern     = regexp.MustCompile("\x1b\\[38;2;0;0;(\\d+)m(" + string(ui.ImagePlaceholder) + "[^\x1b]*)\x1b\\[39m")
+	transmissionPattern = regexp.MustCompile(`a=t,i=(\d+),`)
+	placementPattern    = regexp.MustCompile(`a=p,U=1,i=(\d+),p=(\d+),c=(\d+),r=(\d+),`)
+	drawnRunPattern     = regexp.MustCompile("\x1b\\[38;2;0;0;(\\d+)m\x1b\\[58;2;0;0;(\\d+)m(" + string(ui.ImagePlaceholder) + "[^\x1b]*)\x1b\\[39m\x1b\\[59m")
 )
 
 func picturesOf(t *testing.T, width, height int) func(string) ([]byte, error) {
@@ -34,16 +35,17 @@ func drawnCells(lines []string) map[string][]int {
 	cells := map[string][]int{}
 	for _, line := range lines {
 		for _, match := range drawnRunPattern.FindAllStringSubmatch(line, -1) {
-			cells[match[1]] = append(cells[match[1]], strings.Count(match[2], string(ui.ImagePlaceholder)))
+			selected := match[1] + "/" + match[2]
+			cells[selected] = append(cells[selected], strings.Count(match[3], string(ui.ImagePlaceholder)))
 		}
 	}
 	return cells
 }
 
-func linesDrawing(lines []string, id string) []int {
+func linesDrawing(lines []string, selected string) []int {
 	var indexes []int
 	for index, line := range lines {
-		if _, drawn := drawnCells([]string{line})[id]; drawn {
+		if _, drawn := drawnCells([]string{line})[selected]; drawn {
 			indexes = append(indexes, index)
 		}
 	}
@@ -52,16 +54,20 @@ func linesDrawing(lines []string, id string) []int {
 
 func assertDrawnAtTransmittedSizes(t *testing.T, name string, lines []string, terminal string, images, width int) {
 	t.Helper()
-	transmissions := transmissionPattern.FindAllStringSubmatch(terminal, -1)
-	if len(transmissions) != images {
+	if transmissions := transmissionPattern.FindAllString(terminal, -1); len(transmissions) != images {
 		t.Errorf("%s: transmissions = %d, expected %d", name, len(transmissions), images)
 	}
+	placements := placementPattern.FindAllStringSubmatch(terminal, -1)
+	if len(placements) != images {
+		t.Errorf("%s: placements = %d, expected %d", name, len(placements), images)
+	}
 	cells := drawnCells(lines)
-	for _, transmission := range transmissions {
-		columns, _ := strconv.Atoi(transmission[2])
-		rows, _ := strconv.Atoi(transmission[3])
-		if !slices.Equal(cells[transmission[1]], slices.Repeat([]int{columns}, rows)) {
-			t.Errorf("%s: image %s is drawn as %v, expected %d rows of %d", name, transmission[1], cells[transmission[1]], rows, columns)
+	for _, placement := range placements {
+		selected := placement[1] + "/" + placement[2]
+		columns, _ := strconv.Atoi(placement[3])
+		rows, _ := strconv.Atoi(placement[4])
+		if !slices.Equal(cells[selected], slices.Repeat([]int{columns}, rows)) {
+			t.Errorf("%s: placement %s is drawn as %v, expected %d rows of %d", name, selected, cells[selected], rows, columns)
 		}
 	}
 	for _, line := range lines {
@@ -120,7 +126,7 @@ func TestRenderDrawsImagesSideBySideInATableRow(t *testing.T) {
 
 	lines := gallery.Render(body, 100)
 
-	first, second := linesDrawing(lines, "1"), linesDrawing(lines, "2")
+	first, second := linesDrawing(lines, "1/1"), linesDrawing(lines, "2/1")
 	if len(first) == 0 || !slices.Equal(first, second) {
 		t.Fatalf("first image on lines %v, second on %v", first, second)
 	}
@@ -133,7 +139,7 @@ func TestRenderLeavesOneEmptyLineBelowATableRowWithAnImage(t *testing.T) {
 
 	lines := gallery.Render(body, 100)
 
-	first, second := linesDrawing(lines, "1"), linesDrawing(lines, "2")
+	first, second := linesDrawing(lines, "1/1"), linesDrawing(lines, "2/1")
 	if len(first) == 0 || len(second) == 0 || second[0] != first[len(first)-1]+2 {
 		t.Fatalf("first image on lines %v, second on %v", first, second)
 	}
@@ -168,7 +174,7 @@ func TestRenderKeepsTheQuoteBarBesideEveryLineOfAQuotedTable(t *testing.T) {
 	lines := gallery.Render(body, 100)
 
 	assertDrawnAtTransmittedSizes(t, "quoted", lines, terminal.String(), 1, 100)
-	for _, index := range linesDrawing(lines, "1") {
+	for _, index := range linesDrawing(lines, "1/1") {
 		if plain := ansi.Strip(lines[index]); !strings.HasPrefix(strings.TrimLeft(plain, " "), quoteBar) || strings.Count(plain, quoteBar) != 2 {
 			t.Fatalf("line %d lacks the quote bar or the column separator: %q", index, plain)
 		}
@@ -183,8 +189,8 @@ func TestRenderContinuesWrappedTextBesideATableImage(t *testing.T) {
 	lines := gallery.Render(body, 100)
 
 	last := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(ansi.Strip(line), "lastword") })
-	if !slices.Contains(linesDrawing(lines, "1"), last) {
-		t.Fatalf("the text ends on line %d, the image is on %v", last, linesDrawing(lines, "1"))
+	if !slices.Contains(linesDrawing(lines, "1/1"), last) {
+		t.Fatalf("the text ends on line %d, the image is on %v", last, linesDrawing(lines, "1/1"))
 	}
 }
 

@@ -136,6 +136,14 @@ func main() {
 		host.EnableImages(output)
 		stopServingTools := model.ServeTools()
 		options := []tea.ProgramOption{tea.WithOutput(output), tea.WithAltScreen(), tea.WithMouseCellMotion()}
+		// kitty keeps the alternate screen's images apart, so they can only be deleted before Bubble Tea leaves it.
+		options = append(options, tea.WithFilter(func(_ tea.Model, message tea.Msg) tea.Msg {
+			switch message.(type) {
+			case tea.QuitMsg, tea.InterruptMsg:
+				host.Images().Release()
+			}
+			return message
+		}))
 		if term.IsTerminal(int(os.Stdin.Fd())) {
 			options = append(options, tea.WithInput(terminalinput.NewReader(os.Stdin)))
 		}

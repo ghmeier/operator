@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/png"
@@ -64,9 +65,10 @@ func TestRenderTransmitsTheImageOnceAndDrawsPlaceholderRows(t *testing.T) {
 	first := gallery.Render(body, 80)
 	gallery.Render(body, 80)
 
-	expectedTransmission := "\x1b_Ga=T,U=1,i=1,f=100,t=f,c=3,r=3,q=2;" + base64.StdEncoding.EncodeToString([]byte(path)) + "\x1b\\"
-	if terminal.String() != expectedTransmission {
-		t.Fatalf("terminal = %q, expected %q", terminal.String(), expectedTransmission)
+	expectedSequences := "\x1b_Ga=t,i=1,f=100,t=f,q=2;" + base64.StdEncoding.EncodeToString([]byte(path)) + "\x1b\\" +
+		"\x1b_Ga=p,U=1,i=1,p=1,c=3,r=3,q=2\x1b\\"
+	if terminal.String() != expectedSequences {
+		t.Fatalf("terminal = %q, expected %q", terminal.String(), expectedSequences)
 	}
 	var rows []string
 	for _, line := range first {
@@ -76,9 +78,9 @@ func TestRenderTransmitsTheImageOnceAndDrawsPlaceholderRows(t *testing.T) {
 	}
 	p := string(ui.ImagePlaceholder)
 	expectedRows := []string{
-		"  \x1b[38;2;0;0;1m" + p + "\u0305\u0305" + p + "\u0305\u030d" + p + "\u0305\u030e\x1b[39m",
-		"  \x1b[38;2;0;0;1m" + p + "\u030d\u0305" + p + "\u030d\u030d" + p + "\u030d\u030e\x1b[39m",
-		"  \x1b[38;2;0;0;1m" + p + "\u030e\u0305" + p + "\u030e\u030d" + p + "\u030e\u030e\x1b[39m",
+		"  \x1b[38;2;0;0;1m\x1b[58;2;0;0;1m" + p + "\u0305\u0305" + p + "\u0305\u030d" + p + "\u0305\u030e\x1b[39m\x1b[59m",
+		"  \x1b[38;2;0;0;1m\x1b[58;2;0;0;1m" + p + "\u030d\u0305" + p + "\u030d\u030d" + p + "\u030d\u030e\x1b[39m\x1b[59m",
+		"  \x1b[38;2;0;0;1m\x1b[58;2;0;0;1m" + p + "\u030e\u0305" + p + "\u030e\u030d" + p + "\u030e\u030e\x1b[39m\x1b[59m",
 	}
 	if strings.Join(rows, "\n") != strings.Join(expectedRows, "\n") {
 		t.Fatalf("rows = %q, expected %q", rows, expectedRows)
@@ -93,16 +95,42 @@ func TestRenderTransmitsTheImageOnceAndDrawsPlaceholderRows(t *testing.T) {
 func TestRenderGivesEachWidthItsOwnPlacement(t *testing.T) {
 	gallery, terminal, _ := enabledGallery(t)
 	body := "![wide](" + pictureAddress + ")"
-	loaded(t, gallery, []string{body}, func(string) ([]byte, error) { return encodedPicture(t, 600, 100), nil })
+	loaded(t, gallery, []string{body}, picturesOf(t, 600, 100))
+	wideColumns, wideRows := cellSize(600, 100, 0, 120)
+	narrowColumns, narrowRows := cellSize(600, 100, 0, 40)
 
-	gallery.Render(body, 120)
-	gallery.Render(body, 40)
+	wide := drawnCells(gallery.Render(body, 120))
+	narrow := drawnCells(gallery.Render(body, 40))
 
-	if transmissions := strings.Count(terminal.String(), "a=T,U=1"); transmissions != 2 {
+	if transmissions := strings.Count(terminal.String(), "a=t,"); transmissions != 1 {
 		t.Fatalf("transmissions = %d in %q", transmissions, terminal.String())
 	}
-	if !strings.Contains(terminal.String(), "i=1,") || !strings.Contains(terminal.String(), "i=2,") {
-		t.Fatalf("terminal = %q", terminal.String())
+	for _, expected := range []string{
+		fmt.Sprintf("a=p,U=1,i=1,p=1,c=%d,r=%d,", wideColumns, wideRows),
+		fmt.Sprintf("a=p,U=1,i=1,p=2,c=%d,r=%d,", narrowColumns, narrowRows),
+	} {
+		if !strings.Contains(terminal.String(), expected) {
+			t.Fatalf("terminal = %q, expected %q", terminal.String(), expected)
+		}
+	}
+	if !slices.Equal(wide["1/1"], slices.Repeat([]int{wideColumns}, wideRows)) || !slices.Equal(narrow["1/2"], slices.Repeat([]int{narrowColumns}, narrowRows)) {
+		t.Fatalf("wide = %v, narrow = %v", wide, narrow)
+	}
+}
+
+func TestReleaseDeletesEveryTransmittedImageOnce(t *testing.T) {
+	gallery, terminal, _ := enabledGallery(t)
+	body := "![one](" + firstAddress + ")\n\n![two](" + secondAddress + ")"
+	loaded(t, gallery, []string{body}, picturesOf(t, 300, 200))
+	gallery.Render(body, 80)
+	terminal.Reset()
+
+	gallery.Release()
+	gallery.Release()
+
+	first, second := "\x1b_Ga=d,d=I,i=1,q=2\x1b\\", "\x1b_Ga=d,d=I,i=2,q=2\x1b\\"
+	if deletions := terminal.String(); deletions != first+second && deletions != second+first {
+		t.Fatalf("terminal = %q, expected %q and %q in either order", deletions, first, second)
 	}
 }
 
