@@ -44,10 +44,14 @@ type entry struct {
 	height int
 }
 
-type placement struct {
-	address string
+type cellDimensions struct {
 	columns int
 	rows    int
+}
+
+type terminalImage struct {
+	id         uint32
+	placements map[cellDimensions]uint32
 }
 
 type Gallery struct {
@@ -55,11 +59,11 @@ type Gallery struct {
 	output    io.Writer
 	directory string
 	entries   map[string]*entry
-	ids       map[placement]uint32
+	sent      map[string]*terminalImage
 }
 
 func New() *Gallery {
-	return &Gallery{entries: map[string]*entry{}, ids: map[placement]uint32{}}
+	return &Gallery{entries: map[string]*entry{}, sent: map[string]*terminalImage{}}
 }
 
 func (gallery *Gallery) Enable(output io.Writer, cacheDirectory string) error {
@@ -288,30 +292,50 @@ func (gallery *Gallery) picture(address string) (entry, bool) {
 }
 
 func (gallery *Gallery) placeholderRows(address, path string, columns, rows int) []string {
-	gallery.mutex.Lock()
-	key := placement{address: address, columns: columns, rows: rows}
-	id, sent := gallery.ids[key]
-	if !sent {
-		id = uint32(len(gallery.ids) + 1)
-		gallery.ids[key] = id
-	}
-	output := gallery.output
-	gallery.mutex.Unlock()
-	if !sent {
-		encodedPath := base64.StdEncoding.EncodeToString([]byte(path))
-		_, _ = fmt.Fprintf(output, "\x1b_Ga=T,U=1,i=%d,f=100,t=f,c=%d,r=%d,q=2;%s\x1b\\", id, columns, rows, encodedPath)
-	}
+	imageID, placementID := gallery.place(address, path, cellDimensions{columns: columns, rows: rows})
 	lines := make([]string, rows)
 	for row := range lines {
 		var line strings.Builder
-		fmt.Fprintf(&line, "\x1b[38;2;%d;%d;%dm", id>>16&0xff, id>>8&0xff, id&0xff)
+		fmt.Fprintf(&line, "\x1b[38;2;%sm\x1b[58;2;%sm", idColor(imageID), idColor(placementID))
 		for column := range columns {
 			line.WriteRune(ui.ImagePlaceholder)
 			line.WriteRune(diacritics[row])
 			line.WriteRune(diacritics[column])
 		}
-		line.WriteString("\x1b[39m")
+		line.WriteString("\x1b[39m\x1b[59m")
 		lines[row] = line.String()
 	}
 	return lines
+}
+
+func (gallery *Gallery) place(address, path string, size cellDimensions) (imageID, placementID uint32) {
+	gallery.mutex.Lock()
+	defer gallery.mutex.Unlock()
+	image, transmitted := gallery.sent[address]
+	if !transmitted {
+		image = &terminalImage{id: uint32(len(gallery.sent) + 1), placements: map[cellDimensions]uint32{}}
+		gallery.sent[address] = image
+		encodedPath := base64.StdEncoding.EncodeToString([]byte(path))
+		_, _ = fmt.Fprintf(gallery.output, "\x1b_Ga=t,i=%d,f=100,t=f,q=2;%s\x1b\\", image.id, encodedPath)
+	}
+	placementID, placed := image.placements[size]
+	if !placed {
+		placementID = uint32(len(image.placements) + 1)
+		image.placements[size] = placementID
+		_, _ = fmt.Fprintf(gallery.output, "\x1b_Ga=p,U=1,i=%d,p=%d,c=%d,r=%d,q=2\x1b\\", image.id, placementID, size.columns, size.rows)
+	}
+	return image.id, placementID
+}
+
+func idColor(id uint32) string {
+	return fmt.Sprintf("%d;%d;%d", id>>16&0xff, id>>8&0xff, id&0xff)
+}
+
+func (gallery *Gallery) Release() {
+	gallery.mutex.Lock()
+	defer gallery.mutex.Unlock()
+	for index := range len(gallery.sent) {
+		_, _ = fmt.Fprintf(gallery.output, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", index+1)
+	}
+	clear(gallery.sent)
 }

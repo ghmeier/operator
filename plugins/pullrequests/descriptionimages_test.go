@@ -35,7 +35,7 @@ func TestDescriptionDrawsAnImageInTheDescriptionAndInAComment(t *testing.T) {
 	if strings.Count(shown, string(ui.ImagePlaceholder)) == 0 || strings.Contains(shown, "screenshot") || strings.Contains(shown, "again") {
 		t.Fatalf("the images were not drawn in place of their text:\n%s", view(model))
 	}
-	if !strings.Contains(terminal.String(), "a=T,U=1") {
+	if !strings.Contains(terminal.String(), "a=t,") {
 		t.Fatalf("nothing was transmitted to the terminal: %q", terminal.String())
 	}
 	if provider.pictureFetches[attachmentAddress] != 1 {
