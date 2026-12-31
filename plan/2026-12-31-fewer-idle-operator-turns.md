@@ -1,6 +1,6 @@
 ---
 title: Fewer idle operator turns
-status: draft
+status: active
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
@@ -34,8 +34,9 @@ Measured on the operator's conversation from 2026-12-28 to 2026-12-31, 1,542 tur
 - A turn is idle when it finished, the user did not start it, it called no tools, and its reply starts with "Nothing to
   do", which the fixed instructions prescribe. Both conditions are needed, because 102 turns without a tool call told
   the user something.
-- "Your latest turns" lists the newest 5 turns that are not idle, looking back over at most 50 turns. Failed turns are
-  never idle. The conversation with the user is unchanged.
+- Idle turns are skipped wherever the prompt lists history: "Your latest turns" and the histories of pull requests and
+  sessions, where they would otherwise take one of the limited places. Each search asks for 50 more events than it
+  needs, to make up for the ones it skips. Failed turns are never idle. The conversation with the user is unchanged.
 - An idle turn still counts as a finished turn wherever the code asks whether a later turn finished.
 - Idle turns stay in the event history and on the Operator board.
 
@@ -58,7 +59,7 @@ The two are independent and can run at the same time.
 - **Branch:** `skip-idle-turns` (from `main`)
 - **Scope:** "Idle turns are left out of the latest turns".
 - **Key files:** `plugins/operator/recall.go`, `plugins/operator/turn.go`
-- **Follow:** `historyReader.turns` and `pastTurns`
+- **Follow:** `historyReader.newest` and `historyReader.limitFor`, which every history list goes through
 - **Tests:** After one turn that acted and six idle ones, the prompt lists the one that acted and none of the idle ones. A
   turn without tool calls that told the user something is listed.
 - **Done when:** A prompt built from a copy of the real events database lists five turns that say something.
