@@ -46,7 +46,7 @@ type turnDocument struct {
 }
 
 func isIdle(event plugin.Event) bool {
-	if event.Kind != eventTurn || event.Actor == agentsessions.ActorPerson || !strings.HasPrefix(strings.TrimSpace(event.Detail), idleReply) {
+	if event.Kind != eventTurn || event.Actor == agentsessions.ActorPerson || !strings.HasPrefix(event.Detail, idleReply) {
 		return false
 	}
 	var document turnDocument
