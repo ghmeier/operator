@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/ghmeier/operator/internal/config/configtest"
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/plugin/plugintest"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/pullrequests/pullrequeststest"
 )
@@ -477,7 +479,7 @@ func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheOperator(t *testing.T) {
 
 func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) {
 	live := startOperator(t, "")
-	text, _ := live.addTodo("Answer the question", "First wording.")
+	text, _ := live.client.Call(t, "add_todo", map[string]any{"title": "Answer the question", "detail": "First wording.", "assignee": assignedToOperator, "pull_request": live.signIn.URL})
 	id := addedTodoID(t, text)
 
 	text, failed := live.client.Call(t, "add_todo", map[string]any{"id": id, "title": "Answer the question today", "detail": "Second wording."})
@@ -488,11 +490,15 @@ func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) 
 	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Answer the question today")
+	if row := lineContaining(t, live.observed.Screen(), "Answer the question today"); !strings.Contains(row, assignedToOperator) || !strings.Contains(row, live.signIn.Label()) {
+		t.Errorf("the update lost the assignee or the pull request: %q", row)
+	}
 	if screen := live.observed.Screen(); strings.Count(screen, "Answer the question") != 1 {
 		t.Fatalf("screen = %s", screen)
 	}
 	live.press("enter")
 	live.waitFor("Second wording.")
+	live.waitFor(live.signIn.URL)
 }
 
 func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
@@ -500,12 +506,19 @@ func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 	t.Run("earlier run", func(t *testing.T) {
 		first := startOperatorSavingTodosIn(t, stateHome, "", nil)
 		first.addTodo("Turn off the feature flag", "After the release.")
+		first.client.Call(t, "add_todo", map[string]any{"title": "Hold the merge", "detail": "Until Monday.", "assignee": assignedToOperator})
 	})
 
 	second := startOperatorSavingTodosIn(t, stateHome, "", nil)
 	second.showOperator()
 
 	second.waitFor("Turn off the feature flag")
+	second.waitFor("Hold the merge")
+	for title, assigned := range map[string]string{"Turn off the feature flag": agentsessions.ActorPerson, "Hold the merge": assignedToOperator} {
+		if row := lineContaining(t, second.observed.Screen(), title); !strings.Contains(row, assigned) {
+			t.Errorf("%q is not assigned to %s: %q", title, assigned, row)
+		}
+	}
 	second.showPullRequests()
 	second.waitFor(todoMark)
 }
@@ -530,6 +543,50 @@ func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOpe
 	}
 }
 
+type fakeSessions []agentsessions.Session
+
+func (sessions fakeSessions) Sessions() ([]agentsessions.Session, error) { return sessions, nil }
+
+func (fakeSessions) Send(agentsessions.Session, string) error { return nil }
+
+func (fakeSessions) StartCommand(string, string) []string { return nil }
+
+var listedSession = agentsessions.Session{Provider: "fake_sessions", ID: "abc", Name: "storefront-fix", Status: agentsessions.StatusIdle}
+
+var registerFakeSessions = sync.OnceFunc(func() {
+	agentsessions.RegisterProvider(listedSession.Provider, func(agentsessions.ProviderSettings) (agentsessions.Provider, error) {
+		return fakeSessions{listedSession}, nil
+	})
+})
+
+func TestATodoAssignedToASessionIsNamedForItBelowTheUsersAndRemovingItIsNotReportedAsWorkDone(t *testing.T) {
+	registerFakeSessions()
+	live := startOperatorWithPlugins(t, "[agent_sessions]\nproviders = [\""+listedSession.Provider+"\"]\n", []string{agentsessions.BoardName})
+	live.addTodo("Run the backfill", "After the deploy.")
+	eventually(t, "the session was never listed", func() bool {
+		_, failed := live.client.Call(t, "add_todo", map[string]any{"title": "Rebase the branch", "detail": "Onto main.", "assignee": listedSession.ID})
+		return !failed
+	})
+	live.showOperator()
+	live.focusTodos()
+	live.waitFor("Rebase the branch")
+	screen := live.observed.Screen()
+	if row := lineContaining(t, screen, "Rebase the branch"); !strings.Contains(row, listedSession.Name) {
+		t.Errorf("the row does not name the session: %q", row)
+	}
+	if strings.Index(screen, "Run the backfill") > strings.Index(screen, "Rebase the branch") {
+		t.Errorf("the user's to-do is not first:\n%s", screen)
+	}
+
+	live.press("down")
+	live.press("x")
+
+	done := live.waitForEvent(eventTodoDone)
+	if !strings.Contains(done.Summary, "not reported as done") || !strings.Contains(done.Summary, "session "+listedSession.Name) {
+		t.Fatalf("summary = %q", done.Summary)
+	}
+}
+
 func TestEnterOnATodoShowsItsDetailAndItsPullRequest(t *testing.T) {
 	live := startOperator(t, "")
 	live.addTodo("Decide on the retarget", "Retarget it onto the release branch, or keep it on main?")
@@ -541,17 +598,22 @@ func TestEnterOnATodoShowsItsDetailAndItsPullRequest(t *testing.T) {
 
 	live.waitFor("keep it on main?")
 	live.waitFor(live.signIn.URL)
+	live.waitFor("Assigned to " + agentsessions.ActorPerson)
 	live.waitFor("Raised at")
 }
 
 func TestWOnAPullRequestShowsEveryTodoOfItAndIsNotOfferedWithoutOne(t *testing.T) {
 	live := startOperator(t, "")
+	live.client.Call(t, "add_todo", map[string]any{"title": "Hold the merge", "detail": "Until Monday.", "assignee": assignedToOperator, "pull_request": live.signIn.URL})
 	live.press("w")
 	live.showOperator()
 	if screen := live.observed.Screen(); strings.Contains(screen, "operator to-dos") || strings.Contains(screen, live.signIn.URL) {
 		t.Fatalf("screen = %s", screen)
 	}
 	live.showPullRequests()
+	if screen := live.observed.Screen(); strings.Contains(screen, todoMark) {
+		t.Fatalf("the operator's to-do marks its pull request:\n%s", screen)
+	}
 	live.addTodo("Run the backfill", "Run it after the deploy.")
 	live.addTodo("Check the dashboards", "Look at the error rate for an hour.")
 	live.waitFor(todoMark)
@@ -580,17 +642,21 @@ func TestMessageOperatorKeyOnATodoOpensTheEditorWithTheTodoAndItsPullRequest(t *
 	}
 }
 
-func TestAddTodoForAPullRequestNotOnTheBoardIsAToolError(t *testing.T) {
-	live := startOperator(t, "")
+func TestAddTodoNamingAnUnknownPullRequestOrSessionIsAToolError(t *testing.T) {
+	for field, unknown := range map[string]string{"pull_request": "https://example.test/pull/99", "assignee": "no-such-session"} {
+		t.Run(field, func(t *testing.T) {
+			live := startOperator(t, "")
 
-	text, failed := live.client.Call(t, "add_todo", map[string]any{"title": "Look at it", "detail": "Details.", "pull_request": "https://example.test/pull/99"})
+			text, failed := live.client.Call(t, "add_todo", map[string]any{"title": "Look at it", "detail": "Details.", field: unknown})
 
-	if !failed || !strings.Contains(text, "https://example.test/pull/99") {
-		t.Fatalf("text = %q, failed = %v", text, failed)
-	}
-	live.showOperator()
-	if strings.Contains(live.observed.Screen(), "Look at it") {
-		t.Fatalf("screen = %s", live.observed.Screen())
+			if !failed || !strings.Contains(text, unknown) {
+				t.Fatalf("text = %q, failed = %v", text, failed)
+			}
+			live.showOperator()
+			if strings.Contains(live.observed.Screen(), "Look at it") {
+				t.Fatalf("screen = %s", live.observed.Screen())
+			}
+		})
 	}
 }
 

@@ -385,7 +385,7 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 func TestPromptSaysHowManyEventsWereDropped(t *testing.T) {
 	fixture := newHarness(t, 30)
 
-	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 5, nil)
+	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 5, nil, nil)
 
 	if !strings.Contains(prompt, "5 older events were dropped") {
 		t.Fatalf("prompt = %q", prompt)
@@ -399,7 +399,7 @@ func TestPromptGivesTheDateOfAnEventFromAnotherDayOnly(t *testing.T) {
 	earlier := replyEvent("a reply from the day before.")
 	earlier.Time = fixture.start.Add(-24 * time.Hour)
 
-	prompt := promptFor(fixture.start, []plugin.Event{sameDay, earlier}, nil, 0, nil)
+	prompt := promptFor(fixture.start, []plugin.Event{sameDay, earlier}, nil, 0, nil, nil)
 
 	if expected := sameDay.Time.Local().Format("15:04:05") + " " + sameDay.Kind; !strings.Contains(prompt, "\n"+expected) {
 		t.Fatalf("prompt lacks the time alone for the same-day event %q:\n%s", expected, prompt)
@@ -409,16 +409,20 @@ func TestPromptGivesTheDateOfAnEventFromAnotherDayOnly(t *testing.T) {
 	}
 }
 
-func TestPromptListsTheOpenTodosWithTheirIdAndPullRequestLabel(t *testing.T) {
+func TestPromptListsTheOpenTodosWithTheirAssigneeLabelAndDetail(t *testing.T) {
 	fixture := newHarness(t, 30)
-	onPullRequest := todo{ID: "t7", Title: "Answer the question on the sign-in form", Label: "storefront #1"}
-	onNothing := todo{ID: "t8", Title: "Check the deploy window"}
+	forUser := todo{ID: "t7", Title: "Answer the question on the sign-in form", Label: "storefront #1", Detail: "Which field comes first?\nReply on the pull request."}
+	forOperator := todo{ID: "t8", Title: "Hold auto-merge", Assignee: assignee{Kind: assignedToOperator}}
+	forLive := todo{ID: "t9", Title: "Rebase", Assignee: assignee{Kind: assignedToSession, SessionID: "abc", SessionName: "storefront-1"}}
+	forEnded := todo{ID: "t10", Title: "Fix the test", Assignee: assignee{Kind: assignedToSession, SessionID: "def", SessionName: "storefront-2"}}
 
-	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 0, []todo{onPullRequest, onNothing})
+	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 0, []todo{forUser, forOperator, forLive, forEnded}, []string{forLive.Assignee.SessionID})
 
 	for _, expected := range []string{
-		"Your open to-dos for the user:\n" + onPullRequest.ID + " [" + onPullRequest.Label + "] " + onPullRequest.Title + "\n",
-		onNothing.ID + " " + onNothing.Title + "\n",
+		forUser.ID + " (" + userAssigneeName + ") [" + forUser.Label + "] " + forUser.Title + "\n    Which field comes first?\n    Reply on the pull request.\n",
+		forOperator.ID + " (" + assignedToOperator + ") " + forOperator.Title + "\n",
+		forLive.ID + " (session " + forLive.Assignee.SessionName + ", ID " + forLive.Assignee.SessionID + ") " + forLive.Title + "\n",
+		forEnded.ID + " (session " + forEnded.Assignee.SessionName + ", ID " + forEnded.Assignee.SessionID + ", which has ended) " + forEnded.Title + "\n",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)

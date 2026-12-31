@@ -57,6 +57,7 @@ type turnLoop struct {
 	ignoredEvents   []ignoredEvent
 	inScope         func(event plugin.Event) bool
 	openTodos       func() []todo
+	liveSessions    func() []string
 	started         sync.Once
 	quit            context.Context
 	cancelQuit      context.CancelFunc
@@ -67,6 +68,7 @@ type turnLoop struct {
 	version        int
 	receivedEvents int
 	messages       []string
+	sessionIDs     []string
 	paused         bool
 	working        bool
 	turnReturned   chan struct{}
@@ -90,7 +92,24 @@ func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignored
 	}
 }
 
+func (loop *turnLoop) noteLiveSessions() {
+	if loop.liveSessions == nil {
+		return
+	}
+	ids := loop.liveSessions()
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	loop.sessionIDs = ids
+}
+
+func (loop *turnLoop) knownSessions() []string {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	return loop.sessionIDs
+}
+
 func (loop *turnLoop) receive(events []plugin.Event) bool {
+	loop.noteLiveSessions()
 	var interesting []plugin.Event
 	for _, event := range events {
 		if loop.isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
@@ -354,7 +373,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 	if loop.openTodos != nil {
 		open = loop.openTodos()
 	}
-	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents, open))
+	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents, open, loop.knownSessions()))
 	data := turnData(events, messages, reply, loop.now().Sub(now))
 	if err != nil {
 		if loop.quit.Err() != nil {

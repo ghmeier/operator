@@ -14,6 +14,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
@@ -21,12 +22,45 @@ const todoStateKind = "operator-todos"
 
 const todoMark = "☐"
 
+const (
+	assignedToOperator = "operator"
+	assignedToSession  = "session"
+)
+
+const userAssigneeName = "user"
+
+type assignee struct {
+	Kind        string `json:"kind,omitempty"`
+	SessionID   string `json:"session_id,omitempty"`
+	SessionName string `json:"session_name,omitempty"`
+}
+
+func (to assignee) isUser() bool { return to.Kind == "" }
+
+func (to assignee) name() string {
+	switch to.Kind {
+	case assignedToOperator:
+		return assignedToOperator
+	case assignedToSession:
+		return to.SessionName
+	}
+	return userAssigneeName
+}
+
+func (to assignee) nameShownToUser() string {
+	if to.isUser() {
+		return agentsessions.ActorPerson
+	}
+	return to.name()
+}
+
 type todo struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Detail      string    `json:"detail"`
 	PullRequest string    `json:"pull_request"`
 	Label       string    `json:"label"`
+	Assignee    assignee  `json:"assignee,omitzero"`
 	RaisedAt    time.Time `json:"raised_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -68,27 +102,29 @@ func (book *todoBook) all() []todo {
 }
 
 func (book *todoBook) forPullRequest(url string) []todo {
-	return slices.DeleteFunc(book.all(), func(open todo) bool { return open.PullRequest != url })
+	return slices.DeleteFunc(book.all(), func(open todo) bool { return !open.asksUserAbout(url) })
 }
 
 func (book *todoBook) has(url string) bool {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
-	return slices.ContainsFunc(book.todos, func(open todo) bool { return open.PullRequest == url })
+	return slices.ContainsFunc(book.todos, func(open todo) bool { return open.asksUserAbout(url) })
 }
 
-func (book *todoBook) add(title, detail, pullRequest, label string) (todo, error) {
+func (open todo) asksUserAbout(url string) bool {
+	return open.PullRequest == url && open.Assignee.isUser()
+}
+
+func (book *todoBook) add(fill func(added *todo)) (todo, error) {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	now := book.now()
-	added := todo{
-		ID: book.nextID(), Title: title, Detail: detail, PullRequest: pullRequest, Label: label,
-		RaisedAt: now, UpdatedAt: now,
-	}
+	added := todo{ID: book.nextID(), RaisedAt: now, UpdatedAt: now}
+	fill(&added)
 	return added, book.save(append([]todo{added}, book.todos...))
 }
 
-func (book *todoBook) update(id, title, detail, pullRequest, label string) (todo, error) {
+func (book *todoBook) update(id string, change func(open *todo)) (todo, error) {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	index := book.indexOf(id)
@@ -96,8 +132,7 @@ func (book *todoBook) update(id, title, detail, pullRequest, label string) (todo
 		return todo{}, errTodoNotOpen
 	}
 	updated := slices.Clone(book.todos)
-	updated[index].Title, updated[index].Detail = title, detail
-	updated[index].PullRequest, updated[index].Label = pullRequest, label
+	change(&updated[index])
 	updated[index].UpdatedAt = book.now()
 	return updated[index], book.save(updated)
 }
@@ -136,27 +171,28 @@ func (book *todoBook) save(updated []todo) error {
 }
 
 type addTodoInput struct {
-	Title       string `json:"title" jsonschema:"one line saying what the person has to do or decide"`
-	Detail      string `json:"detail" jsonschema:"markdown that stands on its own: what happened, why it needs the person, and the exact steps or the question"`
-	PullRequest string `json:"pull_request,omitempty" jsonschema:"the URL of the pull request it is about, as list_pull_requests reports it; leave out when it is about none"`
+	Title       string `json:"title" jsonschema:"one line saying what is to be done, decided, or waited for"`
+	Detail      string `json:"detail" jsonschema:"markdown for a reader with no memory of this conversation: what happened, what has to happen, and the exact IDs, URLs, conditions, steps, or question"`
+	Assignee    string `json:"assignee,omitempty" jsonschema:"user (the default), operator, or the id of a live session as list_sessions reports it; leave out when updating to keep the current one"`
+	PullRequest string `json:"pull_request,omitempty" jsonschema:"the URL of the pull request it is about, as list_pull_requests reports it; leave out when it is about none, or when updating to keep the current one"`
 	ID          string `json:"id,omitempty" jsonschema:"the id of an open to-do to update instead of adding another"`
 }
 
 type resolveTodoInput struct {
 	ID     string `json:"id" jsonschema:"the id of the open to-do"`
-	Reason string `json:"reason" jsonschema:"one sentence on why it no longer needs the person"`
+	Reason string `json:"reason" jsonschema:"one sentence on why it is done or no longer applies"`
 }
 
 func addTodoTool(book *todoBook, tiers []string, publish func(events ...plugin.Event)) plugin.Tool {
 	return plugin.Tool{
 		Name:        "add_todo",
-		Description: "Raises a to-do for something only the person can do or decide. It stays on the Operator board, and as a mark on its pull request, until the person marks it done or you resolve it, and it survives restarting opr. The detail must stand on its own, because the person may read it hours later. To change an open to-do, pass its id instead of adding a second one about the same thing.",
+		Description: "Raises a to-do, which stays on the Operator board, across restarts, until the person marks it done or you resolve it. assignee says whose it is. user (the default): something only the person can do or decide; it also marks its pull request. operator: what you must remember, either a hold and what lifts it, or something you said you would do and what it waits for. A session id: what you are waiting for that session to do; that sends it nothing, so also tell it with message_session. To change an open to-do, pass its id instead of adding a second one about the same thing.",
 		Input:       addTodoInput{},
 		Run: func(call plugin.ToolCall) plugin.ToolResult {
 			input := call.Arguments.(addTodoInput)
 			title := strings.TrimSpace(input.Title)
 			if title == "" {
-				return plugin.ToolError(errors.New("title is required: say in one line what the person has to do or decide"))
+				return plugin.ToolError(errors.New("title is required: say in one line what is to be done or decided"))
 			}
 			label := ""
 			if input.PullRequest != "" {
@@ -165,16 +201,28 @@ func addTodoTool(book *todoBook, tiers []string, publish func(events ...plugin.E
 					return plugin.ToolError(err)
 				}
 			}
-			detail := strings.TrimSpace(input.Detail)
+			to, err := assigneeNamed(call, input.Assignee)
+			if err != nil {
+				return plugin.ToolError(err)
+			}
+			applyInput := func(open *todo) {
+				open.Title, open.Detail = title, strings.TrimSpace(input.Detail)
+				if input.PullRequest != "" {
+					open.PullRequest, open.Label = input.PullRequest, label
+				}
+				if input.Assignee != "" {
+					open.Assignee = to
+				}
+			}
 			if input.ID != "" {
-				updated, err := book.update(input.ID, title, detail, input.PullRequest, label)
+				updated, err := book.update(input.ID, applyInput)
 				if err != nil {
 					return plugin.ToolError(unknownTodoError(err, input.ID))
 				}
 				publish(todoEvent(updated, eventTodo, updated.Title))
 				return plugin.ToolResult{Value: map[string]any{"id": updated.ID, "updated": true}}
 			}
-			added, err := book.add(title, detail, input.PullRequest, label)
+			added, err := book.add(applyInput)
 			if err != nil {
 				return plugin.ToolError(err)
 			}
@@ -187,7 +235,7 @@ func addTodoTool(book *todoBook, tiers []string, publish func(events ...plugin.E
 func resolveTodoTool(book *todoBook, publish func(events ...plugin.Event)) plugin.Tool {
 	return plugin.Tool{
 		Name:        "resolve_todo",
-		Description: "Removes an open to-do that no longer needs the person, because the problem went away or the events show that they did it.",
+		Description: "Removes an open to-do that is done or no longer applies: the problem went away, the events show it was done, or you did what one of yours says.",
 		Input:       resolveTodoInput{},
 		Run: func(call plugin.ToolCall) plugin.ToolResult {
 			input := call.Arguments.(resolveTodoInput)
@@ -227,7 +275,28 @@ func labelOfPullRequestInTiers(call plugin.ToolCall, tiers []string, url string)
 	return "", fmt.Errorf("%q is not a pull request on the board; list_pull_requests has the open ones", url)
 }
 
+func assigneeNamed(call plugin.ToolCall, name string) (assignee, error) {
+	switch name {
+	case "", userAssigneeName:
+		return assignee{}, nil
+	case assignedToOperator:
+		return assignee{Kind: assignedToOperator}, nil
+	}
+	for _, toolRow := range call.Rows(agentsessions.BoardName) {
+		if session := toolRow.Row.(agentsessions.Row).Session; session.ID == name {
+			return assignee{Kind: assignedToSession, SessionID: session.ID, SessionName: session.Name}, nil
+		}
+	}
+	return assignee{}, fmt.Errorf("%q cannot be an assignee: use %s, %s, or the id of a live session as list_sessions reports it", name, userAssigneeName, assignedToOperator)
+}
+
 func todoEvent(about todo, kind, summary string) plugin.Event {
+	switch about.Assignee.Kind {
+	case assignedToOperator:
+		summary += " (assigned to the operator)"
+	case assignedToSession:
+		summary += " (assigned to session " + about.Assignee.SessionName + ")"
+	}
 	return plugin.Event{Board: pluginName, RowKey: about.PullRequest, Kind: kind, Summary: summary, Detail: about.Detail}
 }
 

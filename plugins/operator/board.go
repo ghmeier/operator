@@ -16,7 +16,8 @@ const tabTitle = "Operator"
 
 const (
 	sectionPause = iota
-	sectionTodos
+	sectionUserTodos
+	sectionOtherTodos
 )
 
 type todoRow struct{ todo }
@@ -47,11 +48,14 @@ func (board *operatorBoard) load() ([]plugin.Row, error) {
 }
 
 func section(row plugin.Row) int {
-	switch row.(type) {
-	case pausedRow:
+	open, isTodo := row.(todoRow)
+	switch {
+	case !isTodo:
 		return sectionPause
+	case open.Assignee.isUser():
+		return sectionUserTodos
 	}
-	return sectionTodos
+	return sectionOtherTodos
 }
 
 func (board *operatorBoard) chatSpec() plugin.Board {
@@ -78,6 +82,12 @@ func (board *operatorBoard) todosSpec() plugin.Board {
 		Columns: []plugin.Column{
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(eventTime(timeOf(row), time.Now()))
+			}},
+			{Header: "Assignee", MaxWidth: 24, Cell: func(row plugin.Row, _ any) []ui.Segment {
+				if row, isTodo := row.(todoRow); isTodo {
+					return ui.PlainSegments(row.Assignee.nameShownToUser())
+				}
+				return nil
 			}},
 			{Header: "Pull request", MaxWidth: 40, Cell: func(row plugin.Row, _ any) []ui.Segment {
 				if row, isTodo := row.(todoRow); isTodo {
@@ -138,7 +148,11 @@ func (board *operatorBoard) markDone(selection plugin.Selection) plugin.Effect {
 	if err != nil {
 		return plugin.Effect{Notice: err.Error()}
 	}
-	board.publish(todoEvent(done, eventTodoDone, done.Title))
+	summary := done.Title
+	if !done.Assignee.isUser() {
+		summary = "removed by the user, not reported as done: " + summary
+	}
+	board.publish(todoEvent(done, eventTodoDone, summary))
 	return plugin.Effect{Notice: "To-do done", Refresh: true}
 }
 

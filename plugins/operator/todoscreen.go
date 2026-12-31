@@ -20,6 +20,7 @@ func todoScreen(selection plugin.Selection, todos []todo) plugin.Screen {
 		if open.PullRequest != "" {
 			body.WriteString(open.PullRequest + "\n\n")
 		}
+		body.WriteString("Assigned to " + open.Assignee.nameShownToUser() + "\n\n")
 		body.WriteString("Raised at " + open.RaisedAt.Local().Format(timestampLayout) + "\n\n")
 		if !open.UpdatedAt.Equal(open.RaisedAt) {
 			body.WriteString("Updated at " + open.UpdatedAt.Local().Format(timestampLayout) + "\n\n")
