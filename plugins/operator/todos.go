@@ -122,9 +122,10 @@ func (book *todoBook) add(fill func(added *todo)) (todo, error) {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	now := book.now()
-	added := todo{ID: book.nextID(), RaisedAt: now, UpdatedAt: now}
+	number := book.lastNumber + 1
+	added := todo{ID: "t" + strconv.Itoa(number), RaisedAt: now, UpdatedAt: now}
 	fill(&added)
-	return added, book.save(append([]todo{added}, book.todos...))
+	return added, book.save(append([]todo{added}, book.todos...), number)
 }
 
 func (book *todoBook) update(id string, change func(open *todo)) (todo, error) {
@@ -137,7 +138,7 @@ func (book *todoBook) update(id string, change func(open *todo)) (todo, error) {
 	updated := slices.Clone(book.todos)
 	change(&updated[index])
 	updated[index].UpdatedAt = book.now()
-	return updated[index], book.save(updated)
+	return updated[index], book.save(updated, book.lastNumber)
 }
 
 func (book *todoBook) remove(id string) (todo, error) {
@@ -148,15 +149,11 @@ func (book *todoBook) remove(id string) (todo, error) {
 		return todo{}, errTodoNotOpen
 	}
 	removed := book.todos[index]
-	return removed, book.save(slices.Delete(slices.Clone(book.todos), index, index+1))
+	return removed, book.save(slices.Delete(slices.Clone(book.todos), index, index+1), book.lastNumber)
 }
 
 func (book *todoBook) indexOf(id string) int {
 	return slices.IndexFunc(book.todos, func(open todo) bool { return open.ID == id })
-}
-
-func (book *todoBook) nextID() string {
-	return "t" + strconv.Itoa(book.lastNumber+1)
 }
 
 func highestNumber(todos []todo) int {
@@ -169,8 +166,7 @@ func highestNumber(todos []todo) int {
 	return highest
 }
 
-func (book *todoBook) save(updated []todo) error {
-	lastNumber := max(book.lastNumber, highestNumber(updated))
+func (book *todoBook) save(updated []todo, lastNumber int) error {
 	if err := plugin.WriteStateFile(book.path, todoDocument{Todos: updated, LastNumber: lastNumber}); err != nil {
 		return fmt.Errorf("to-dos could not be saved to %s: %w", book.path, err)
 	}
