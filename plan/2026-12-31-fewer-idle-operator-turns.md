@@ -1,7 +1,7 @@
 ---
 title: Fewer idle operator turns
 status: active
-tags: [operator]
+tags: [operator] last_pr: 136 next_step: Merge 135 and 136, then release and compare turns per hour
 created: 2026-12-31
 updated: 2026-12-31
 ---
