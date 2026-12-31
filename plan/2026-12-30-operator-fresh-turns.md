@@ -5,7 +5,7 @@ tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
 last_pr: 133
-next_step: Build fresh turns on operator-fresh-turns, stacked on 133
+next_step: Refactor pass and review of operator-fresh-turns, then release 132, 133 and it together
 ---
 
 # Implementation Plan: Start every operator turn fresh
