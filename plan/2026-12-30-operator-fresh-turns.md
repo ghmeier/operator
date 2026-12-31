@@ -4,8 +4,8 @@ status: active
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
-last_pr: 132
-next_step: Build to-do assignees on todo-assignees, stacked on 132
+last_pr: 133
+next_step: Build fresh turns on operator-fresh-turns, stacked on 133
 ---
 
 # Implementation Plan: Start every operator turn fresh
@@ -63,26 +63,32 @@ already saved, listed in every prompt, and shown on the Operator board, where th
 - The instructions and the tool descriptions, which now say a to-do is only for the person, say who to assign one
   to and to resolve it once it is done.
 
-### What the prompt contains
+### What the prompt of a fresh turn contains
 
-In this order: the time, open to-dos, live sessions, the recent conversation with the user, the
-operator's last turns, the events or messages of this turn, and, for each pull request they are about, its current state
-and history.
+In this order: the time, open to-dos in full, live sessions, the recent conversation with the user, the operator's last
+turns, the state and history of what this turn is about, and last the events or messages that started it.
 
 - Live sessions: one line each with ID, name, status, whether it is limited, repository, branch, and what it works on.
-- Conversation: the last 10 user messages with the operator's replies. Last turns: 5 replies.
-- Pull request state: the fields the instructions refer to, plus the board's cells.
-- Pull request history: the last 15 events whose row key is the pull request or a session working on it, or whose text
-  names it. A name matches as a whole, so `#79` does not match `#790`.
-- Long details are shortened, and history as a whole is limited to 40,000 characters, dropping the oldest first. The
-  prompt says when something was left out and that `search_events` has it.
+- Conversation: the last 10 turns the user started, with their messages and the replies, from the last 3 days. A turn
+  the user started is saved with the actor `you`, so that it can be found.
+- Last turns: 5, with their replies. A failed one says what had started it, so that its events are not lost.
+- Pull requests of this turn: those of its events, and those its messages name by URL or by a number that only one row on
+  the board has. At most 10. Each gets the fields `list_pull_requests` reports and its last 15 events: its own, and
+  those of the sessions and operator boards that name it. `#79` does not match `#790`.
+- Sessions of this turn: those in its events and those working on its pull requests, each with its last 8 events.
+- No event is listed twice. Long details are shortened, and history as a whole is limited to 40,000 characters, dropping
+  the oldest first. The prompt says when something was left out and that `search_events` has it.
+- When the history cannot be read, the turn still runs and the prompt says so.
+
+A continuing conversation gets the prompt it gets now, with to-do titles and assignees only: anything more would be
+repeated in its context at every turn.
 
 Two host methods, each used by this change:
 
 - `host.ProvideEventHistory(search)` and `host.EventHistory()`: the `events` plugin offers its search, and the operator
-  uses it without importing the plugin. The query takes row keys, mentions, kinds, a time range, and a limit.
-- `host.ReadRows(ctx, boardName) []ToolRow`: rows with their cells, read on the update loop for a caller on a
-  background goroutine, through the same path as a tool call.
+  uses it. Every field of the query narrows it: boards, row keys, mentions, kinds, actors, a time range, and a limit.
+- `host.ReadRows(ctx, boardName)`: rows with their cells, read on the update loop for a caller on a background goroutine,
+  through the same path as a tool call. It tells a board that has not loaded from an empty one.
 
 ### Fresh turns
 
@@ -111,30 +117,23 @@ These run in sequence, because all of them change `plugins/operator`.
 - **Done when:** A message sent from a board and one sent by a tool are both found by `search_events`.
 
 ### PR 2: To-do assignees
-- **Branch:** `todo-assignees` (from `record-operator-history`)
+- **Branch:** `todo-assignees` (from `record-operator-history`), PR 133
 - **Scope:** Everything under "To-dos hold what the operator must remember".
 - **Key files:** `plugins/operator/todos.go`, `plugins/operator/board.go`, `plugins/operator/prompt.go`
 - **Tests:** An assignee survives a restart, and a to-do saved without one belongs to the user. An unknown session
   is refused. The prompt says when an assigned session has ended, and includes the detail of open to-dos.
 - **Done when:** A to-do for each kind of assignee shows on the board under the right name and in full in the next prompt.
 
-### PR 3: Put state and history in the prompt
-- **Branch:** `operator-prompt-context` (from `main`, after PR 2)
-- **Scope:** The two host methods and everything under "What the prompt contains". Without
-  `events`, the prompt has everything except the history.
-- **Key files:** `internal/plugin/host.go`, `internal/plugin/tools.go`, `plugins/events/store.go`, `plugins/operator/prompt.go`
-- **Tests:** A pull request's prompt includes a message sent to its session. `#79` does not bring in `#790`. History over
-  the limit drops the oldest and says so. `ReadRows` returns when opr shuts down.
-- **Done when:** Prompts built from the real events database look right for ten recent turns.
-
-### PR 4: Start every turn fresh
-- **Branch:** `operator-fresh-turns` (from `main`, after PR 3)
-- **Scope:** Everything under "Fresh turns", and the starter file's comment about each provider's conversation.
-- **Key files:** `plugins/operator/claude/claude.go`, `plugins/operator/codex/codex.go`, `plugins/operator/fallback.go`,
-  `plugins/operator/plugin.go`, `plugins/operator/prompt.go`, `internal/config/config.go`
-- **Tests:** The exact command line of each provider has no resume argument on the second turn when
-  `events` is on, and still has one when it is off.
-- **Done when:** Two turns in a row run in different conversations with `events` on.
+### PR 3: Start every turn fresh
+- **Branch:** `operator-fresh-turns` (from `todo-assignees`)
+- **Scope:** Everything under "What the prompt of a fresh turn contains" and "Fresh turns", in one change, because the
+  added context is only right for a fresh turn, and a fresh turn needs it.
+- **Key files:** `internal/plugin/host.go`, `internal/plugin/tools.go`, `plugins/events/store.go`,
+  `plugins/operator/prompt.go`, `plugins/operator/loop.go`, `plugins/operator/fallback.go`, both provider packages
+- **Tests:** The second turn's command line has no resume argument when `events` is on, and has one when it is off. The
+  prompt includes a message sent earlier to the pull request's session. `#79` does not bring in `#790`. History over the
+  limit drops the oldest and says so. `ReadRows` returns when opr shuts down.
+- **Done when:** Prompts built from a copy of the real events database look right for ten recent turns.
 
 ## Switching over
 
@@ -146,7 +145,7 @@ messages to sessions.
 
 - **A forgotten promise.** The operator can fail to save a to-do. The turn records show when this happens, and its
   last turns are in every prompt, which covers the short term.
-- **Many small conversations.** Up to 60 an hour. PR 4 checks that they do not appear as sessions on the Sessions board,
+- **Many small conversations.** Up to 60 an hour. PR 3 checks that they do not appear as sessions on the Sessions board,
   in `ase who`, or in search results there, and hides them if they do.
 - **Stale rows.** Board rows can be a refresh behind. Tools that act already check the current state themselves.
 
