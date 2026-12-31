@@ -5,7 +5,7 @@ tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
 last_pr: 134
-next_step: Fix the review findings on operator-fresh-turns, then release 132, 133 and it together
+next_step: The user reviews and merges 132, 133, 134 in that order, then releases them together
 ---
 
 # Implementation Plan: Start every operator turn fresh
