@@ -4,7 +4,7 @@ status: active
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
-last_pr: 133
+last_pr: 134
 next_step: Fix the review findings on operator-fresh-turns, then release 132, 133 and it together
 ---
 
@@ -90,7 +90,7 @@ repeated in its context at every turn.
 
 Two host methods, each used by this change:
 
-- `host.ProvideEventHistory(search)` and `host.EventHistory()`: the `events` plugin offers its search, and the operator
+- `host.ProvideEventHistory(search)` and `host.SearchEvents(query)`: the `events` plugin offers its search, and the operator
   uses it. Every field of the query narrows it: boards, row keys, mentions, kinds, actors, a time range, and a limit.
 - `host.ReadRows(ctx, boardName)`: rows with their cells, read on the update loop for a caller on a background goroutine,
   through the same path as a tool call. It tells a board that has not loaded from an empty one.
@@ -130,7 +130,7 @@ These run in sequence, because all of them change `plugins/operator`.
 - **Done when:** A to-do for each kind of assignee shows on the board under the right name and in full in the next prompt.
 
 ### PR 3: Start every turn fresh
-- **Branch:** `operator-fresh-turns` (from `todo-assignees`)
+- **Branch:** `operator-fresh-turns` (from `todo-assignees`), PR 134
 - **Scope:** Everything under "What the prompt of a fresh turn contains" and "Fresh turns", in one change, because the
   added context is only right for a fresh turn, and a fresh turn needs it.
 - **Key files:** `internal/plugin/host.go`, `internal/plugin/tools.go`, `plugins/events/store.go`,
