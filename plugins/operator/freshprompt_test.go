@@ -66,7 +66,7 @@ func TestAFreshTurnIsGivenTheStateOfThePullRequestsItsEventsAndSessionsNameAndTh
 	}
 }
 
-func TestTheNextFreshTurnIsGivenWhatTheUserSaidAndWhatAFailedTurnWasStartedBy(t *testing.T) {
+func TestTheNextFreshTurnIsGivenWhatTheUserSaidAndWhatAFailedTurnWasGiven(t *testing.T) {
 	live := startOperatorWithHistory(t)
 	said := "Hold #1 until Monday."
 	live.showOperator()
@@ -87,7 +87,7 @@ func TestTheNextFreshTurnIsGivenWhatTheUserSaidAndWhatAFailedTurnWasStartedBy(t 
 	if strings.Count(second, said) != 1 || !strings.Contains(second, "You answered: Nothing to do") {
 		t.Fatalf("second prompt:\n%s", second)
 	}
-	if !strings.Contains(third, "it was started by "+woke.Kind+" "+woke.Summary) || !strings.Contains(third, "claude is not logged in") {
+	if !strings.Contains(third, "it was given "+woke.Kind+" "+woke.Summary) || !strings.Contains(third, "claude is not logged in") {
 		t.Fatalf("third prompt:\n%s", third)
 	}
 }

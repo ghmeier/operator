@@ -554,7 +554,9 @@ notice on the board after the screen may already have closed.
 
 An event says what happened, such as a pull request being merged or a run failing. It has a
 `Board`, a `Kind`, a one-line `Summary`, and optionally an `ID`, an `Actor`, a `Detail`, a structured
-record as JSON in `Data`, and the `Row` it is about. A plugin reports an event in the way that fits what it knows:
+record as JSON in `Data`, and the `Row` it is about. Set `Routine` on an event that is worth
+knowing but not worth acting on by itself: the `operator` plugin starts no turn for it and lists it
+in the next turn that something else starts. The event history does not keep `Routine`. A plugin reports an event in the way that fits what it knows:
 
 - `Board.Changes` compares a row before and after each load and returns what changed, such as CI
   going from passing to failing. The first load only sets the baseline, so it reports nothing.

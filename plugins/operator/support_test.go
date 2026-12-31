@@ -96,6 +96,10 @@ func replyEvent(summary string) plugin.Event {
 	return plugin.Event{Board: "agent_sessions", Kind: agentsessions.EventSessionReply, Summary: summary, Time: reportedAt}
 }
 
+func routineEvent(summary string) plugin.Event {
+	return plugin.Event{Board: "checks", Kind: "check_started", Summary: summary, Time: reportedAt, Routine: true}
+}
+
 type publishedEvents struct {
 	mutex  sync.Mutex
 	all    []plugin.Event

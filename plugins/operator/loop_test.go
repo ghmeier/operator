@@ -82,27 +82,6 @@ func TestAnEventDuringTheQuietPeriodRestartsTheWaitAndSharesTheTurn(t *testing.T
 	}
 }
 
-func TestASignalWithoutNewEventsDoesNotRestartTheQuietPeriod(t *testing.T) {
-	fixture := newHarness(t, 30)
-	event := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
-
-	fixture.loop.receive([]plugin.Event{event})
-	fixture.awaitWaits(1)
-
-	fixture.loop.signal(fixture.loop.wake)
-	eventually(t, "the loop never took the signal", func() bool { return len(fixture.loop.wake) == 0 })
-	fixture.tick()
-	prompt := fixture.nextPrompt()
-	fixture.nextPublished()
-
-	if waits := fixture.requestedWaits(); !slices.Equal(waits, []time.Duration{fixture.loop.settle}) {
-		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
-	}
-	if !strings.Contains(prompt, event.Summary) {
-		t.Fatalf("prompt = %q", prompt)
-	}
-}
-
 func TestEventsThatKeepArrivingDoNotDelayTheTurnPastTheCeiling(t *testing.T) {
 	fixture := newHarness(t, 30)
 	first := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
@@ -155,6 +134,65 @@ func TestOperatorWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T
 		if strings.Contains(prompt, event.Summary) {
 			t.Fatalf("prompt has the ignored event %q: %q", event.Summary, prompt)
 		}
+	}
+}
+
+func TestARoutineEventStartsNoTurnAndIsListedInTheNextOne(t *testing.T) {
+	fixture := newHarness(t, 30)
+	routine := routineEvent("storefront CI: started on main")
+	failed := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+
+	woke := fixture.loop.receive([]plugin.Event{routine})
+	fixture.loop.togglePause()
+	fixture.loop.togglePause()
+	hadWork := fixture.loop.hasWork()
+	prompt, _ := fixture.completeTurn(failed)
+
+	if woke || hadWork {
+		t.Fatalf("a routine event alone woke the loop: woke = %v, had work = %v", woke, hadWork)
+	}
+	if !strings.Contains(prompt, routine.Summary) || !strings.Contains(prompt, failed.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestASignalWithOnlyRoutineEventsDoesNotRestartTheQuietPeriod(t *testing.T) {
+	fixture := newHarness(t, 30)
+	failed := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+	routine := routineEvent("storefront CI: started on main")
+
+	fixture.loop.receive([]plugin.Event{failed})
+	fixture.awaitWaits(1)
+	fixture.loop.receive([]plugin.Event{routine})
+	fixture.loop.signal(fixture.loop.wake)
+	eventually(t, "the loop never took the signal", func() bool { return len(fixture.loop.wake) == 0 })
+	fixture.tick()
+	prompt := fixture.nextPrompt()
+	fixture.nextPublished()
+
+	if waits := fixture.requestedWaits(); !slices.Equal(waits, []time.Duration{fixture.loop.settle}) {
+		t.Fatalf("waits = %v, settle = %v", waits, fixture.loop.settle)
+	}
+	if !strings.Contains(prompt, routine.Summary) {
+		t.Fatalf("prompt = %q", prompt)
+	}
+}
+
+func TestAFullQueueDropsARoutineEventBeforeAnOlderOneThatIsNot(t *testing.T) {
+	fixture := newHarness(t, 30)
+	fixture.loop.paused = true
+	older := replyEvent("an older reply.")
+	routine := routineEvent("storefront CI: started on main")
+	events := []plugin.Event{older, routine}
+	for len(events) <= maxQueuedEvents {
+		events = append(events, replyEvent("a newer reply."))
+	}
+
+	fixture.loop.receive(events)
+	kept, _, dropped := fixture.loop.take()
+
+	if dropped != 1 || len(kept) != maxQueuedEvents || kept[0].Summary != older.Summary || kept[1].Routine {
+		t.Fatalf("kept %d events starting with %q and %q, dropped %d", len(kept), kept[0].Summary, kept[1].Summary, dropped)
 	}
 }
 
@@ -378,7 +416,7 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 		t.Fatalf("kept %d events from %q to %q, dropped %d", len(events), events[0].Summary, events[len(events)-1].Summary, dropped)
 	}
 	if !slices.Equal(textsOf(messages), []string{"a message that must survive"}) {
-		t.Fatalf("messages = %q", messages)
+		t.Fatalf("messages = %q", textsOf(messages))
 	}
 }
 
@@ -387,7 +425,7 @@ func TestPromptSaysHowManyEventsWereDropped(t *testing.T) {
 
 	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 5, nil, nil)
 
-	if !strings.Contains(prompt, "5 older events were dropped") {
+	if !strings.Contains(prompt, "5 events were dropped") {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }
