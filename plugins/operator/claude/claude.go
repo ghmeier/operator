@@ -118,16 +118,20 @@ func (provider *provider) run(ctx context.Context, prompt, sessionFlag string) (
 		"--setting-sources=project", "--strict-mcp-config", "--mcp-config="+string(servers), "--allowed-tools=mcp__opr", "--disallowed-tools=mcp__opr__reply", "--tools=",
 		"--output-format", "stream-json", "--verbose", "--append-system-prompt", instructions, "--name", "opr-operator")
 	output, err := shell.RunInWithInputContext(ctx, directory, prompt, arguments...)
+	reply, parseErr := parseStream(output)
+	reply.Provider, reply.ConversationID = "claude", provider.sessionID
+	reply.Model = cmp.Or(reply.Model, provider.settings.Model, defaultModel)
 	if err != nil {
-		if limit := usageLimitIn(output); limit != nil {
-			return operator.Reply{}, limit
+		var limit *operator.UsageLimitError
+		if errors.As(parseErr, &limit) {
+			return reply, limit
 		}
 		if isUsageLimit(err.Error()) {
-			return operator.Reply{}, &operator.UsageLimitError{Provider: "claude"}
+			return reply, &operator.UsageLimitError{Provider: "claude"}
 		}
-		return operator.Reply{}, err
+		return reply, err
 	}
-	return parseStream(output)
+	return reply, parseErr
 }
 
 const toolPrefix = "mcp__opr__"
@@ -140,10 +144,40 @@ type streamLine struct {
 		Status   string `json:"status"`
 		ResetsAt int64  `json:"resetsAt"`
 	} `json:"rate_limit_info"`
+	Model   string      `json:"model"`
+	Usage   streamUsage `json:"usage"`
 	Message struct {
+		ID    string      `json:"id"`
+		Model string      `json:"model"`
+		Usage streamUsage `json:"usage"`
 		// Content is a list of blocks, or a plain string in a message that the user side sent.
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+type streamUsage struct {
+	InputTokens         int `json:"input_tokens"`
+	CacheReadTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationTokens int `json:"cache_creation_input_tokens"`
+	OutputTokens        int `json:"output_tokens"`
+}
+
+func (usage streamUsage) neutral(modelCalls int) operator.Usage {
+	return operator.Usage{
+		InputTokens: usage.InputTokens, CacheReadTokens: usage.CacheReadTokens,
+		CacheWriteTokens: usage.CacheCreationTokens, OutputTokens: usage.OutputTokens, ModelCalls: modelCalls,
+	}
+}
+
+func totalUsage(calls map[string]streamUsage) operator.Usage {
+	var total streamUsage
+	for _, call := range calls {
+		total.InputTokens += call.InputTokens
+		total.CacheReadTokens += call.CacheReadTokens
+		total.CacheCreationTokens += call.CacheCreationTokens
+		total.OutputTokens += call.OutputTokens
+	}
+	return total.neutral(len(calls))
 }
 
 type contentBlock struct {
@@ -160,13 +194,23 @@ func parseStream(output []byte) (operator.Reply, error) {
 	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
 	var rejectedResetsAt time.Time
+	// Claude Code prints one assistant line per content block, each repeating its message's id and usage.
+	calls := map[string]streamUsage{}
 	for text := range strings.SplitSeq(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &line); err != nil {
 			continue
 		}
 		switch line.Type {
+		case "system":
+			reply.Model = cmp.Or(reply.Model, line.Model)
 		case "assistant", "user":
+			// A message Claude Code wrote itself, such as a notice of an error, is marked <synthetic>.
+			if line.Message.ID != "" && line.Message.Model != "<synthetic>" {
+				calls[line.Message.ID] = line.Message.Usage
+				reply.Usage = totalUsage(calls)
+				reply.Model = cmp.Or(line.Message.Model, reply.Model)
+			}
 			var blocks []contentBlock
 			if err := json.Unmarshal(line.Message.Content, &blocks); err != nil {
 				continue
@@ -190,14 +234,17 @@ func parseStream(output []byte) (operator.Reply, error) {
 				rejectedResetsAt = time.Unix(line.RateLimitInfo.ResetsAt, 0)
 			}
 		case "result":
+			if line.Usage != (streamUsage{}) {
+				reply.Usage = line.Usage.neutral(len(calls))
+			}
 			if line.IsError {
 				if isUsageLimit(line.Result) {
-					return operator.Reply{}, &operator.UsageLimitError{Provider: "claude", ResetsAt: rejectedResetsAt}
+					return reply, &operator.UsageLimitError{Provider: "claude", ResetsAt: rejectedResetsAt}
 				}
 				if line.Result == "" {
-					return operator.Reply{}, errors.New("claude reported an error without saying what it was")
+					return reply, errors.New("claude reported an error without saying what it was")
 				}
-				return operator.Reply{}, errors.New(line.Result)
+				return reply, errors.New(line.Result)
 			}
 			reply.Text = line.Result
 			return reply, nil
@@ -205,18 +252,9 @@ func parseStream(output []byte) (operator.Reply, error) {
 	}
 	first := ui.FirstLineOfText(string(output))
 	if first == "" {
-		return operator.Reply{}, errors.New("claude printed no result")
+		return reply, errors.New("claude printed no result")
 	}
-	return operator.Reply{}, fmt.Errorf("claude printed no result: %s", first)
-}
-
-func usageLimitIn(output []byte) *operator.UsageLimitError {
-	_, err := parseStream(output)
-	var limit *operator.UsageLimitError
-	if errors.As(err, &limit) {
-		return limit
-	}
-	return nil
+	return reply, fmt.Errorf("claude printed no result: %s", first)
 }
 
 var usageLimitPhrases = []string{"usage limit", "limit reached", "hit your limit"}

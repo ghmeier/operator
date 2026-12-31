@@ -553,8 +553,8 @@ notice on the board after the screen may already have closed.
 ## Events
 
 An event says what happened, such as a pull request being merged or a run failing. It has a
-`Board`, a `Kind`, a one-line `Summary`, and optionally an `ID`, an `Actor`, a `Detail`, and the
-`Row` it is about. A plugin reports an event in the way that fits what it knows:
+`Board`, a `Kind`, a one-line `Summary`, and optionally an `ID`, an `Actor`, a `Detail`, a structured
+record as JSON in `Data`, and the `Row` it is about. A plugin reports an event in the way that fits what it knows:
 
 - `Board.Changes` compares a row before and after each load and returns what changed, such as CI
   going from passing to failing. The first load only sets the baseline, so it reports nothing.

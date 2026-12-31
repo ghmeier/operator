@@ -139,3 +139,14 @@ func TestOpenURLRunsTheOpenerOfTheOperatingSystem(t *testing.T) {
 		})
 	}
 }
+
+func TestRunInWithInputContextReturnsWhatTheCommandPrintedBeforeItWasStopped(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	output, err := RunInWithInputContext(ctx, "", "", "sh", "-c", "echo partial; exec sleep 5")
+
+	if !errors.Is(err, context.DeadlineExceeded) || strings.TrimSpace(string(output)) != "partial" {
+		t.Fatalf("output = %q, error = %v", output, err)
+	}
+}

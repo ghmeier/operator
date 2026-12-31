@@ -62,7 +62,7 @@ func (starter *sessionStarter) startForRequest(row requests.Row, task string) pl
 		return plugin.Effect{Notice: err.Error()}
 	}
 	target := requestStartTarget(row)
-	target.provider = member.name
+	target.provider, target.actor = member.name, ActorPerson
 	start, err := starter.claimed(target, task)
 	if err != nil {
 		return plugin.Effect{Notice: err.Error()}

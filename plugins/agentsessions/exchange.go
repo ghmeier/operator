@@ -53,16 +53,16 @@ func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 		if err != nil {
 			return nil, err
 		}
-		var names map[string]string
+		var sessions map[string]Session
 		events := make([]plugin.Event, len(answers))
 		stillListed := make(map[string]plugin.Event, len(answers))
 		for index, answer := range answers {
 			event, found := built[answer.ID]
 			if !found {
-				if names == nil {
-					names = sessionNames(provider)
+				if sessions == nil {
+					sessions = sessionsByID(provider)
 				}
-				event = answerEvent(answer, names[answer.SessionID])
+				event = answerEvent(answer, sessions[answer.SessionID])
 			}
 			events[index], stillListed[answer.ID] = event, event
 		}
@@ -71,20 +71,20 @@ func answerFeed(exchange Exchange, provider Provider) plugin.Feed {
 	}}
 }
 
-func sessionNames(provider Provider) map[string]string {
+func sessionsByID(provider Provider) map[string]Session {
 	sessions, _ := provider.Sessions()
-	names := make(map[string]string, len(sessions))
+	byID := make(map[string]Session, len(sessions))
 	for _, session := range sessions {
-		names[session.ID] = session.Name
+		byID[session.ID] = session
 	}
-	return names
+	return byID
 }
 
-func answerEvent(answer Answer, sessionName string) plugin.Event {
+func answerEvent(answer Answer, session Session) plugin.Event {
 	summary := ui.FirstLineOfText(answer.Text)
 	switch {
-	case sessionName != "":
-		summary = sessionName + ": " + strings.TrimPrefix(summary, sessionName+": ")
+	case session.Name != "":
+		summary = session.Name + ": " + strings.TrimPrefix(summary, session.Name+": ")
 	case answer.SessionID != "" || answer.Mailbox != "":
 		summary = answer.From + ": " + summary
 	}
@@ -92,7 +92,7 @@ func answerEvent(answer Answer, sessionName string) plugin.Event {
 	if answer.Mailbox != "" {
 		detail += fmt.Sprintf("\n\nTo answer, call message_session with session_id %q.", answer.Mailbox)
 	}
-	return plugin.Event{Board: pluginName, Kind: EventSessionReply, Summary: summary, Detail: detail, Time: answer.At, ID: answer.ID}
+	return plugin.Event{Board: pluginName, RowKey: session.rowKey(), Kind: EventSessionReply, Summary: summary, Detail: detail, Time: answer.At, ID: answer.ID}
 }
 
 func exchangeAnswerLine(exchange Exchange, sessionName string) string {

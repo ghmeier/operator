@@ -115,3 +115,16 @@ func TestSearchEventsRejectsASinceThatIsNotRFC3339NamingTheField(t *testing.T) {
 		t.Fatalf("search_events = %q, failed = %v", text, failed)
 	}
 }
+
+func TestSearchEventsReturnsDataOnlyWhenItIsAskedFor(t *testing.T) {
+	recorded := plugin.Event{Summary: "a turn", Data: json.RawMessage(`{"woken_by":[]}`), Time: time.Now()}
+	client := searchClient(t, recorded)
+	for included, expected := range map[bool]string{true: string(recorded.Data), false: ""} {
+		text, failed := client.Call(t, "search_events", map[string]any{"include_data": included})
+
+		var found []foundEvent
+		if err := json.Unmarshal([]byte(text), &found); failed || err != nil || len(found) != 1 || string(found[0].Data) != expected {
+			t.Fatalf("include_data %v: search_events = %q, failed = %v, err = %v", included, text, failed, err)
+		}
+	}
+}

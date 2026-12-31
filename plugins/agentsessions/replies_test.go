@@ -23,7 +23,7 @@ func TestAReplyIsPublishedOnceWhenItCameAfterOprStarted(t *testing.T) {
 	combined.Sessions()
 	combined.Sessions()
 
-	if len(published) != 1 || published[0].Kind != EventSessionReply || published[0].Summary != "Sign-in form: Rebased it." {
+	if len(published) != 1 || published[0].Kind != EventSessionReply || published[0].RowKey != "fake/"+session.ID || published[0].Summary != "Sign-in form: Rebased it." {
 		t.Fatalf("published = %+v", published)
 	}
 	if detail := published[0].Detail; !strings.Contains(detail, "CI is green.") || !strings.Contains(detail, session.URL) {

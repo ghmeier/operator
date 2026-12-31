@@ -228,7 +228,7 @@ func labelOfPullRequestInTiers(call plugin.ToolCall, tiers []string, url string)
 }
 
 func todoEvent(about todo, kind, summary string) plugin.Event {
-	return plugin.Event{Board: pluginName, RowKey: about.PullRequest, Kind: kind, Summary: summary}
+	return plugin.Event{Board: pluginName, RowKey: about.PullRequest, Kind: kind, Summary: summary, Detail: about.Detail}
 }
 
 func todoColumn(book *todoBook) plugin.Column {

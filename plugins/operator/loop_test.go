@@ -2,6 +2,7 @@ package operator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
 )
@@ -131,6 +133,9 @@ func TestOperatorWakesOnlyForEventsItDoesNotIgnoreAndNeverForItsOwn(t *testing.T
 		pullRequestEvent(pullrequests.EventOpened, "acme/storefront#3: opened"),
 		{Board: pluginName, Kind: eventTurn, Summary: "Nothing to do"},
 		{Board: pluginName, Kind: eventTodo, Summary: "Raised a to-do"},
+		{Board: pluginName, Kind: eventMessage, Summary: "Hold the merge"},
+		{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionMessage, Summary: "to storefront-1: Please rebase."},
+		{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionStarted, Summary: "started storefront-2"},
 		{Board: "workflows:CI", Kind: "run_started", Summary: "CI started"},
 		{Board: "workflows:Lint", Kind: "run_failed", Summary: "Lint failed"},
 		pullRequestEvent(pullrequests.EventClosed, "acme/storefront#4: closed"),
@@ -236,7 +241,7 @@ func TestTurnStartedByAMessageKeepsTheMessageAndTheToolsTheAgentCalled(t *testin
 	calls := []ToolUse{{Name: "list_pull_requests"}, {Name: "message_session", Input: `{"id":"storefront-1"}`, Failed: true}}
 	fixture.provider.setToolUses(calls...)
 
-	fixture.loop.sendMessage("check on storefront-1")
+	fixture.sendMessage("check on storefront-1")
 	fixture.nextPrompt()
 	fixture.nextPublished()
 
@@ -290,7 +295,7 @@ func TestATurnThatOutlivesTheTimeLimitReportsAFailure(t *testing.T) {
 func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.provider.release = make(chan struct{})
-	fixture.loop.sendMessage("check on storefront-1")
+	fixture.sendMessage("check on storefront-1")
 	fixture.nextPrompt()
 
 	fixture.loop.shutdown()
@@ -300,7 +305,7 @@ func TestQuittingDuringATurnCancelsItAndReportsNothing(t *testing.T) {
 	if !errors.Is(fixture.provider.endedBecause(), context.Canceled) {
 		t.Fatalf("the turn ended because of %v", fixture.provider.endedBecause())
 	}
-	if kinds := fixture.events.kinds(); len(kinds) != 0 || len(fixture.loop.conversation().turns) != 0 {
+	if kinds := fixture.events.kinds(); !slices.Equal(kinds, []string{eventMessage}) || len(fixture.loop.conversation().turns) != 0 {
 		t.Fatalf("published %v, recorded %+v", kinds, fixture.loop.conversation().turns)
 	}
 }
@@ -314,7 +319,7 @@ func shutdownDuringLingeringTurn(t *testing.T) (fixture *harness, stopAgent func
 	var once sync.Once
 	stopAgent = func() { once.Do(func() { close(lingering) }) }
 	t.Cleanup(stopAgent)
-	fixture.loop.sendMessage("check on storefront-1")
+	fixture.sendMessage("check on storefront-1")
 	fixture.nextPrompt()
 
 	done := make(chan struct{})
@@ -365,7 +370,7 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 		events = append(events, replyEvent(fmt.Sprintf("reply number %d.", index)))
 	}
 	fixture.loop.receive(events)
-	fixture.loop.sendMessage("a message that must survive")
+	fixture.sendMessage("a message that must survive")
 
 	events, messages, dropped := fixture.loop.take()
 
@@ -418,5 +423,40 @@ func TestPromptListsTheOpenTodosWithTheirIdAndPullRequestLabel(t *testing.T) {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
 		}
+	}
+}
+
+func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
+	for kind, failure := range map[string]error{eventTurn: nil, eventFailed: errors.New("claude is not logged in")} {
+		t.Run(kind, func(t *testing.T) {
+			fixture := newHarness(t, 30)
+			woke := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+			call := ToolUse{Name: "message_session", Input: `{"session_id":"storefront-1"}`, Failed: true}
+			account := Reply{Provider: "claude", Model: "sonnet", ConversationID: "session-1", Usage: Usage{InputTokens: 3, CacheReadTokens: 900, CacheWriteTokens: 40, OutputTokens: 70, ModelCalls: 2}}
+			fixture.provider.account = account
+			fixture.provider.setToolUses(call)
+			fixture.provider.setOutcome("Messaged storefront-1.", failure)
+			message := "Look at the build.\nIt is red."
+
+			fixture.loop.receive([]plugin.Event{woke})
+			fixture.loop.sendMessage(message)
+			sent := fixture.nextPublished()
+			result := fixture.nextPublished()
+
+			if sent.Kind != eventMessage || sent.Summary != "Look at the build." || sent.Detail != message || sent.Actor != agentsessions.ActorPerson {
+				t.Fatalf("sent = %+v", sent)
+			}
+			var recorded turnDocument
+			if err := json.Unmarshal(result.Data, &recorded); err != nil || result.Kind != kind {
+				t.Fatalf("result = %+v, error = %v", result, err)
+			}
+			wokenBy := []wakingEvent{{Time: woke.Time, Board: woke.Board, Kind: woke.Kind, RowKey: woke.RowKey, Summary: woke.Summary}}
+			if !slices.Equal(recorded.WokenBy, wokenBy) || !slices.Equal(recorded.Messages, []string{message}) || !slices.Equal(recorded.ToolUses, []ToolUse{call}) {
+				t.Fatalf("recorded = %+v", recorded)
+			}
+			if recorded.Provider != account.Provider || recorded.Model != account.Model || recorded.ConversationID != account.ConversationID || recorded.Usage != account.Usage {
+				t.Fatalf("recorded = %+v, expected the account %+v", recorded, account)
+			}
+		})
 	}
 }

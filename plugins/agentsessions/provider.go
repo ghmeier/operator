@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/registry"
 	"github.com/ghmeier/operator/internal/ui"
 )
@@ -136,6 +137,14 @@ type combinedProvider struct {
 
 	exchange   Exchange
 	answerLine func(sessionName string) string
+
+	publish func(events ...plugin.Event)
+	actor   string
+}
+
+func (combined combinedProvider) sendingAs(actor string) combinedProvider {
+	combined.actor = actor
+	return combined
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -310,6 +319,33 @@ func withID(id string) func(Session) bool {
 }
 
 func (combined combinedProvider) Send(session Session, message string) error {
+	if err := combined.deliver(session, message); err != nil {
+		return err
+	}
+	combined.recordMessage(session, message, message)
+	return nil
+}
+
+func (combined combinedProvider) Answer(session Session, question Question, answer string) error {
+	if err := combined.exchange.Answer(question, answer); err != nil {
+		return err
+	}
+	detail := question.Text + "\n\n"
+	if question.Detail != "" {
+		detail += question.Detail + "\n\n"
+	}
+	combined.recordMessage(session, answer, detail+answer)
+	return nil
+}
+
+func (combined combinedProvider) recordMessage(session Session, message, detail string) {
+	combined.publish(plugin.Event{
+		Board: pluginName, RowKey: session.rowKey(), Kind: EventSessionMessage, Actor: combined.actor,
+		Summary: "to " + session.Name + ": " + ui.FirstLineOfText(message), Detail: detail,
+	})
+}
+
+func (combined combinedProvider) deliver(session Session, message string) error {
 	if isMailbox(session.ID) && combined.exchange == nil {
 		return fmt.Errorf("%s cannot be reached, because the program that delivers messages between sessions is not installed", session.ID)
 	}

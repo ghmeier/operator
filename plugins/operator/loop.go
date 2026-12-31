@@ -11,6 +11,7 @@ import (
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
 
 const (
@@ -20,6 +21,7 @@ const (
 	eventTodo         = "operator_todo"
 	eventTodoResolved = "operator_todo_resolved"
 	eventTodoDone     = "operator_todo_done"
+	eventMessage      = "operator_message"
 )
 
 var settleDelay = 30 * time.Second
@@ -36,6 +38,9 @@ var turnTimeLimit = 10 * time.Minute
 
 func (loop *turnLoop) isInteresting(event plugin.Event) bool {
 	if event.Board == pluginName && event.Kind != eventTodoDone {
+		return false
+	}
+	if event.Kind == agentsessions.EventSessionMessage || event.Kind == agentsessions.EventSessionStarted {
 		return false
 	}
 	return !slices.ContainsFunc(loop.ignoredEvents, func(ignored ignoredEvent) bool { return ignored.matches(event) })
@@ -108,6 +113,7 @@ func (loop *turnLoop) receive(events []plugin.Event) bool {
 }
 
 func (loop *turnLoop) sendMessage(text string) {
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: ui.FirstLineOfText(text), Detail: text})
 	loop.mutex.Lock()
 	loop.messages = append(loop.messages, text)
 	loop.version++
@@ -349,6 +355,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 		open = loop.openTodos()
 	}
 	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents, open))
+	data := turnData(events, messages, reply, loop.now().Sub(now))
 	if err != nil {
 		if loop.quit.Err() != nil {
 			loop.abandonTurn()
@@ -360,13 +367,13 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 		}
 		finished.failure = message
 		loop.record(finished)
-		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message})
+		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data})
 		return
 	}
 	text := strings.TrimSpace(reply.Text)
 	finished.reply, finished.toolUses = text, reply.ToolUses
 	loop.record(finished)
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data})
 }
 
 func (loop *turnLoop) endTurn() {

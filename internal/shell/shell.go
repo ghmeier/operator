@@ -102,7 +102,7 @@ func run(ctx context.Context, directory, input string, arguments []string) ([]by
 	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, commandError{message: arguments[0] + " stopped: " + ctxErr.Error(), cause: ctxErr}
+			return output, commandError{message: arguments[0] + " stopped: " + ctxErr.Error(), cause: ctxErr}
 		}
 		return output, failedCommand(&standardError, err)
 	}

@@ -95,15 +95,17 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 	}
 	output, err := shell.RunInWithInputContext(ctx, directory, "", provider.arguments(prompt, instructions, resume)...)
 	reply, threadID, parseErr := parseStream(output)
+	reply.Provider, reply.Model = "codex", provider.settings.Model
 	if threadID != "" && threadID != provider.threadID {
 		provider.threadID = threadID
 		_ = plugin.WriteStateFile(provider.settings.StatePath, threadDocument{ThreadID: threadID})
 	}
+	reply.ConversationID = provider.threadID
 	if errors.Is(parseErr, errUsageLimit) || (err != nil && isUsageLimit(err.Error())) {
-		return operator.Reply{}, &operator.UsageLimitError{Provider: "codex", ResetsAt: limitResetsAt(provider.threadID)}
+		return reply, &operator.UsageLimitError{Provider: "codex", ResetsAt: limitResetsAt(provider.threadID)}
 	}
 	if err != nil {
-		return operator.Reply{}, err
+		return reply, err
 	}
 	return reply, parseErr
 }
@@ -133,7 +135,23 @@ type streamLine struct {
 	Error    struct {
 		Message string `json:"message"`
 	} `json:"error"`
-	Item streamItem `json:"item"`
+	Item  streamItem  `json:"item"`
+	Usage streamUsage `json:"usage"`
+}
+
+type streamUsage struct {
+	InputTokens      int `json:"input_tokens"`
+	CachedTokens     int `json:"cached_input_tokens"`
+	CacheWriteTokens int `json:"cache_write_input_tokens"`
+	OutputTokens     int `json:"output_tokens"`
+}
+
+// codex counts the tokens it read from and wrote to the cache within input_tokens.
+func (usage streamUsage) neutral() operator.Usage {
+	return operator.Usage{
+		InputTokens:     max(usage.InputTokens-usage.CachedTokens-usage.CacheWriteTokens, 0),
+		CacheReadTokens: usage.CachedTokens, CacheWriteTokens: usage.CacheWriteTokens, OutputTokens: usage.OutputTokens,
+	}
 }
 
 type streamItem struct {
@@ -159,6 +177,8 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 			threadID = line.ThreadID
 		case "error":
 			streamError = line.Message
+		case "turn.completed":
+			reply.Usage = line.Usage.neutral()
 		case "turn.failed":
 			turnFailed, failureMessage = true, line.Error.Message
 		case "item.completed":
@@ -173,19 +193,19 @@ func parseStream(output []byte) (operator.Reply, string, error) {
 	if turnFailed {
 		message := cmp.Or(failureMessage, streamError, "codex reported a failed turn without saying why")
 		if isUsageLimit(message) || isUsageLimit(streamError) {
-			return operator.Reply{}, threadID, fmt.Errorf("%w: %s", errUsageLimit, message)
+			return reply, threadID, fmt.Errorf("%w: %s", errUsageLimit, message)
 		}
-		return operator.Reply{}, threadID, errors.New(message)
+		return reply, threadID, errors.New(message)
 	}
 	if isUsageLimit(streamError) && text == "" {
-		return operator.Reply{}, threadID, fmt.Errorf("%w: %s", errUsageLimit, streamError)
+		return reply, threadID, fmt.Errorf("%w: %s", errUsageLimit, streamError)
 	}
 	if text == "" {
 		first := ui.FirstLineOfText(string(output))
 		if first == "" {
-			return operator.Reply{}, threadID, errors.New("codex printed no reply")
+			return reply, threadID, errors.New("codex printed no reply")
 		}
-		return operator.Reply{}, threadID, fmt.Errorf("codex printed no reply: %s", first)
+		return reply, threadID, fmt.Errorf("codex printed no reply: %s", first)
 	}
 	reply.Text = text
 	return reply, threadID, nil

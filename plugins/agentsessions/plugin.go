@@ -56,7 +56,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	if err != nil {
 		return err
 	}
-	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, memory: &sessionMemory{}, exchange: availableExchange(), listed: newListedRepositories(host.Repositories(), host.Checkouts())}
+	provider := combinedProvider{members: members, replies: newReplyWatcher(host.Publish, sessions.now()), now: sessions.now, memory: &sessionMemory{}, exchange: availableExchange(), listed: newListedRepositories(host.Repositories(), host.Checkouts()), publish: host.Publish, actor: ActorPerson}
 	switch {
 	case provider.exchange != nil:
 		provider.answerLine = func(sessionName string) string { return exchangeAnswerLine(provider.exchange, sessionName) }
@@ -80,7 +80,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	host.AddAction(BoardName, messageAction(provider, sessionTopic, settings.chat))
 	host.AddAction(BoardName, handoffAction(provider, starter, sessionHandoff))
 	if provider.exchange != nil {
-		host.AddAction(BoardName, answerAction(provider.exchange))
+		host.AddAction(BoardName, answerAction(provider))
 	}
 	host.AddAction(BoardName, openAction("s"))
 	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {

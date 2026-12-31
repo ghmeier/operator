@@ -29,7 +29,7 @@ func (watcher *replyWatcher) newReplies(sessions []Session) []plugin.Event {
 	defer watcher.mutex.Unlock()
 	var events []plugin.Event
 	for _, session := range sessions {
-		key := session.Provider + "/" + session.ID
+		key := session.key()
 		latest, known := watcher.seen[key]
 		if !known {
 			latest = watcher.since
@@ -49,7 +49,7 @@ func replyEvent(session Session) plugin.Event {
 		detail += "\n\nSession: " + session.URL
 	}
 	return plugin.Event{
-		Board: pluginName, Kind: EventSessionReply, Summary: session.Name + ": " + ui.FirstLineOfText(reply.Text), Detail: detail, Time: reply.At,
-		ID: session.Provider + "/" + session.ID + "@" + reply.At.UTC().Format(time.RFC3339Nano),
+		Board: pluginName, RowKey: session.key(), Kind: EventSessionReply, Summary: session.Name + ": " + ui.FirstLineOfText(reply.Text), Detail: detail, Time: reply.At,
+		ID: session.key() + "@" + reply.At.UTC().Format(time.RFC3339Nano),
 	}
 }

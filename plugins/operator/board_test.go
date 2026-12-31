@@ -24,7 +24,7 @@ type liveOperator struct {
 	program  *tea.Program
 	client   *plugintest.ToolClient
 	publish  func(events ...plugin.Event)
-	seen     <-chan string
+	seen     <-chan plugin.Event
 	signIn   pullrequests.PullRequest
 	tidy     pullrequests.PullRequest
 }
@@ -120,17 +120,18 @@ func (live *liveOperator) wakeWith(kind string) plugin.Event {
 	return event
 }
 
-func (live *liveOperator) waitForEvent(kind string) {
+func (live *liveOperator) waitForEvent(kind string) plugin.Event {
 	live.t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case seen := <-live.seen:
-			if seen == kind {
-				return
+			if seen.Kind == kind {
+				return seen
 			}
 		case <-deadline:
 			live.t.Fatalf("no %s event", kind)
+			return plugin.Event{}
 		}
 	}
 }
@@ -511,7 +512,11 @@ func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 
 func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOperator(t *testing.T) {
 	live := startOperator(t, "")
-	live.addTodo("Tell me when the release is in production", "Watch the deploy.")
+	detail := "Watch the deploy."
+	live.addTodo("Tell me when the release is in production", detail)
+	if added := live.waitForEvent(eventTodo); added.Detail != detail {
+		t.Fatalf("added = %+v", added)
+	}
 	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Tell me when the release")
@@ -520,7 +525,7 @@ func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOpe
 
 	live.waitUntilGone("Tell me when the release")
 	live.waitForEvent(eventTodoDone)
-	if prompt := live.nextPrompt(); !strings.Contains(prompt, eventTodoDone+" Tell me when the release is in production\n    Watch the deploy.") {
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, eventTodoDone+" Tell me when the release is in production\n    "+detail) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }

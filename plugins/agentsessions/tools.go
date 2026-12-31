@@ -13,6 +13,13 @@ import (
 const (
 	EventSessionReply   = "session_reply"
 	EventSessionBlocked = "session_blocked"
+	EventSessionMessage = "session_message"
+	EventSessionStarted = "session_started"
+)
+
+const (
+	ActorPerson = "you"
+	actorAgent  = "agent"
 )
 
 func answerLine(sessionName string) string {
@@ -37,7 +44,7 @@ func tools(provider combinedProvider) []plugin.Tool {
 			Input:       messageSessionInput{},
 			Run: func(call plugin.ToolCall) plugin.ToolResult {
 				input := call.Arguments.(messageSessionInput)
-				return plugin.ToolResult{Command: func() (any, error) { return messageSession(provider, input) }}
+				return plugin.ToolResult{Command: func() (any, error) { return messageSession(provider.sendingAs(actorAgent), input) }}
 			},
 		},
 	}
