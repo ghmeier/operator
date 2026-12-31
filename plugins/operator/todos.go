@@ -68,14 +68,16 @@ type todo struct {
 var errTodoNotOpen = errors.New("not an open to-do")
 
 type todoDocument struct {
-	Todos []todo `json:"todos"`
+	Todos      []todo `json:"todos"`
+	LastNumber int    `json:"last_number"`
 }
 
 type todoBook struct {
-	path  string
-	now   func() time.Time
-	mutex sync.Mutex
-	todos []todo
+	path       string
+	now        func() time.Time
+	mutex      sync.Mutex
+	todos      []todo
+	lastNumber int
 }
 
 func openTodoBook(path string, now func() time.Time) (*todoBook, error) {
@@ -92,6 +94,7 @@ func openTodoBook(path string, now func() time.Time) (*todoBook, error) {
 		return nil, fmt.Errorf("[%s] to-dos in %s are not valid JSON: %w", pluginName, path, err)
 	}
 	book.todos = document.Todos
+	book.lastNumber = max(document.LastNumber, highestNumber(document.Todos))
 	return book, nil
 }
 
@@ -153,20 +156,25 @@ func (book *todoBook) indexOf(id string) int {
 }
 
 func (book *todoBook) nextID() string {
+	return "t" + strconv.Itoa(book.lastNumber+1)
+}
+
+func highestNumber(todos []todo) int {
 	highest := 0
-	for _, open := range book.todos {
+	for _, open := range todos {
 		if number, err := strconv.Atoi(strings.TrimPrefix(open.ID, "t")); err == nil {
 			highest = max(highest, number)
 		}
 	}
-	return "t" + strconv.Itoa(highest+1)
+	return highest
 }
 
 func (book *todoBook) save(updated []todo) error {
-	if err := plugin.WriteStateFile(book.path, todoDocument{Todos: updated}); err != nil {
+	lastNumber := max(book.lastNumber, highestNumber(updated))
+	if err := plugin.WriteStateFile(book.path, todoDocument{Todos: updated, LastNumber: lastNumber}); err != nil {
 		return fmt.Errorf("to-dos could not be saved to %s: %w", book.path, err)
 	}
-	book.todos = updated
+	book.todos, book.lastNumber = updated, lastNumber
 	return nil
 }
 
