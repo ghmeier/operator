@@ -34,7 +34,7 @@ func fixedInstructions(tiers []string) string {
 - Also save with add_todo what you must remember, such as a hold or something you said you would do, assigned to operator, and what you are waiting for a session to do, assigned to that session.
 - Each turn lists the open to-dos. When one is done or no longer applies, call resolve_todo, for your own as soon as you have done it. The user removing one of yours or a session's does not mean the work was done. Do not restate open to-dos in your summary.
 - Start a workflow with start_workflow only when the user's instructions or message say to, for example after a pull request merges, and only once for each time they asked.
-- End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`
+- End every turn with a summary: one line for each action you took, saying what you did and why, or only "` + idleReply + `" when you took none.`
 }
 
 func instructionsFor(loaded settings, startFresh bool) (string, error) {

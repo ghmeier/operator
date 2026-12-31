@@ -3,11 +3,15 @@ package operator
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/ui"
+	"github.com/ghmeier/operator/plugins/agentsessions"
 )
+
+const idleReply = "Nothing to do"
 
 type turn struct {
 	sequence int
@@ -39,6 +43,15 @@ type turnDocument struct {
 	Usage           Usage         `json:"usage"`
 	DurationSeconds float64       `json:"duration_seconds"`
 	UsageLimited    bool          `json:"usage_limited"`
+}
+
+func isIdle(event plugin.Event) bool {
+	if event.Kind != eventTurn || event.Actor == agentsessions.ActorPerson || !strings.HasPrefix(event.Detail, idleReply) {
+		return false
+	}
+	var document turnDocument
+	_ = json.Unmarshal(event.Data, &document)
+	return len(document.ToolUses) == 0
 }
 
 type wakingEvent struct {

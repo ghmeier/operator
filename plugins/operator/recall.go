@@ -25,6 +25,7 @@ const (
 	sessionEventCount         = 8
 	failedTurnsBeforeGivingUp = 3
 	sentMessageCount          = 10
+	skippedIdleTurnAllowance  = 50
 )
 
 var rowReadLimit = 10 * time.Second
@@ -243,7 +244,7 @@ func (reader *historyReader) newest(found []plugin.Event, limit int) (kept []plu
 	slices.SortStableFunc(found, func(first, second plugin.Event) int { return second.Time.Compare(first.Time) })
 	for _, event := range found {
 		repeatsMessage := event.Kind == eventMessage && reader.shownMessages[event.Detail]
-		if reader.listed[identityOf(event)] || repeatsMessage {
+		if reader.listed[identityOf(event)] || repeatsMessage || isIdle(event) {
 			continue
 		}
 		if len(kept) == limit {
@@ -257,7 +258,9 @@ func (reader *historyReader) newest(found []plugin.Event, limit int) (kept []plu
 	return kept, older
 }
 
-func (reader *historyReader) limitFor(shown int) int { return shown + len(reader.listed) + 1 }
+func (reader *historyReader) limitFor(shown int) int {
+	return shown + len(reader.listed) + 1 + skippedIdleTurnAllowance
+}
 
 func (reader *historyReader) events(limit int, queries []plugin.EventQuery, narrow func(query *plugin.EventQuery)) ([]plugin.Event, bool) {
 	var found []plugin.Event

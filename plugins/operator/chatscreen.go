@@ -21,8 +21,6 @@ type chatWake struct{}
 
 func wakeChat() tea.Msg { return chatWake{} }
 
-const nothingToDo = "nothing to do"
-
 type chatScreen struct {
 	selection plugin.Selection
 	loop      *turnLoop
@@ -204,7 +202,7 @@ func (screen *chatScreen) worthShowing(finished turn) bool {
 		return true
 	}
 	reply := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(finished.reply), "."))
-	return !strings.EqualFold(reply, nothingToDo)
+	return !strings.EqualFold(reply, idleReply)
 }
 
 func (screen *chatScreen) actingToolUses(finished turn) []ToolUse {
