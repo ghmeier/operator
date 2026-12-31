@@ -374,7 +374,7 @@ func (loop *turnLoop) runTurn(events, messages []plugin.Event, droppedEvents int
 	texts := append(unfinished, textsOf(messages)...)
 	finished := turn{started: now, messages: texts}
 	reply, err := loop.provider.Wake(ctx, prompt)
-	data := turnData(events, texts, reply, loop.now().Sub(now))
+	data := turnData(events, texts, reply, loop.now().Sub(now), err)
 	if err != nil {
 		if loop.quit.Err() != nil {
 			loop.abandonTurn()

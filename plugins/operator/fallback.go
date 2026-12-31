@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ type fallbackProvider struct {
 	now           func() time.Time
 	recentReplies func(count int) []string
 	startsFresh   bool
+	readOnly      func(name string) bool
 
 	mutex     sync.Mutex
 	limits    limitMarks
@@ -82,15 +84,19 @@ func (fallback *fallbackProvider) Wake(ctx context.Context, prompt string) (Repl
 	defer fallback.mutex.Unlock()
 	now := fallback.now()
 	var skipped []providerLimit
+	var spent Reply
 	for _, candidate := range fallback.candidates {
 		if limit, limited := fallback.limits.active(candidate.name, now); limited {
 			skipped = append(skipped, limit)
 			continue
 		}
-		reply, err := candidate.provider.Wake(ctx, fallback.withHandoff(candidate.name, prompt, skipped))
+		reply, err := candidate.provider.Wake(ctx, fallback.withHandoff(candidate.name, prompt, skipped)+fallback.alreadyDone(spent.ToolUses))
+		reply.ToolUses = append(slices.Clone(spent.ToolUses), reply.ToolUses...)
+		reply.Usage = reply.Usage.plus(spent.Usage)
 		var reason *UsageLimitError
 		if errors.As(err, &reason) {
 			skipped = append(skipped, fallback.limits.mark(candidate.name, reason, now))
+			spent = reply
 			continue
 		}
 		if err != nil {
@@ -99,7 +105,26 @@ func (fallback *fallbackProvider) Wake(ctx context.Context, prompt string) (Repl
 		fallback.announce(candidate.name, skipped)
 		return reply, nil
 	}
-	return Reply{}, fmt.Errorf("every operator agent has reached its usage limit; the earliest is back at %s", describeMoment(earliestReset(skipped), now))
+	return spent, &everyProviderLimited{back: describeMoment(earliestReset(skipped), now), first: skipped[0].reason}
+}
+
+type everyProviderLimited struct {
+	back  string
+	first *UsageLimitError
+}
+
+func (limited *everyProviderLimited) Error() string {
+	return "every operator agent has reached its usage limit; the earliest is back at " + limited.back
+}
+
+func (limited *everyProviderLimited) Unwrap() error { return limited.first }
+
+func (fallback *fallbackProvider) alreadyDone(uses []ToolUse) string {
+	acted := actingOnly(uses, fallback.readOnly)
+	if len(acted) == 0 {
+		return ""
+	}
+	return "\n\nAnother agent reached its usage limit partway through this turn. These are the calls it had made; do not repeat what succeeded:\n" + actedLines(acted)
 }
 
 func (fallback *fallbackProvider) changesAnswering(name string, skipped []providerLimit) bool {

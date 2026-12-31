@@ -20,10 +20,11 @@ const (
 	conversationAge   = 3 * 24 * time.Hour
 	earlierTurnCount  = 5
 
-	recalledPullRequestLimit = 10
-	pullRequestEventCount    = 15
-	sessionEventCount        = 8
-	sentMessageCount         = 10
+	recalledPullRequestLimit  = 10
+	pullRequestEventCount     = 15
+	sessionEventCount         = 8
+	failedTurnsBeforeGivingUp = 3
+	sentMessageCount          = 10
 )
 
 var rowReadLimit = 10 * time.Second
@@ -47,6 +48,7 @@ type recollection struct {
 	conversation pastTurns
 	earlierTurns pastTurns
 	unfinished   []unfinishedMessage
+	givenUp      []unfinishedMessage
 
 	pullRequestsKnown   bool
 	pullRequests        []recalledPullRequest
@@ -75,8 +77,9 @@ type pastTurn struct {
 }
 
 type unfinishedMessage struct {
-	event plugin.Event
-	acted []ToolUse
+	event    plugin.Event
+	acted    []ToolUse
+	failures int
 }
 
 func (known recollection) unfinishedEvents() []plugin.Event {
@@ -87,8 +90,12 @@ func (known recollection) unfinishedEvents() []plugin.Event {
 	return events
 }
 
+func actingOnly(uses []ToolUse, readOnly func(name string) bool) []ToolUse {
+	return slices.DeleteFunc(slices.Clone(uses), func(use ToolUse) bool { return readOnly != nil && readOnly(use.Name) })
+}
+
 func (source recaller) acting(uses []ToolUse) []ToolUse {
-	return slices.DeleteFunc(slices.Clone(uses), func(use ToolUse) bool { return source.readOnly != nil && source.readOnly(use.Name) })
+	return actingOnly(uses, source.readOnly)
 }
 
 type recalledPullRequest struct {
@@ -144,7 +151,14 @@ func (source recaller) recall(ctx context.Context, takenAt time.Time, events, me
 	}
 	since := takenAt.Add(-conversationAge)
 	known.acting = source.acting
-	known.unfinished = reader.unfinished(since)
+	reader.lastFinished = reader.newestFinished()
+	for _, message := range reader.unfinished(since) {
+		if message.failures >= failedTurnsBeforeGivingUp {
+			known.givenUp = append(known.givenUp, message)
+		} else {
+			known.unfinished = append(known.unfinished, message)
+		}
+	}
 	asked := slices.Concat(messages, known.unfinishedEvents())
 	known.pullRequests = pullRequestsOfTurn(pullRequestRows, events, asked)
 	if excess := len(known.pullRequests) - recalledPullRequestLimit; excess > 0 {
@@ -209,6 +223,7 @@ type historyReader struct {
 	listed        map[eventIdentity]bool
 	shownMessages map[string]bool
 	acting        func(uses []ToolUse) []ToolUse
+	lastFinished  time.Time
 	failure       error
 }
 
@@ -283,7 +298,7 @@ func (reader *historyReader) unfinished(since time.Time) []unfinishedMessage {
 	for index, message := range open {
 		reader.listed[identityOf(message)] = true
 		reader.shownMessages[message.Detail] = true
-		unfinished[index] = unfinishedMessage{event: message, acted: reader.actedOn(message, turns)}
+		unfinished[index] = reader.afterFailures(message, turns)
 	}
 	return unfinished
 }
@@ -295,16 +310,30 @@ func (reader *historyReader) turnsSince(since time.Time) []plugin.Event {
 	return turns
 }
 
-func (reader *historyReader) actedOn(message plugin.Event, turns []plugin.Event) []ToolUse {
-	var acted []ToolUse
+func (reader *historyReader) afterFailures(message plugin.Event, turns []plugin.Event) unfinishedMessage {
+	unfinished := unfinishedMessage{event: message}
 	for _, turn := range turns {
 		var document turnDocument
 		_ = json.Unmarshal(turn.Data, &document)
 		if turn.Kind == eventFailed && !turn.Time.Before(message.Time) && slices.Contains(document.Messages, message.Detail) {
-			acted = append(acted, reader.acting(document.ToolUses)...)
+			unfinished.acted = append(unfinished.acted, reader.acting(document.ToolUses)...)
+			if !document.UsageLimited {
+				unfinished.failures++
+			}
 		}
 	}
-	return acted
+	return unfinished
+}
+
+func (reader *historyReader) newestFinished() time.Time {
+	found := reader.find(plugin.EventQuery{Boards: []string{pluginName}, Kinds: []string{eventTurn}, Limit: 1})
+	var newest time.Time
+	for _, turn := range append(found, reader.ownTurns...) {
+		if turn.Kind == eventTurn && turn.Time.After(newest) && !turn.Time.After(reader.until) {
+			newest = turn.Time
+		}
+	}
+	return newest
 }
 
 func withoutRepeats(events []plugin.Event) []plugin.Event {
@@ -344,10 +373,8 @@ func (reader *historyReader) turns(query plugin.EventQuery, limit int) pastTurns
 	}
 	events, older := reader.newest(withoutRepeats(found), limit)
 	past := pastTurns{older: older}
-	finishedSince := false
-	for _, event := range slices.Backward(events) {
-		turn := pastTurn{event: event, followed: finishedSince}
-		finishedSince = finishedSince || event.Kind == eventTurn
+	for _, event := range events {
+		turn := pastTurn{event: event, followed: reader.lastFinished.After(event.Time)}
 		_ = json.Unmarshal(event.Data, &turn.document)
 		if event.Kind == eventFailed {
 			turn.document.Messages = nil
@@ -361,7 +388,6 @@ func (reader *historyReader) turns(query plugin.EventQuery, limit int) pastTurns
 		}
 		past.turns = append(past.turns, turn)
 	}
-	slices.Reverse(past.turns)
 	return past
 }
 

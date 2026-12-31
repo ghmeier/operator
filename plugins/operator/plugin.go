@@ -66,6 +66,7 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	if len(candidates) > 1 {
 		fallback = newFallbackProvider(candidates, host.Publish)
 		fallback.startsFresh = startFresh
+		fallback.readOnly = host.ToolIsReadOnly
 		provider = fallback
 	}
 	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, loaded.ignoredEvents, host.Publish)

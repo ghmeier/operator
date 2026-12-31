@@ -2,6 +2,7 @@ package operator
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -37,6 +38,7 @@ type turnDocument struct {
 	ConversationID  string        `json:"conversation_id"`
 	Usage           Usage         `json:"usage"`
 	DurationSeconds float64       `json:"duration_seconds"`
+	UsageLimited    bool          `json:"usage_limited"`
 }
 
 type wakingEvent struct {
@@ -48,15 +50,16 @@ type wakingEvent struct {
 	Detail  string    `json:"detail"`
 }
 
-func turnData(events []plugin.Event, messages []string, reply Reply, duration time.Duration) json.RawMessage {
+func turnData(events []plugin.Event, messages []string, reply Reply, duration time.Duration, failure error) json.RawMessage {
 	wokenBy := make([]wakingEvent, len(events))
 	for index, event := range events {
 		wokenBy[index] = wakingEvent{Time: event.Time, Board: event.Board, Kind: event.Kind, RowKey: event.RowKey, Summary: event.Summary, Detail: event.Detail}
 	}
+	var limit *UsageLimitError
 	data, _ := json.Marshal(turnDocument{
 		WokenBy: wokenBy, Messages: append([]string{}, messages...), ToolUses: append([]ToolUse{}, reply.ToolUses...),
 		Provider: reply.Provider, Model: reply.Model, ConversationID: reply.ConversationID, Usage: reply.Usage,
-		DurationSeconds: duration.Seconds(),
+		DurationSeconds: duration.Seconds(), UsageLimited: errors.As(failure, &limit),
 	})
 	return data
 }

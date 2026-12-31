@@ -16,6 +16,7 @@ import (
 
 type scriptedProvider struct {
 	outcomes []error
+	replies  []Reply
 	prompts  []string
 }
 
@@ -25,7 +26,11 @@ func (provider *scriptedProvider) Wake(_ context.Context, prompt string) (Reply,
 	if len(provider.outcomes) > 0 {
 		failure, provider.outcomes = provider.outcomes[0], provider.outcomes[1:]
 	}
-	return Reply{Text: "answered"}, failure
+	reply := Reply{Text: "answered"}
+	if len(provider.replies) > 0 {
+		reply, provider.replies = provider.replies[0], provider.replies[1:]
+	}
+	return reply, failure
 }
 
 type fallbackFixture struct {
@@ -75,6 +80,33 @@ func TestWakeHandsTheNextProviderTheLatestRepliesWhenTheFirstIsLimited(t *testin
 	if len(fixture.notices) != 1 || !strings.HasPrefix(fixture.notices[0].Summary, "claude reached its usage limit until ") ||
 		!strings.HasSuffix(fixture.notices[0].Summary, "; codex is answering") {
 		t.Fatalf("notices = %+v", fixture.notices)
+	}
+}
+
+func TestWakeTellsTheNextProviderWhatTheLimitedOneDidAndKeepsItInTheReply(t *testing.T) {
+	for name, outcome := range map[string]error{"the next answers": nil, "every provider is limited": &UsageLimitError{Provider: "codex"}} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newFallbackFixture()
+			fixture.fallback.readOnly = func(tool string) bool { return tool == readOnlyToolUse.Name }
+			fixture.first.replies = []Reply{{ToolUses: []ToolUse{actingToolUse, readOnlyToolUse}, Usage: Usage{OutputTokens: 70}}}
+			fixture.first.outcomes = []error{&UsageLimitError{Provider: "claude"}}
+			fixture.second.replies = []Reply{{ToolUses: []ToolUse{{Name: "add_todo"}}, Usage: Usage{OutputTokens: 5}}}
+			fixture.second.outcomes = []error{outcome}
+
+			reply, err := fixture.wake("wake")
+
+			prompt := fixture.second.prompts[0]
+			if !strings.Contains(prompt, actingToolUse.Input) || strings.Contains(prompt, readOnlyToolUse.Name) {
+				t.Fatalf("prompt to the second provider = %q", prompt)
+			}
+			if len(reply.ToolUses) != 3 || reply.Usage.OutputTokens != 75 {
+				t.Fatalf("reply = %+v", reply)
+			}
+			var limit *UsageLimitError
+			if outcome != nil && !errors.As(err, &limit) {
+				t.Fatalf("error = %v is not a usage limit", err)
+			}
+		})
 	}
 }
 

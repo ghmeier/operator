@@ -23,6 +23,8 @@ const (
 )
 
 const (
+	followedNote      = "a later turn finished after this failure"
+	givenUpHeading    = "The user sent this, and it failed 3 times. Do not try it again unless the user asks. Add a to-do about it if none is listed, so that they hear of it:"
 	unfinishedHeading = "The user sent this, and a turn failed or opr quit before finishing it. Part or all of it may already be done, so check search_events and the current state before doing any of it:"
 	unknownStateNote  = "\nopr did not answer in time, so the state of sessions and pull requests is unknown.\n"
 	restInSearch      = " (search_events has the rest)"
@@ -166,6 +168,15 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 		}
 		prompt.WriteString("\n")
 	}
+	if len(known.givenUp) > 0 {
+		prompt.WriteString(givenUpHeading + "\n")
+		for _, message := range known.givenUp {
+			fmt.Fprintf(&prompt, "%s\n", eventTime(message.event.Time, now))
+			writeIndented(&prompt, historyText(message.event.Detail, historyDetailLength))
+			prompt.WriteString(actedLines(message.acted))
+		}
+		prompt.WriteString("\n")
+	}
 	writeDropped(&prompt, droppedEvents)
 	if droppedEvents > 0 {
 		prompt.WriteString("search_events has the dropped ones.\n\n")
@@ -201,7 +212,11 @@ func failedTurnParts(past pastTurn, section int, now time.Time) []*promptPart {
 	part := func(at time.Time, text string) *promptPart {
 		return &promptPart{at: at, section: section, ofFailed: true, text: text}
 	}
-	parts := []*promptPart{part(past.event.Time, eventTime(past.event.Time, now)+" "+replyOf(past.event)+"\n"+actedLines(past.document.ToolUses))}
+	header := eventTime(past.event.Time, now) + " " + replyOf(past.event) + "\n" + actedLines(past.document.ToolUses)
+	if past.followed {
+		header += "    " + followedNote + "\n"
+	}
+	parts := []*promptPart{part(past.event.Time, header)}
 	for _, woke := range past.document.WokenBy {
 		var text strings.Builder
 		if past.followed {

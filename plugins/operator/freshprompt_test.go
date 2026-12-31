@@ -211,3 +211,50 @@ func TestARequestWhoseTurnFailedIsCarriedToTheTurnThatFinishesIt(t *testing.T) {
 		t.Fatalf("a later turn:\n%s", later)
 	}
 }
+
+func TestASessionQuestionWhoseTurnFailedIsSummarizedOnceALaterTurnFinishes(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	question := plugin.Event{Board: agentsessions.BoardName, RowKey: "fake_sessions/abc", Kind: agentsessions.EventSessionReply, Summary: "storefront-fix asks", Detail: "Should the old column be dropped?"}
+	live.provider.setOutcome("", errors.New("claude is not logged in"))
+	live.publish(question)
+	live.nextPrompt()
+	live.waitForEvent(eventFailed)
+	live.provider.setOutcome("Noted.", nil)
+	live.showOperator()
+	live.say("Keep the old API.")
+	live.nextPrompt()
+	live.waitForEvent(eventTurn)
+
+	live.wakeWith(pullrequests.EventCIFailed)
+	prompt := live.nextPrompt()
+
+	_, turns, found := strings.Cut(prompt, "Your latest turns")
+	if !found || !strings.Contains(turns, followedNote) || strings.Contains(turns, "        "+question.Detail) {
+		t.Fatalf("prompt:\n%s", prompt)
+	}
+}
+
+func TestARequestThatFailedThreeTimesIsNotHandedOverAgain(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	said := "Start the deploy workflow."
+	live.provider.setOutcome("", &UsageLimitError{Provider: "claude"})
+	live.showOperator()
+	live.say(said)
+	live.nextPrompt()
+	live.waitForEvent(eventFailed)
+	live.provider.setOutcome("", errors.New("the prompt is too long"))
+	var prompts []string
+	for range failedTurnsBeforeGivingUp + 1 {
+		live.wakeWith(pullrequests.EventCIFailed)
+		prompts = append(prompts, live.nextPrompt())
+		live.waitForEvent(eventFailed)
+	}
+
+	last, givenUp := prompts[failedTurnsBeforeGivingUp-1], prompts[failedTurnsBeforeGivingUp]
+	if !strings.Contains(last, unfinishedHeading) || strings.Contains(last, givenUpHeading) {
+		t.Fatalf("the turn after two failures and a usage limit:\n%s", last)
+	}
+	if strings.Contains(givenUp, unfinishedHeading) || !strings.Contains(givenUp, givenUpHeading) || strings.Count(givenUp, said) != 1 {
+		t.Fatalf("the turn after three failures:\n%s", givenUp)
+	}
+}
