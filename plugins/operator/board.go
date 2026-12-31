@@ -2,7 +2,6 @@ package operator
 
 import (
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -17,7 +16,8 @@ const tabTitle = "Operator"
 
 const (
 	sectionPause = iota
-	sectionTodos
+	sectionUserTodos
+	sectionOtherTodos
 )
 
 type todoRow struct{ todo }
@@ -41,44 +41,21 @@ func (board *operatorBoard) load() ([]plugin.Row, error) {
 	if paused, since := board.loop.pauseState(); paused {
 		rows = append(rows, pausedRow{since: since})
 	}
-	todos := board.todos.all()
-	slices.SortStableFunc(todos, userTodosFirst)
-	for _, open := range todos {
+	for _, open := range board.todos.all() {
 		rows = append(rows, todoRow{open})
 	}
 	return rows, nil
 }
 
-func userTodosFirst(first, second todo) int {
-	switch {
-	case first.Assignee.isUser() == second.Assignee.isUser():
-		return 0
-	case first.Assignee.isUser():
-		return -1
-	}
-	return 1
-}
-
-func assigneeCell(row plugin.Row, _ any) []ui.Segment {
-	open, isTodo := row.(todoRow)
-	if !isTodo {
-		return nil
-	}
-	switch open.Assignee.Kind {
-	case assignedToOperator:
-		return ui.PlainSegments(assignedToOperator)
-	case assignedToSession:
-		return ui.PlainSegments(open.Assignee.SessionName)
-	}
-	return ui.PlainSegments("you")
-}
-
 func section(row plugin.Row) int {
-	switch row.(type) {
-	case pausedRow:
+	open, isTodo := row.(todoRow)
+	switch {
+	case !isTodo:
 		return sectionPause
+	case open.Assignee.isUser():
+		return sectionUserTodos
 	}
-	return sectionTodos
+	return sectionOtherTodos
 }
 
 func (board *operatorBoard) chatSpec() plugin.Board {
@@ -106,7 +83,12 @@ func (board *operatorBoard) todosSpec() plugin.Board {
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(eventTime(timeOf(row), time.Now()))
 			}},
-			{Header: "Assignee", MaxWidth: 24, Cell: assigneeCell},
+			{Header: "Assignee", MaxWidth: 24, Cell: func(row plugin.Row, _ any) []ui.Segment {
+				if row, isTodo := row.(todoRow); isTodo {
+					return ui.PlainSegments(row.Assignee.nameShownToUser())
+				}
+				return nil
+			}},
 			{Header: "Pull request", MaxWidth: 40, Cell: func(row plugin.Row, _ any) []ui.Segment {
 				if row, isTodo := row.(todoRow); isTodo {
 					return ui.PlainSegments(row.Label)

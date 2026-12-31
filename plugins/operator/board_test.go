@@ -479,7 +479,7 @@ func TestMergedPullRequestOutsideTheTiersDoesNotWakeTheOperator(t *testing.T) {
 
 func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) {
 	live := startOperator(t, "")
-	text, _ := live.client.Call(t, "add_todo", map[string]any{"title": "Answer the question", "detail": "First wording.", "assignee": assignedToOperator})
+	text, _ := live.client.Call(t, "add_todo", map[string]any{"title": "Answer the question", "detail": "First wording.", "assignee": assignedToOperator, "pull_request": live.signIn.URL})
 	id := addedTodoID(t, text)
 
 	text, failed := live.client.Call(t, "add_todo", map[string]any{"id": id, "title": "Answer the question today", "detail": "Second wording."})
@@ -490,14 +490,15 @@ func TestAddTodoWithTheIdOfAnOpenTodoUpdatesItInsteadOfAddingARow(t *testing.T) 
 	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Answer the question today")
-	if row := lineContaining(t, live.observed.Screen(), "Answer the question today"); !strings.Contains(row, assignedToOperator) {
-		t.Errorf("the update lost the assignee: %q", row)
+	if row := lineContaining(t, live.observed.Screen(), "Answer the question today"); !strings.Contains(row, assignedToOperator) || !strings.Contains(row, live.signIn.Label()) {
+		t.Errorf("the update lost the assignee or the pull request: %q", row)
 	}
 	if screen := live.observed.Screen(); strings.Count(screen, "Answer the question") != 1 {
 		t.Fatalf("screen = %s", screen)
 	}
 	live.press("enter")
 	live.waitFor("Second wording.")
+	live.waitFor(live.signIn.URL)
 }
 
 func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
@@ -513,7 +514,7 @@ func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 
 	second.waitFor("Turn off the feature flag")
 	second.waitFor("Hold the merge")
-	for title, assigned := range map[string]string{"Turn off the feature flag": "you", "Hold the merge": assignedToOperator} {
+	for title, assigned := range map[string]string{"Turn off the feature flag": agentsessions.ActorPerson, "Hold the merge": assignedToOperator} {
 		if row := lineContaining(t, second.observed.Screen(), title); !strings.Contains(row, assigned) {
 			t.Errorf("%q is not assigned to %s: %q", title, assigned, row)
 		}
@@ -550,7 +551,7 @@ func (fakeSessions) Send(agentsessions.Session, string) error { return nil }
 
 func (fakeSessions) StartCommand(string, string) []string { return nil }
 
-var listedSession = agentsessions.Session{Provider: "fake_sessions", ID: "abc", Name: "storefront-fix", Status: "idle"}
+var listedSession = agentsessions.Session{Provider: "fake_sessions", ID: "abc", Name: "storefront-fix", Status: agentsessions.StatusIdle}
 
 var registerFakeSessions = sync.OnceFunc(func() {
 	agentsessions.RegisterProvider(listedSession.Provider, func(agentsessions.ProviderSettings) (agentsessions.Provider, error) {
@@ -597,6 +598,7 @@ func TestEnterOnATodoShowsItsDetailAndItsPullRequest(t *testing.T) {
 
 	live.waitFor("keep it on main?")
 	live.waitFor(live.signIn.URL)
+	live.waitFor("Assigned to " + agentsessions.ActorPerson)
 	live.waitFor("Raised at")
 }
 
