@@ -113,7 +113,7 @@ func TestChatStartsNoTimerWhileTheLoopHasNoWork(t *testing.T) {
 func TestChatStartsNoTimerForMessagesThatWaitWhilePaused(t *testing.T) {
 	fixture := newHarness(t, 30)
 	fixture.loop.paused = true
-	fixture.loop.messages = []string{"Look at the build."}
+	fixture.loop.messages = []plugin.Event{{Detail: "Look at the build."}}
 
 	command := chatOf(fixture).Init()
 
@@ -124,7 +124,7 @@ func TestChatStartsNoTimerForMessagesThatWaitWhilePaused(t *testing.T) {
 
 func TestChatTicksUntilTheTurnEndsAndThenStops(t *testing.T) {
 	fixture := newHarness(t, 30)
-	fixture.loop.messages = []string{"Look at the build."}
+	fixture.loop.messages = []plugin.Event{{Detail: "Look at the build."}}
 	screen := chatOf(fixture)
 	started := screen.Init()
 	fixture.loop.take()
@@ -145,7 +145,7 @@ func TestChatStartsTickingWhenWokenForWorkThatArrivedAfterItStopped(t *testing.T
 	fixture := newHarness(t, 30)
 	screen := chatOf(fixture)
 	screen.Init()
-	fixture.loop.messages = []string{"Look at the build."}
+	fixture.loop.messages = []plugin.Event{{Detail: "Look at the build."}}
 
 	_, command := screen.Update(chatWake{})
 
@@ -156,7 +156,7 @@ func TestChatStartsTickingWhenWokenForWorkThatArrivedAfterItStopped(t *testing.T
 
 func TestChatStartsOnlyOneTimerWhenWokenWhileTicking(t *testing.T) {
 	fixture := newHarness(t, 30)
-	fixture.loop.messages = []string{"Look at the build."}
+	fixture.loop.messages = []plugin.Event{{Detail: "Look at the build."}}
 	screen := chatOf(fixture)
 	screen.Init()
 

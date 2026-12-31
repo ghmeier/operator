@@ -61,10 +61,7 @@ func searchTool(history *lazyStore) plugin.Tool {
 				for index, row := range stored {
 					found[index] = foundEvent{
 						Time: row.Time.Format(time.RFC3339), Board: row.Board, RowKey: row.RowKey,
-						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail,
-					}
-					if input.IncludeData {
-						found[index].Data = row.Data
+						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail, Data: row.Data,
 					}
 				}
 				return found, nil
@@ -74,21 +71,27 @@ func searchTool(history *lazyStore) plugin.Tool {
 }
 
 func filterFor(input searchInput) (searchFilter, error) {
-	filter := searchFilter{words: strings.Fields(input.Query), board: input.Board, kind: input.Kind, limit: defaultSearchLimit}
+	filter := searchFilter{EventQuery: plugin.EventQuery{Limit: defaultSearchLimit}, words: strings.Fields(input.Query), withData: input.IncludeData}
+	if input.Board != "" {
+		filter.Boards = []string{input.Board}
+	}
+	if input.Kind != "" {
+		filter.Kinds = []string{input.Kind}
+	}
 	if input.Since != "" {
 		since, err := time.Parse(time.RFC3339, input.Since)
 		if err != nil {
 			return searchFilter{}, fmt.Errorf("since must be a time as RFC 3339, such as 2026-01-31T09:30:00Z, not %q", input.Since)
 		}
-		filter.since = since
+		filter.Since = since
 	}
 	switch {
 	case input.Limit < 0:
 		return searchFilter{}, fmt.Errorf("limit must be at least 1, not %d", input.Limit)
 	case input.Limit > maximumSearchLimit:
-		filter.limit = maximumSearchLimit
+		filter.Limit = maximumSearchLimit
 	case input.Limit > 0:
-		filter.limit = input.Limit
+		filter.Limit = input.Limit
 	}
 	return filter, nil
 }

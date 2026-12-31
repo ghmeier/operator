@@ -37,12 +37,23 @@ type Usage struct {
 	ModelCalls       int `json:"model_calls"`
 }
 
+func (usage Usage) plus(other Usage) Usage {
+	return Usage{
+		InputTokens:      usage.InputTokens + other.InputTokens,
+		CacheReadTokens:  usage.CacheReadTokens + other.CacheReadTokens,
+		CacheWriteTokens: usage.CacheWriteTokens + other.CacheWriteTokens,
+		OutputTokens:     usage.OutputTokens + other.OutputTokens,
+		ModelCalls:       usage.ModelCalls + other.ModelCalls,
+	}
+}
+
 type ProviderSettings struct {
 	Model         string
 	Effort        string
 	Instructions  func() (string, error)
 	ToolServerURL string
 	StatePath     string
+	StartFresh    bool
 }
 
 type ProviderFactory func(settings ProviderSettings) (Provider, error)

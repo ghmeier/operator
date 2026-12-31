@@ -40,6 +40,9 @@ type provider struct {
 func (provider *provider) Wake(ctx context.Context, prompt string) (operator.Reply, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
+	if provider.settings.StartFresh {
+		provider.threadID = ""
+	}
 	if provider.threadID != "" {
 		reply, err := provider.run(ctx, prompt, "resume", provider.threadID)
 		// codex reports a missing rollout or thread when it no longer has the conversation.
@@ -98,7 +101,9 @@ func (provider *provider) run(ctx context.Context, prompt string, resume ...stri
 	reply.Provider, reply.Model = "codex", provider.settings.Model
 	if threadID != "" && threadID != provider.threadID {
 		provider.threadID = threadID
-		_ = plugin.WriteStateFile(provider.settings.StatePath, threadDocument{ThreadID: threadID})
+		if !provider.settings.StartFresh {
+			_ = plugin.WriteStateFile(provider.settings.StatePath, threadDocument{ThreadID: threadID})
+		}
 	}
 	reply.ConversationID = provider.threadID
 	if errors.Is(parseErr, errUsageLimit) || (err != nil && isUsageLimit(err.Error())) {

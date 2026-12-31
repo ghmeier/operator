@@ -1,9 +1,11 @@
 package plugin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -300,8 +302,8 @@ func TestServerIsNotStartedWithoutAnAddress(t *testing.T) {
 	stop := model.ServeTools()
 	defer stop()
 
-	if model.serving || model.toolNotice != "" {
-		t.Fatalf("serving = %v, notice = %q", model.serving, model.toolNotice)
+	if model.toolNotice != "" {
+		t.Fatalf("notice = %q", model.toolNotice)
 	}
 }
 
@@ -312,8 +314,8 @@ func TestServerIsNotStartedWhenNoPluginAddedATool(t *testing.T) {
 	stop := model.ServeTools()
 	defer stop()
 
-	if _, err := net.DialTimeout("tcp", address, time.Second); err == nil || model.serving {
-		t.Fatalf("something listens on %s: serving = %v, err = %v", address, model.serving, err)
+	if _, err := net.DialTimeout("tcp", address, time.Second); err == nil {
+		t.Fatalf("something listens on %s", address)
 	}
 }
 
@@ -331,8 +333,8 @@ func TestStatusLineSaysWhyTheToolsAreNotServedWhenTheAddressIsInUse(t *testing.T
 	defer stop()
 
 	status := lines(model)[len(lines(model))-2]
-	if model.serving || !strings.Contains(status, "Tools are not served") || !strings.Contains(status, address) {
-		t.Fatalf("serving = %v, status = %q", model.serving, status)
+	if !strings.Contains(status, "Tools are not served") || !strings.Contains(status, address) {
+		t.Fatalf("status = %q", status)
 	}
 }
 
@@ -372,5 +374,39 @@ func TestToolAfterCommandRunsOnlyWhenTheToolCommandSucceeded(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the command after a successful tool did not run")
+	}
+}
+
+func TestReadRowsNeedsNoToolOrSubscriberAndReturnsWhenItsContextEndsOrTheInterfaceStops(t *testing.T) {
+	source := newRowSource(groceries()...)
+	host := toolsHost(t, "", groceryBoard(source))
+	model := host.Model()
+	ended, end := context.WithCancel(context.Background())
+	end()
+
+	_, _, endedErr := host.ReadRows(ended, groceryBoard(source).Name)
+	plugintest.RunProgram(t, model)
+	var rows []ToolRow
+	eventually(t, "the board to load", func() bool {
+		read, loaded, err := host.ReadRows(context.Background(), groceryBoard(source).Name)
+		rows = read
+		return loaded && err == nil
+	})
+	_, unknownLoaded, unknownErr := host.ReadRows(context.Background(), "no such board")
+	printing := toolsHost(t, "", groceryBoard(source))
+	printErr := printing.PrintOnce(io.Discard, 80)
+	_, _, stoppedErr := printing.ReadRows(context.Background(), groceryBoard(source).Name)
+
+	if !errors.Is(endedErr, context.Canceled) {
+		t.Fatalf("error after the context ended = %v", endedErr)
+	}
+	if len(rows) != len(groceries()) {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if unknownLoaded || unknownErr != nil {
+		t.Fatalf("a board that does not exist: loaded = %v, error = %v", unknownLoaded, unknownErr)
+	}
+	if printErr != nil || stoppedErr == nil {
+		t.Fatalf("printing without the interface: error = %v, and then reading rows: error = %v", printErr, stoppedErr)
 	}
 }

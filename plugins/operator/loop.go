@@ -57,7 +57,7 @@ type turnLoop struct {
 	ignoredEvents   []ignoredEvent
 	inScope         func(event plugin.Event) bool
 	openTodos       func() []todo
-	liveSessions    func() []string
+	recaller        recaller
 	started         sync.Once
 	quit            context.Context
 	cancelQuit      context.CancelFunc
@@ -67,8 +67,8 @@ type turnLoop struct {
 	droppedEvents  int
 	version        int
 	receivedEvents int
-	messages       []string
-	sessionIDs     []string
+	messages       []plugin.Event
+	takenAt        time.Time
 	paused         bool
 	working        bool
 	turnReturned   chan struct{}
@@ -84,32 +84,23 @@ type turnLoop struct {
 
 func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignoredEvent, publish func(events ...plugin.Event)) *turnLoop {
 	quit, cancelQuit := context.WithCancel(context.Background())
-	return &turnLoop{
+	loop := &turnLoop{
 		quit: quit, cancelQuit: cancelQuit,
 		provider: provider, maxTurnsPerHour: maxTurnsPerHour, ignoredEvents: ignoredEvents, publish: publish,
 		now: time.Now, wait: time.After, settle: settleDelay, settleCeiling: settleCeiling,
 		wake: make(chan struct{}, 1), urgent: make(chan struct{}, 1),
 	}
+	loop.recaller.waiting = loop.waiting
+	return loop
 }
 
-func (loop *turnLoop) noteLiveSessions() {
-	if loop.liveSessions == nil {
-		return
-	}
-	ids := loop.liveSessions()
+func (loop *turnLoop) waiting() []plugin.Event {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
-	loop.sessionIDs = ids
-}
-
-func (loop *turnLoop) knownSessions() []string {
-	loop.mutex.Lock()
-	defer loop.mutex.Unlock()
-	return loop.sessionIDs
+	return slices.Concat(loop.queued, loop.messages)
 }
 
 func (loop *turnLoop) receive(events []plugin.Event) bool {
-	loop.noteLiveSessions()
 	var interesting []plugin.Event
 	for _, event := range events {
 		if loop.isInteresting(event) && (loop.inScope == nil || loop.inScope(event)) {
@@ -132,13 +123,23 @@ func (loop *turnLoop) receive(events []plugin.Event) bool {
 }
 
 func (loop *turnLoop) sendMessage(text string) {
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: ui.FirstLineOfText(text), Detail: text})
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	loop.mutex.Lock()
-	loop.messages = append(loop.messages, text)
+	message := plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: ui.FirstLineOfText(text), Detail: text, Time: loop.now()}
+	loop.publish(message)
+	loop.messages = append(loop.messages, message)
 	loop.version++
 	loop.mutex.Unlock()
 	loop.signal(loop.urgent)
 	loop.signal(loop.wake)
+}
+
+func textsOf(messages []plugin.Event) []string {
+	texts := make([]string, len(messages))
+	for index, message := range messages {
+		texts[index] = message.Detail
+	}
+	return texts
 }
 
 func (loop *turnLoop) togglePause() bool {
@@ -204,7 +205,7 @@ func (loop *turnLoop) conversation() conversation {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	return conversation{
-		turns: slices.Clone(loop.finished), queued: slices.Clone(loop.messages),
+		turns: slices.Clone(loop.finished), queued: textsOf(loop.messages),
 		working: loop.working, paused: loop.paused, version: loop.version,
 	}
 }
@@ -217,11 +218,12 @@ func (loop *turnLoop) signal(channel chan struct{}) {
 	}
 }
 
-func (loop *turnLoop) take() (events []plugin.Event, messages []string, droppedEvents int) {
+func (loop *turnLoop) take() (events, messages []plugin.Event, droppedEvents int) {
 	loop.mutex.Lock()
 	defer loop.mutex.Unlock()
 	events, messages, droppedEvents = loop.queued, loop.messages, loop.droppedEvents
 	loop.queued, loop.messages, loop.droppedEvents = nil, nil, 0
+	loop.takenAt = loop.now()
 	loop.working = true
 	loop.turnReturned = make(chan struct{})
 	loop.version++
@@ -361,20 +363,18 @@ func (loop *turnLoop) untilTurnAllowed() time.Duration {
 	return loop.turnStarts[len(loop.turnStarts)-loop.maxTurnsPerHour].Add(capWindow).Sub(now)
 }
 
-func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedEvents int) {
+func (loop *turnLoop) runTurn(events, messages []plugin.Event, droppedEvents int) {
 	now := loop.now()
 	loop.turnStarts = append(loop.turnStarts, now)
 	loop.pauseAnnounced = false
-	finished := turn{started: now, messages: messages}
 	defer loop.endTurn()
 	ctx, cancel := context.WithTimeout(loop.quit, turnTimeLimit)
 	defer cancel()
-	var open []todo
-	if loop.openTodos != nil {
-		open = loop.openTodos()
-	}
-	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents, open, loop.knownSessions()))
-	data := turnData(events, messages, reply, loop.now().Sub(now))
+	prompt, unfinished := loop.prompt(ctx, now, events, messages, droppedEvents)
+	texts := append(unfinished, textsOf(messages)...)
+	finished := turn{started: now, messages: texts}
+	reply, err := loop.provider.Wake(ctx, prompt)
+	data := turnData(events, texts, reply, loop.now().Sub(now), err)
 	if err != nil {
 		if loop.quit.Err() != nil {
 			loop.abandonTurn()
@@ -385,14 +385,53 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 			message = "the turn did not finish within " + describeLimit(turnTimeLimit)
 		}
 		finished.failure = message
-		loop.record(finished)
-		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data})
+		loop.finish(finished, plugin.Event{Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data})
 		return
 	}
 	text := strings.TrimSpace(reply.Text)
 	finished.reply, finished.toolUses = text, reply.ToolUses
+	loop.finish(finished, plugin.Event{Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data})
+}
+
+func (loop *turnLoop) prompt(ctx context.Context, now time.Time, events, messages []plugin.Event, droppedEvents int) (string, []string) {
+	var open []todo
+	if loop.openTodos != nil {
+		open = loop.openTodos()
+	}
+	loop.mutex.Lock()
+	takenAt := loop.takenAt
+	loop.mutex.Unlock()
+	known := loop.recaller.recall(ctx, takenAt, events, messages, loop.finishedEvents())
+	var prompt string
+	if loop.recaller.search == nil {
+		prompt = promptFor(now, events, textsOf(messages), droppedEvents, open, known.liveSessionIDs())
+	} else {
+		prompt = freshPromptFor(now, events, textsOf(messages), droppedEvents, open, known)
+	}
+	if known.rowsTimedOut {
+		prompt = strings.TrimSuffix(prompt, lookCloser) + unknownStateNote + lookCloser
+	}
+	return prompt, textsOf(known.unfinishedEvents())
+}
+
+func (loop *turnLoop) finish(finished turn, event plugin.Event) {
+	event.Board, event.Time = pluginName, loop.now()
+	if len(finished.messages) > 0 {
+		event.Actor = agentsessions.ActorPerson
+	}
+	finished.event = event
 	loop.record(finished)
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data})
+	loop.publish(event)
+}
+
+func (loop *turnLoop) finishedEvents() []plugin.Event {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	events := make([]plugin.Event, len(loop.finished))
+	for index, finished := range loop.finished {
+		events[index] = finished.event
+	}
+	return events
 }
 
 func (loop *turnLoop) endTurn() {

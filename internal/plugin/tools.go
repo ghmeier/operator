@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -91,6 +92,8 @@ type toolHub struct {
 	address  string
 	tools    []Tool
 	requests *inbox[*toolRequest]
+	running  context.Context
+	stop     context.CancelFunc
 }
 
 func newToolHub(host *Host) *toolHub {
@@ -98,7 +101,8 @@ func newToolHub(host *Host) *toolHub {
 	for index, added := range host.tools {
 		tools[index] = added.tool
 	}
-	return &toolHub{address: host.file.MCP.Address, tools: tools, requests: newInbox[*toolRequest]()}
+	running, stop := context.WithCancel(context.Background())
+	return &toolHub{address: host.file.MCP.Address, tools: tools, requests: newInbox[*toolRequest](), running: running, stop: stop}
 }
 
 type toolRequest struct {
@@ -121,7 +125,34 @@ func (hub *toolHub) call(ctx context.Context, tool Tool, arguments any) (any, er
 		return reply.value, reply.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-hub.running.Done():
+		return nil, errors.New("the interface of opr is not running")
 	}
+}
+
+type boardRows struct {
+	rows   []ToolRow
+	loaded bool
+}
+
+func (host *Host) ReadRows(ctx context.Context, boardName string) (rows []ToolRow, loaded bool, err error) {
+	model := host.model
+	if model == nil {
+		return nil, false, nil
+	}
+	read := Tool{Run: func(call ToolCall) ToolResult {
+		index, found := model.boardIndexOf(boardName)
+		if !found || model.boards[index].loadedAt.IsZero() {
+			return ToolResult{Value: boardRows{}}
+		}
+		return ToolResult{Value: boardRows{rows: call.Rows(boardName), loaded: true}}
+	}}
+	value, err := model.tools.call(ctx, read, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	answer := value.(boardRows)
+	return answer.rows, answer.loaded, nil
 }
 
 type toolCallsMessage struct{ requests []*toolRequest }

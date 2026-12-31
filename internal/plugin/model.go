@@ -121,7 +121,6 @@ type Model struct {
 	events          *eventHub
 	tools           *toolHub
 	shutdowns       []func()
-	serving         bool
 	toolNotice      string
 }
 
@@ -260,26 +259,28 @@ func (m *Model) startScreens(tabIndex int) tea.Cmd {
 }
 
 func (m *Model) Shutdown() {
+	m.tools.stop()
 	for _, shutdown := range m.shutdowns {
 		shutdown()
 	}
 }
 
 func (m *Model) Init() tea.Cmd {
+	commands := []tea.Cmd{m.startWork(), m.listenForToolCalls()}
+	if len(m.events.handlers) > 0 {
+		commands = append(commands, m.listenForEvents())
+	}
+	return tea.Batch(commands...)
+}
+
+func (m *Model) startWork() tea.Cmd {
 	if m.startTimer == nil {
 		m.startTimer = startRefreshTimer
 	}
 	if m.startFeedTimer == nil {
 		m.startFeedTimer = startFeedTimer
 	}
-	commands := append([]tea.Cmd{m.RefreshAll()}, m.pollAllFeeds()...)
-	if len(m.events.handlers) > 0 {
-		commands = append(commands, m.listenForEvents())
-	}
-	if m.serving {
-		commands = append(commands, m.listenForToolCalls())
-	}
-	return tea.Batch(commands...)
+	return tea.Batch(append([]tea.Cmd{m.RefreshAll()}, m.pollAllFeeds()...)...)
 }
 
 func (m *Model) RefreshAll() tea.Cmd {

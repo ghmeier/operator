@@ -147,7 +147,7 @@ func pullRequestTarget(call plugin.ToolCall, url string) (startTarget, error) {
 			introduction: "for " + url,
 			cooldownKey:  url,
 			result:       map[string]any{"pull_request": url},
-			worksOn:      func(session Session) bool { return worksOnPullRequest(session, pullRequest) },
+			worksOn:      func(session Session) bool { return session.WorksOnPullRequest(pullRequest) },
 		}, nil
 	}
 	return startTarget{}, fmt.Errorf("%s is not on the pull request board", url)

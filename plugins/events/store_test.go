@@ -98,7 +98,7 @@ func TestStoreOpensADatabaseMadeByAnEarlierVersionAndKeepsItsEvents(t *testing.T
 		t.Fatal(err)
 	}
 
-	loaded, err := history.latest(10)
+	loaded, err := history.search(searchFilter{EventQuery: plugin.EventQuery{Limit: 10}, withData: true})
 	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || string(loaded[0].Data) != string(recorded.Data) || loaded[1].Summary != kept.Summary {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
@@ -116,5 +116,22 @@ func TestStoreKeepsEventsWithTheSameIDOnDifferentBoards(t *testing.T) {
 	loaded, err := history.latest(10)
 	if err != nil || len(loaded) != 2 {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
+	}
+}
+
+func TestStoreSearchForAMentionCountsOnlyEventsThatNameItAsAWholeTowardsTheLimit(t *testing.T) {
+	history := openedStore(t, databasePathIn(t))
+	started := time.Now()
+	named := plugin.Event{Summary: "look at #79.", Time: started}
+	inDetail := plugin.Event{Summary: "replied", Detail: "Fixed (#79)", Time: started.Add(time.Second)}
+	longer := []plugin.Event{{Summary: "look at #790", Time: started.Add(2 * time.Second)}, {Summary: "item#79x", Time: started.Add(3 * time.Second)}}
+	if err := history.record(append([]plugin.Event{named, inDetail}, longer...)); err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := history.search(searchFilter{EventQuery: plugin.EventQuery{Mentions: []string{"#79"}, Limit: 2}})
+
+	if err != nil || len(found) != 2 || found[0].Summary != inDetail.Summary || found[1].Summary != named.Summary {
+		t.Fatalf("found = %+v, error = %v", found, err)
 	}
 }

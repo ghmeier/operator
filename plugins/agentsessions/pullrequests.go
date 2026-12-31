@@ -10,7 +10,7 @@ import (
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
 
-func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) bool {
+func (session Session) WorksOnPullRequest(pullRequest pullrequests.PullRequest) bool {
 	repository := pullRequest.Repository.FullName()
 	if slices.ContainsFunc(session.WorksOn, func(reference PullRequestReference) bool {
 		return reference.Number == pullRequest.Number && strings.EqualFold(reference.Repository, repository)
@@ -28,13 +28,17 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 	return (onHeadBranch || namedForIt) && repositoryname.Same(session.Repository, repository)
 }
 
+func (session Session) WorkNames() []string {
+	return append(pullRequestNames(session.WorksOn), documentNames(session)...)
+}
+
 func pullRequestSessionName(pullRequest pullrequests.PullRequest) string {
 	return fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number)
 }
 
 func pullRequestColumn(provider combinedProvider, mark string) plugin.Column {
 	return sessionColumn(provider, mark, pullrequests.StateColumn, matchRows(func(session Session, row pullrequests.Row) bool {
-		return worksOnPullRequest(session, row.PullRequest)
+		return session.WorksOnPullRequest(row.PullRequest)
 	}))
 }
 

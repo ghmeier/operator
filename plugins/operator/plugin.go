@@ -12,6 +12,7 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/agentplans"
 	"github.com/ghmeier/operator/plugins/agentsessions"
+	"github.com/ghmeier/operator/plugins/events"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
 )
@@ -52,7 +53,8 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	if host.ToolServerURL() == "" {
 		return fmt.Errorf("[%s] needs [mcp] address, because the operator agent reads the board through opr's tools", pluginName)
 	}
-	candidates, err := buildProviders(host, loaded)
+	startFresh := host.Enabled(events.BoardName)
+	candidates, err := buildProviders(host, loaded, startFresh)
 	if err != nil {
 		return err
 	}
@@ -63,6 +65,8 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	var fallback *fallbackProvider
 	if len(candidates) > 1 {
 		fallback = newFallbackProvider(candidates, host.Publish)
+		fallback.startsFresh = startFresh
+		fallback.readOnly = host.ToolIsReadOnly
 		provider = fallback
 	}
 	loop := newTurnLoop(provider, loaded.maxTurnsPerHour, loaded.ignoredEvents, host.Publish)
@@ -80,6 +84,11 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 		return err
 	}
 	loop.openTodos = todos.all
+	loop.recaller.readRows = host.ReadRows
+	loop.recaller.readOnly = host.ToolIsReadOnly
+	if startFresh {
+		loop.recaller.search = host.SearchEvents
+	}
 	host.AddTool(addTodoTool(todos, loaded.tiers, host.Publish))
 	host.AddTool(resolveTodoTool(todos, host.Publish))
 	board := &operatorBoard{loop: loop, todos: todos, readOnly: host.ToolIsReadOnly, publish: host.Publish}
@@ -108,13 +117,6 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 		}))
 	}
 	if host.Enabled(agentsessions.BoardName) {
-		loop.liveSessions = func() []string {
-			var ids []string
-			for _, row := range host.Rows(agentsessions.BoardName) {
-				ids = append(ids, row.(agentsessions.Row).Session.ID)
-			}
-			return ids
-		}
 		host.AddAction(agentsessions.BoardName, messageAction(loop, func(row plugin.Row) string {
 			return row.(agentsessions.Row).MessagePrefill()
 		}))
@@ -155,7 +157,7 @@ func inTiers(row pullrequests.Row, tiers []string) bool {
 	return slices.ContainsFunc(tiers, row.InTier)
 }
 
-func buildProviders(host *plugin.Host, loaded settings) ([]namedProvider, error) {
+func buildProviders(host *plugin.Host, loaded settings, startFresh bool) ([]namedProvider, error) {
 	var candidates []namedProvider
 	for index, name := range loaded.providerNames {
 		statePath, err := host.StatePath(providerStateKind + "-" + name)
@@ -169,8 +171,9 @@ func buildProviders(host *plugin.Host, loaded settings) ([]namedProvider, error)
 		}
 		provider, err := newProvider(name, ProviderSettings{
 			Model: loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
-			Instructions: func() (string, error) { return instructionsFor(loaded) },
+			Instructions: func() (string, error) { return instructionsFor(loaded, startFresh) },
 			StatePath:    statePath,
+			StartFresh:   startFresh,
 		})
 		if err != nil {
 			return nil, err

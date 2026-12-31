@@ -12,6 +12,7 @@ import (
 
 func (host *Host) PrintOnce(out io.Writer, width int) error {
 	model := host.Model()
+	model.tools.stop()
 	model.width = width
 	printed := false
 	var failures []error

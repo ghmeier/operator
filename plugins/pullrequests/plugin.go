@@ -151,6 +151,7 @@ func (board *pullRequestBoard) newRow(pr PullRequest, viewer string, teamMembers
 		Checkout:         board.checkoutOf(pr.Repository),
 	}
 	row.AgentsMayChange = board.settings.agentsMayChange(row)
+	row.tier = board.settings.tierName(row)
 	return row
 }
 

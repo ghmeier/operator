@@ -36,7 +36,6 @@ func (m *Model) ServeTools() (stop func()) {
 		return stop
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	m.serving = true
 	go server.Serve(listener)
 	return func() { server.Close() }
 }

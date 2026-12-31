@@ -10,6 +10,8 @@ import (
 	"github.com/ghmeier/operator/internal/plugin"
 )
 
+const freshTurnInstructions = `- You remember nothing from earlier turns except what the prompt shows. Before you end a turn, save with add_todo any hold or promise you made or learned of. Before you message a session, check the history shown so you do not send it the same thing again. search_events has anything older.`
+
 func fixedInstructions(tiers []string) string {
 	scope := "- Act on no pull request, because none are in your tiers. Read pull requests only for context."
 	if len(tiers) > 0 {
@@ -35,8 +37,12 @@ func fixedInstructions(tiers []string) string {
 - End every turn with a summary: one line for each action you took, saying what you did and why, or only "Nothing to do" when you took none.`
 }
 
-func instructionsFor(loaded settings) (string, error) {
-	parts := []string{fixedInstructions(loaded.tiers)}
+func instructionsFor(loaded settings, startFresh bool) (string, error) {
+	fixed := fixedInstructions(loaded.tiers)
+	if startFresh {
+		fixed += "\n" + freshTurnInstructions
+	}
+	parts := []string{fixed}
 	if loaded.instructionsFile != "" {
 		text, err := os.ReadFile(loaded.instructionsFile)
 		if err != nil {
@@ -56,33 +62,55 @@ func instructionsFor(loaded settings) (string, error) {
 
 func promptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int, openTodos []todo, liveSessions []string) string {
 	var prompt strings.Builder
-	fmt.Fprintf(&prompt, "The time is %s.\n\n", now.Format("2006-01-02 15:04:05 MST"))
+	writeTime(&prompt, now)
+	prompt.WriteString("\n")
+	writeDropped(&prompt, droppedEvents)
+	writeStarting(&prompt, now, events, messages)
+	writeTodos(&prompt, openTodos, liveSessions, false)
+	prompt.WriteString(lookCloser)
+	return prompt.String()
+}
+
+const lookCloser = "\nUse the opr tools to look closer before acting.\n"
+
+func writeTime(prompt *strings.Builder, now time.Time) {
+	fmt.Fprintf(prompt, "The time is %s.\n", now.Format("2006-01-02 15:04:05 MST"))
+}
+
+func writeDropped(prompt *strings.Builder, droppedEvents int) {
 	if droppedEvents > 0 {
-		fmt.Fprintf(&prompt, "%d older events were dropped because too many queued up; these are the newest.\n\n", droppedEvents)
+		fmt.Fprintf(prompt, "%d older events were dropped because too many queued up; these are the newest.\n\n", droppedEvents)
 	}
+}
+
+func writeStarting(prompt *strings.Builder, now time.Time, events []plugin.Event, messages []string) {
 	for _, message := range messages {
-		fmt.Fprintf(&prompt, "The user says:\n%s\n\n", message)
+		fmt.Fprintf(prompt, "The user says:\n%s\n\n", message)
 	}
 	if len(events) > 0 {
 		prompt.WriteString("These events happened on the board:\n\n")
 	}
 	for _, event := range events {
-		fmt.Fprintf(&prompt, "%s %s %s\n", eventTime(event.Time, now), event.Kind, event.Summary)
-		writeIndented(&prompt, event.Detail)
+		fmt.Fprintf(prompt, "%s %s %s\n", eventTime(event.Time, now), event.Kind, event.Summary)
+		writeIndented(prompt, event.Detail)
 	}
-	if len(openTodos) > 0 {
-		prompt.WriteString("\nOpen to-dos, each with its assignee:\n")
-		for _, open := range openTodos {
-			fmt.Fprintf(&prompt, "%s (%s)", open.ID, promptAssignee(open.Assignee, liveSessions))
-			if open.Label != "" {
-				fmt.Fprintf(&prompt, " [%s]", open.Label)
-			}
-			fmt.Fprintf(&prompt, " %s\n", open.Title)
-			writeIndented(&prompt, open.Detail)
+}
+
+func writeTodos(prompt *strings.Builder, openTodos []todo, liveSessions []string, withDetail bool) {
+	if len(openTodos) == 0 {
+		return
+	}
+	prompt.WriteString("\nOpen to-dos, each with its assignee:\n")
+	for _, open := range openTodos {
+		fmt.Fprintf(prompt, "%s (%s)", open.ID, promptAssignee(open.Assignee, liveSessions))
+		if open.Label != "" {
+			fmt.Fprintf(prompt, " [%s]", open.Label)
+		}
+		fmt.Fprintf(prompt, " %s\n", open.Title)
+		if withDetail {
+			writeIndented(prompt, open.Detail)
 		}
 	}
-	prompt.WriteString("\nUse the opr tools to look closer before acting.\n")
-	return prompt.String()
 }
 
 func promptAssignee(to assignee, liveSessions []string) string {

@@ -88,17 +88,21 @@ func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.Too
 	rows := call.Rows(BoardName)
 	summaries := make([]pullRequestSummary, len(rows))
 	for index, toolRow := range rows {
-		row := toolRow.Row.(Row)
-		pullRequest := row.PullRequest
-		summaries[index] = pullRequestSummary{
-			Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author, ViewerIsAuthor: strings.EqualFold(pullRequest.Author, row.Viewer),
-			Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
-			Conflict: pullRequest.HasConflicts(), MergeState: pullRequest.MergeState.String(), AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
-			RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams), Labels: nonNil(pullRequest.Labels),
-			Tier: board.settings.tierName(row), Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
-		}
+		summaries[index] = SummaryOf(toolRow)
 	}
 	return plugin.ToolResult{Value: summaries}
+}
+
+func SummaryOf(toolRow plugin.ToolRow) pullRequestSummary {
+	row := toolRow.Row.(Row)
+	pullRequest := row.PullRequest
+	return pullRequestSummary{
+		Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author, ViewerIsAuthor: strings.EqualFold(pullRequest.Author, row.Viewer),
+		Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
+		Conflict: pullRequest.HasConflicts(), MergeState: pullRequest.MergeState.String(), AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
+		RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams), Labels: nonNil(pullRequest.Labels),
+		Tier: row.tier, Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
+	}
 }
 
 func nonNil(values []string) []string {

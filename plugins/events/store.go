@@ -7,11 +7,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/wholeword"
 
 	// The driver is pure Go, because releases are built without cgo.
 	_ "modernc.org/sqlite"
@@ -122,45 +124,75 @@ func (history *store) record(batch []plugin.Event) error {
 }
 
 func (history *store) latest(limit int) ([]eventRow, error) {
-	return history.search(searchFilter{limit: limit})
+	return history.search(searchFilter{EventQuery: plugin.EventQuery{Limit: limit}})
 }
 
 type searchFilter struct {
-	words []string
-	board string
-	kind  string
-	since time.Time
-	limit int
+	plugin.EventQuery
+	words    []string
+	withData bool
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+
+func likePattern(text string) string { return "%" + likeEscaper.Replace(text) + "%" }
+
+const summaryOrDetailLike = `summary LIKE ? ESCAPE '\' OR detail LIKE ? ESCAPE '\'`
 
 func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	var conditions []string
 	var arguments []any
 	for _, word := range filter.words {
-		pattern := "%" + likeEscaper.Replace(word) + "%"
-		conditions = append(conditions, `(summary LIKE ? ESCAPE '\' OR detail LIKE ? ESCAPE '\')`)
-		arguments = append(arguments, pattern, pattern)
+		conditions = append(conditions, "("+summaryOrDetailLike+")")
+		arguments = append(arguments, likePattern(word), likePattern(word))
 	}
-	if filter.board != "" {
-		conditions = append(conditions, "board = ?")
-		arguments = append(arguments, filter.board)
+	oneOf := func(column string, values []string) {
+		if len(values) == 0 {
+			return
+		}
+		conditions = append(conditions, column+" IN (?"+strings.Repeat(", ?", len(values)-1)+")")
+		for _, value := range values {
+			arguments = append(arguments, value)
+		}
 	}
-	if filter.kind != "" {
-		conditions = append(conditions, "kind = ?")
-		arguments = append(arguments, filter.kind)
+	oneOf("board", filter.Boards)
+	oneOf("row_key", filter.RowKeys)
+	oneOf("kind", filter.Kinds)
+	if len(filter.ExceptKinds) > 0 {
+		conditions = append(conditions, "kind NOT IN (?"+strings.Repeat(", ?", len(filter.ExceptKinds)-1)+")")
+		for _, kind := range filter.ExceptKinds {
+			arguments = append(arguments, kind)
+		}
 	}
-	if !filter.since.IsZero() {
+	oneOf("actor", filter.Actors)
+	if len(filter.Mentions) > 0 {
+		named := make([]string, len(filter.Mentions))
+		for index, mention := range filter.Mentions {
+			named[index] = summaryOrDetailLike
+			arguments = append(arguments, likePattern(mention), likePattern(mention))
+		}
+		conditions = append(conditions, "("+strings.Join(named, " OR ")+")")
+	}
+	if !filter.Since.IsZero() {
 		conditions = append(conditions, "time >= ?")
-		arguments = append(arguments, filter.since.UnixNano())
+		arguments = append(arguments, filter.Since.UnixNano())
 	}
-	query := "SELECT id, time, board, row_key, kind, summary, detail, actor, data FROM events"
+	if !filter.Until.IsZero() {
+		conditions = append(conditions, "time <= ?")
+		arguments = append(arguments, filter.Until.UnixNano())
+	}
+	data := "''"
+	if filter.withData {
+		data = "data"
+	}
+	query := "SELECT id, time, board, row_key, kind, summary, detail, actor, " + data + " FROM events"
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
-	query += " ORDER BY time DESC, id DESC LIMIT ?"
-	arguments = append(arguments, filter.limit)
+	query += " ORDER BY time DESC, id DESC"
+	if len(filter.Mentions) == 0 && filter.Limit > 0 {
+		query += " LIMIT " + strconv.Itoa(filter.Limit)
+	}
 
 	rows, err := history.database.Query(query, arguments...)
 	if err != nil {
@@ -168,12 +200,15 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	}
 	defer rows.Close()
 	found := []eventRow{}
-	for rows.Next() {
+	for (filter.Limit <= 0 || len(found) < filter.Limit) && rows.Next() {
 		var row eventRow
 		var nanoseconds int64
 		var data string
 		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail, &row.Actor, &data); err != nil {
 			return nil, err
+		}
+		if len(filter.Mentions) > 0 && !namesAny(row.Event, filter.Mentions) {
+			continue
 		}
 		row.Time = time.Unix(0, nanoseconds)
 		if data != "" {
@@ -182,6 +217,12 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 		found = append(found, row)
 	}
 	return found, rows.Err()
+}
+
+func namesAny(event plugin.Event, mentions []string) bool {
+	return slices.ContainsFunc(mentions, func(mention string) bool {
+		return wholeword.Contains(event.Summary, mention) || wholeword.Contains(event.Detail, mention)
+	})
 }
 
 func (history *store) prune(before time.Time) error {
