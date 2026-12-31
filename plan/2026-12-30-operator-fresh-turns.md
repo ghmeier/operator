@@ -1,11 +1,11 @@
 ---
 title: Start every operator turn fresh
-status: active
+status: completed
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
 last_pr: 134
-next_step: The user reviews and merges 132, 133, 134 in that order, then releases them together
+next_step: Release, restart opr, and compare tokens per turn after a day
 ---
 
 # Implementation Plan: Start every operator turn fresh
