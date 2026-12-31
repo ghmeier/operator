@@ -276,7 +276,7 @@ func (m *Model) Init() tea.Cmd {
 	if len(m.events.handlers) > 0 {
 		commands = append(commands, m.listenForEvents())
 	}
-	if m.serving {
+	if m.answersReads() {
 		commands = append(commands, m.listenForToolCalls())
 	}
 	return tea.Batch(commands...)

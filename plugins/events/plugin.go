@@ -57,6 +57,7 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 		}
 	})
 	host.AddTool(searchTool(history))
+	host.ProvideEventHistory(searchHistory(history))
 	host.AddBoard(plugin.Board{
 		Name:    BoardName,
 		Title:   "Events",
@@ -88,6 +89,27 @@ func (owner *eventsPlugin) Setup(host *plugin.Host) error {
 		},
 	})
 	return nil
+}
+
+func searchHistory(history *lazyStore) plugin.EventSearch {
+	return func(query plugin.EventQuery) ([]plugin.Event, error) {
+		opened, err := history.use()
+		if err != nil {
+			return nil, err
+		}
+		stored, err := opened.search(searchFilter{
+			boards: query.Boards, rowKeys: query.RowKeys, kinds: query.Kinds, actors: query.Actors, mentions: query.Mentions,
+			since: query.Since, limit: query.Limit, withData: true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		found := make([]plugin.Event, len(stored))
+		for index, row := range stored {
+			found[index] = row.Event
+		}
+		return found, nil
+	}
 }
 
 func recordEvents(history *lazyStore, events []plugin.Event) error {

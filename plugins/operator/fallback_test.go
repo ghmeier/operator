@@ -195,3 +195,15 @@ func TestSetupFailsNamingTheSettingWhenAListedProviderIsNotRegistered(t *testing
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestWakeAddsNoHandoffWhenEveryTurnStartsFresh(t *testing.T) {
+	fixture := newFallbackFixture()
+	fixture.fallback.startsFresh = true
+	fixture.first.outcomes = []error{&UsageLimitError{Provider: "claude"}}
+
+	_, err := fixture.wake("the wake")
+
+	if err != nil || len(fixture.second.prompts) != 1 || fixture.second.prompts[0] != "the wake" {
+		t.Fatalf("prompts = %q, error = %v", fixture.second.prompts, err)
+	}
+}

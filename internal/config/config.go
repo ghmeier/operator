@@ -521,8 +521,11 @@ provider = "github"
 # [operator]
 # Where the agent comes from: "claude" or "codex"; each uses the login of its own command. A list, such
 # as ["claude", "codex"], is tried in order: when the provider answering reaches its usage limit, the
-# next one answers the same wake, and the first answers again once its limit resets. Each provider keeps
-# its own conversation. Names must be supported and listed once.
+# next one answers the same wake, and the first answers again once its limit resets. Names must be
+# supported and listed once.
+# With "events" in plugins, every turn starts a new conversation, and the agent is given its to-dos, the
+# live sessions, its recent turns, and the history of what the turn is about. Without it, each provider
+# keeps its own conversation from one turn to the next.
 # provider = "claude"
 # The model that runs each turn, passed to every provider in the list. Leaving it out uses each
 # provider's default: "sonnet" for claude, and whatever codex is set to use for codex.

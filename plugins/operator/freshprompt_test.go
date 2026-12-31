@@ -1,0 +1,96 @@
+package operator
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/plugins/agentsessions"
+	"github.com/ghmeier/operator/plugins/events"
+	"github.com/ghmeier/operator/plugins/pullrequests"
+)
+
+func startOperatorWithHistory(t *testing.T) *liveOperator {
+	t.Helper()
+	registerFakeSessions()
+	return startOperatorWithPlugins(t, "[agent_sessions]\nproviders = [\""+listedSession.Provider+"\"]\n", []string{agentsessions.BoardName, events.BoardName})
+}
+
+func (live *liveOperator) waitUntilSaved(text string) {
+	live.t.Helper()
+	eventually(live.t, "the history never had "+text, func() bool {
+		found, failed := live.client.Call(live.t, "search_events", map[string]any{"query": text})
+		return !failed && strings.Contains(found, text)
+	})
+}
+
+func TestAFreshTurnIsGivenTheStateOfItsPullRequestAndTheMessagesThatNamedIt(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	sent := plugin.Event{Board: agentsessions.BoardName, RowKey: "fake_sessions/abc", Kind: agentsessions.EventSessionMessage, Summary: "to storefront-fix: rebase", Detail: "Rebase " + live.signIn.Label() + " onto main."}
+	other := plugin.Event{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionMessage, Summary: "to someone: unrelated", Detail: "Look at #10."}
+	live.publish(sent, other)
+	live.waitUntilSaved(other.Detail)
+
+	live.wakeWith(pullrequests.EventCIFailed)
+	prompt := live.nextPrompt()
+
+	for _, expected := range []string{sent.Detail, `"title":"` + live.signIn.Title + `"`, listedSession.ID + " | " + listedSession.Name} {
+		if !strings.Contains(prompt, expected) {
+			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
+		}
+	}
+	if strings.Contains(prompt, other.Detail) || strings.Contains(prompt, `"draft"`) {
+		t.Fatalf("prompt has what it should leave out:\n%s", prompt)
+	}
+}
+
+func TestTheNextFreshTurnIsGivenWhatTheUserSaidAndWhatAFailedTurnWasStartedBy(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	said := "Hold #1 until Monday."
+	live.showOperator()
+	live.say(said)
+	live.nextPrompt()
+	live.waitForEvent(eventTurn)
+	live.provider.setOutcome("", errors.New("claude is not logged in"))
+
+	woke := live.wakeWith(pullrequests.EventApproved)
+	second := live.nextPrompt()
+	live.waitForEvent(eventFailed)
+	live.wakeWith(pullrequests.EventCIFailed)
+	third := live.nextPrompt()
+
+	if !live.provider.settings.StartFresh {
+		t.Fatal("turns do not start fresh with events on")
+	}
+	if strings.Count(second, said) != 1 || !strings.Contains(second, "You answered: Nothing to do") {
+		t.Fatalf("second prompt:\n%s", second)
+	}
+	if !strings.Contains(third, "it was started by "+woke.Kind+" "+woke.Summary) || !strings.Contains(third, "claude is not logged in") {
+		t.Fatalf("third prompt:\n%s", third)
+	}
+}
+
+func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T) {
+	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	var history []plugin.Event
+	for index := range historyLength/historyDetailLength + 10 {
+		history = append(history, plugin.Event{Kind: "session_reply", Summary: fmt.Sprintf("reply %03d", index), Detail: strings.Repeat("x", historyDetailLength), Time: now.Add(time.Duration(index) * time.Second)})
+	}
+	asked := plugin.Event{Kind: eventMessage, Summary: "Keep the old API.", Detail: "Keep the old API.", Time: now.Add(-time.Hour)}
+	open := todo{ID: "t1", Title: "Hold auto-merge", Detail: "Until the backfill has run.", Assignee: assignee{Kind: assignedToOperator}}
+	known := recollection{sessionHistories: []recalledSession{{key: "claude/abc", history: append([]plugin.Event{asked}, history...)}}}
+
+	prompt := freshPromptFor(now, nil, nil, 0, []todo{open}, known)
+
+	for _, expected := range []string{open.Detail, asked.Detail, history[len(history)-1].Summary, "search_events has it"} {
+		if !strings.Contains(prompt, expected) {
+			t.Fatalf("prompt lacks %q", expected)
+		}
+	}
+	if strings.Contains(prompt, history[0].Summary) || len(prompt) > historyLength+historyDetailLength*2 {
+		t.Fatalf("prompt is %d characters and keeps the oldest: %v", len(prompt), strings.Contains(prompt, history[0].Summary))
+	}
+}

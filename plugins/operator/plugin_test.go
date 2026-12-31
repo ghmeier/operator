@@ -56,7 +56,7 @@ func TestInstructionsFileComesAfterTheFixedTextAndBeforeTheInstructionsAndIsRead
 		t.Fatal(err)
 	}
 
-	bare, bareErr := instructionsFor(settings{tiers: defaultTiers, instructions: "  \n"})
+	bare, bareErr := instructionsFor(settings{tiers: defaultTiers, instructions: "  \n"}, false)
 	first, firstErr := provider.settings.Instructions()
 	os.WriteFile(path, []byte("Prefer large changes."), 0o600)
 	second, secondErr := provider.settings.Instructions()

@@ -28,6 +28,14 @@ func worksOnPullRequest(session Session, pullRequest pullrequests.PullRequest) b
 	return (onHeadBranch || namedForIt) && repositoryname.Same(session.Repository, repository)
 }
 
+func (session Session) WorksOnPullRequest(pullRequest pullrequests.PullRequest) bool {
+	return worksOnPullRequest(session, pullRequest)
+}
+
+func (session Session) WorkNames() []string {
+	return append(pullRequestNames(session.WorksOn), documentNames(session)...)
+}
+
 func pullRequestSessionName(pullRequest pullrequests.PullRequest) string {
 	return fmt.Sprintf("%s-%d", pullRequest.Repository.Name, pullRequest.Number)
 }

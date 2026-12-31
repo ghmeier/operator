@@ -61,10 +61,7 @@ func searchTool(history *lazyStore) plugin.Tool {
 				for index, row := range stored {
 					found[index] = foundEvent{
 						Time: row.Time.Format(time.RFC3339), Board: row.Board, RowKey: row.RowKey,
-						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail,
-					}
-					if input.IncludeData {
-						found[index].Data = row.Data
+						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail, Data: row.Data,
 					}
 				}
 				return found, nil
@@ -74,7 +71,13 @@ func searchTool(history *lazyStore) plugin.Tool {
 }
 
 func filterFor(input searchInput) (searchFilter, error) {
-	filter := searchFilter{words: strings.Fields(input.Query), board: input.Board, kind: input.Kind, limit: defaultSearchLimit}
+	filter := searchFilter{words: strings.Fields(input.Query), limit: defaultSearchLimit, withData: input.IncludeData}
+	if input.Board != "" {
+		filter.boards = []string{input.Board}
+	}
+	if input.Kind != "" {
+		filter.kinds = []string{input.Kind}
+	}
 	if input.Since != "" {
 		since, err := time.Parse(time.RFC3339, input.Since)
 		if err != nil {

@@ -567,6 +567,15 @@ record as JSON in `Data`, and the `Row` it is about. A plugin reports an event i
 or `Publish`. The handler runs on the update loop, so it returns quickly, and slow work goes in
 the command it returns. The `events` and `operator` plugins are subscribers.
 
+A plugin that keeps events can offer them to other plugins with
+`host.ProvideEventHistory(search)`, as `events` does. Only one plugin may. `host.EventHistory()`
+returns that function once every plugin is set up, and false when none offers it, so call it when
+the history is needed rather than in `Setup`. An `EventQuery` narrows by `Boards`, `RowKeys`,
+`Kinds`, `Actors`, `Mentions` (the summary or detail names at least one, with no letter or digit
+next to it, which `plugin.MentionsAsWhole` also tests), `Since`, and `Limit`; a field left empty narrows
+nothing. The search returns the newest events first, with their `Data`, and reads from disk, so
+call it from a background goroutine.
+
 ## Feeds
 
 A `Feed` is a source of events that has to be polled. Register one in `Setup` with
@@ -595,6 +604,13 @@ Slow work, such as a `gh` call, goes in the result's `Command`, which runs on a 
 goroutine and whose value is returned as JSON; its error reaches the agent as a failed call. A tool
 belongs to the plugin that owns the data and actions it offers. Return an object rather than a bare
 string, so that the result can grow, and use `plugin.ToolError` for a call that failed.
+
+Code on a background goroutine that is not answering a tool call reads a board with
+`host.ReadRows(ctx, boardName)`. It returns the rows and their cells as `call.Rows` does, and
+`loaded` is false for a board that does not exist or has not loaded yet. It waits for the update
+loop, so never call it from the update loop, and it returns the context's error when `ctx` ends
+first, as it does when the interface is not running. The host answers it when some plugin adds a
+tool or subscribes to events, which a plugin that reads rows does.
 
 ## Setup checks
 

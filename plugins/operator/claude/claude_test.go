@@ -330,3 +330,28 @@ func TestWakeCountsTheTokensOfEachModelCallOnceAndPrefersTheTotalsOfTheResult(t 
 		})
 	}
 }
+
+func TestWakeThatStartsFreshNeitherResumesNorSavesAConversation(t *testing.T) {
+	fake := installFakeShell(t)
+	statePath := filepath.Join(t.TempDir(), "operator-provider.json")
+	newProviderSavingTo(statePath).Wake(context.Background(), "a turn that continues")
+	saved := savedSessionID(statePath)
+	settings := newProviderSavingTo(statePath).settings
+	settings.StartFresh = true
+	fresh := newClaudeProvider(settings)
+
+	first, firstErr := fresh.Wake(context.Background(), "first prompt")
+	_, secondErr := fresh.Wake(context.Background(), "second prompt")
+
+	if firstErr != nil || secondErr != nil || first.ConversationID == "" {
+		t.Fatalf("reply = %+v, errors = %v and %v", first, firstErr, secondErr)
+	}
+	for _, command := range fake.commands[1:] {
+		if slices.Contains(command, "--resume") {
+			t.Fatalf("command = %q", command)
+		}
+	}
+	if got := savedSessionID(statePath); got != saved {
+		t.Fatalf("saved conversation = %q, expected it left as %q", got, saved)
+	}
+}

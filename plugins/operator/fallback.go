@@ -30,6 +30,7 @@ type fallbackProvider struct {
 	publish       func(events ...plugin.Event)
 	now           func() time.Time
 	recentReplies func(count int) []string
+	startsFresh   bool
 
 	mutex     sync.Mutex
 	limits    limitMarks
@@ -119,7 +120,7 @@ func (fallback *fallbackProvider) announce(name string, skipped []providerLimit)
 }
 
 func (fallback *fallbackProvider) withHandoff(name, prompt string, skipped []providerLimit) string {
-	if !fallback.changesAnswering(name, skipped) {
+	if fallback.startsFresh || !fallback.changesAnswering(name, skipped) {
 		return prompt
 	}
 	var replies []string

@@ -27,7 +27,11 @@ func init() {
 }
 
 func newClaudeProvider(settings operator.ProviderSettings) *provider {
-	return &provider{settings: settings, sessionID: savedSessionID(settings.StatePath)}
+	made := &provider{settings: settings}
+	if !settings.StartFresh {
+		made.sessionID = savedSessionID(settings.StatePath)
+	}
+	return made
 }
 
 const defaultModel = "sonnet"
@@ -52,7 +56,7 @@ type provider struct {
 func (provider *provider) Wake(ctx context.Context, prompt string) (operator.Reply, error) {
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
-	if provider.sessionID != "" {
+	if !provider.settings.StartFresh && provider.sessionID != "" {
 		reply, err := provider.run(ctx, prompt, "--resume")
 		// claude reports "no conversation found" when it never saved the session.
 		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "no conversation found") {
@@ -60,7 +64,9 @@ func (provider *provider) Wake(ctx context.Context, prompt string) (operator.Rep
 		}
 	}
 	provider.sessionID = newSessionID()
-	_ = plugin.WriteStateFile(provider.settings.StatePath, sessionDocument{SessionID: provider.sessionID})
+	if !provider.settings.StartFresh {
+		_ = plugin.WriteStateFile(provider.settings.StatePath, sessionDocument{SessionID: provider.sessionID})
+	}
 	return provider.run(ctx, prompt, "--session-id")
 }
 

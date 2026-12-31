@@ -88,6 +88,7 @@ type Host struct {
 	columns     []pendingColumn
 	actions     []pendingAction
 	openers     []pendingOpener
+	histories   []pendingHistory
 	events      *eventHub
 	tools       []pendingTool
 	feeds       []pendingFeed
@@ -192,6 +193,9 @@ func (host *Host) resolveContributions() error {
 		}
 	}
 	if err := host.validateOpeners(); err != nil {
+		return err
+	}
+	if err := host.validateEventHistory(); err != nil {
 		return err
 	}
 	if err := host.validateFeeds(); err != nil {

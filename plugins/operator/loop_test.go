@@ -265,13 +265,13 @@ func TestFailedTurnPublishesTheError(t *testing.T) {
 
 func TestTakingQueuedMessagesMarksTheTurnWorkingInTheSameStep(t *testing.T) {
 	fixture := newHarness(t, 30)
-	fixture.loop.messages = []string{"Look at the build."}
+	fixture.loop.messages = []plugin.Event{{Detail: "Look at the build."}}
 
 	_, messages, _ := fixture.loop.take()
 
 	state := fixture.loop.conversation()
 	if !state.working || len(state.queued) != 0 || len(messages) != 1 {
-		t.Fatalf("working = %v, queued = %q, taken = %q", state.working, state.queued, messages)
+		t.Fatalf("working = %v, queued = %q, taken = %v", state.working, state.queued, messages)
 	}
 }
 
@@ -377,7 +377,7 @@ func TestQueueKeepsTheNewestEventsAndCountsTheDroppedOnes(t *testing.T) {
 	if len(events) != maxQueuedEvents || dropped != extra || events[0].Summary != "reply number 5." || events[len(events)-1].Summary != fmt.Sprintf("reply number %d.", maxQueuedEvents+extra-1) {
 		t.Fatalf("kept %d events from %q to %q, dropped %d", len(events), events[0].Summary, events[len(events)-1].Summary, dropped)
 	}
-	if !slices.Equal(messages, []string{"a message that must survive"}) {
+	if !slices.Equal(textsOf(messages), []string{"a message that must survive"}) {
 		t.Fatalf("messages = %q", messages)
 	}
 }
@@ -409,7 +409,7 @@ func TestPromptGivesTheDateOfAnEventFromAnotherDayOnly(t *testing.T) {
 	}
 }
 
-func TestPromptListsTheOpenTodosWithTheirAssigneeLabelAndDetail(t *testing.T) {
+func TestPromptListsTheOpenTodosWithTheirAssigneeAndLabelWithoutDetail(t *testing.T) {
 	fixture := newHarness(t, 30)
 	forUser := todo{ID: "t7", Title: "Answer the question on the sign-in form", Label: "storefront #1", Detail: "Which field comes first?\nReply on the pull request."}
 	forOperator := todo{ID: "t8", Title: "Hold auto-merge", Assignee: assignee{Kind: assignedToOperator}}
@@ -419,8 +419,8 @@ func TestPromptListsTheOpenTodosWithTheirAssigneeLabelAndDetail(t *testing.T) {
 	prompt := promptFor(fixture.start, []plugin.Event{replyEvent("a reply.")}, nil, 0, []todo{forUser, forOperator, forLive, forEnded}, []string{forLive.Assignee.SessionID})
 
 	for _, expected := range []string{
-		forUser.ID + " (" + userAssigneeName + ") [" + forUser.Label + "] " + forUser.Title + "\n    Which field comes first?\n    Reply on the pull request.\n",
-		forOperator.ID + " (" + assignedToOperator + ") " + forOperator.Title + "\n",
+		forUser.ID + " (" + userAssigneeName + ") [" + forUser.Label + "] " + forUser.Title + "\n" + forOperator.ID,
+		" (" + assignedToOperator + ") " + forOperator.Title + "\n",
 		forLive.ID + " (session " + forLive.Assignee.SessionName + ", ID " + forLive.Assignee.SessionID + ") " + forLive.Title + "\n",
 		forEnded.ID + " (session " + forEnded.Assignee.SessionName + ", ID " + forEnded.Assignee.SessionID + ", which has ended) " + forEnded.Title + "\n",
 	} {
@@ -449,6 +449,9 @@ func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
 
 			if sent.Kind != eventMessage || sent.Summary != "Look at the build." || sent.Detail != message || sent.Actor != agentsessions.ActorPerson {
 				t.Fatalf("sent = %+v", sent)
+			}
+			if result.Actor != agentsessions.ActorPerson {
+				t.Fatalf("the turn the user started is by %q", result.Actor)
 			}
 			var recorded turnDocument
 			if err := json.Unmarshal(result.Data, &recorded); err != nil || result.Kind != kind {

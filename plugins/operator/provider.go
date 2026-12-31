@@ -43,6 +43,7 @@ type ProviderSettings struct {
 	Instructions  func() (string, error)
 	ToolServerURL string
 	StatePath     string
+	StartFresh    bool
 }
 
 type ProviderFactory func(settings ProviderSettings) (Provider, error)

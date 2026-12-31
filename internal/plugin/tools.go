@@ -124,6 +124,31 @@ func (hub *toolHub) call(ctx context.Context, tool Tool, arguments any) (any, er
 	}
 }
 
+type boardRows struct {
+	rows   []ToolRow
+	loaded bool
+}
+
+func (host *Host) ReadRows(ctx context.Context, boardName string) (rows []ToolRow, loaded bool, err error) {
+	model := host.model
+	if model == nil {
+		return nil, false, nil
+	}
+	read := Tool{Run: func(call ToolCall) ToolResult {
+		index, found := model.boardIndexOf(boardName)
+		if !found || model.boards[index].loadedAt.IsZero() {
+			return ToolResult{Value: boardRows{}}
+		}
+		return ToolResult{Value: boardRows{rows: call.Rows(boardName), loaded: true}}
+	}}
+	value, err := model.tools.call(ctx, read, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	answer := value.(boardRows)
+	return answer.rows, answer.loaded, nil
+}
+
 type toolCallsMessage struct{ requests []*toolRequest }
 
 type toolFinishedMessage struct {
@@ -132,6 +157,10 @@ type toolFinishedMessage struct {
 	err     error
 	reload  []int
 	after   tea.Cmd
+}
+
+func (m *Model) answersReads() bool {
+	return len(m.tools.tools) > 0 || len(m.events.handlers) > 0
 }
 
 func (m *Model) listenForToolCalls() tea.Cmd {

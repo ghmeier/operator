@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -372,5 +373,33 @@ func TestToolAfterCommandRunsOnlyWhenTheToolCommandSucceeded(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the command after a successful tool did not run")
+	}
+}
+
+func TestReadRowsWaitsForTheInterfaceWithoutAToolServerAndReturnsWhenItsContextEnds(t *testing.T) {
+	source := newRowSource(groceries()...)
+	host := toolsHost(t, "", groceryBoard(source), valueTool("ping", "pong"))
+	model := host.Model()
+	ended, end := context.WithCancel(context.Background())
+	end()
+
+	_, _, endedErr := host.ReadRows(ended, groceryBoard(source).Name)
+	plugintest.RunProgram(t, model)
+	var rows []ToolRow
+	eventually(t, "the board to load", func() bool {
+		read, loaded, err := host.ReadRows(context.Background(), groceryBoard(source).Name)
+		rows = read
+		return loaded && err == nil
+	})
+	_, unknownLoaded, unknownErr := host.ReadRows(context.Background(), "no such board")
+
+	if !errors.Is(endedErr, context.Canceled) {
+		t.Fatalf("error after the context ended = %v", endedErr)
+	}
+	if len(rows) != len(groceries()) {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if unknownLoaded || unknownErr != nil {
+		t.Fatalf("a board that does not exist: loaded = %v, error = %v", unknownLoaded, unknownErr)
 	}
 }
