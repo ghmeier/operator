@@ -75,8 +75,8 @@ The two are independent and can run at the same time.
 
 ## Checks on the running version
 
-- The second and later turns should read the instructions and tool definitions from the prompt cache. The first turn
-  read nothing from it, so this is not known yet. If they do not, that comes before anything else here.
+- Settled: fresh turns share the prompt cache. The second turn read 9,039 tokens of instructions and tool definitions
+  from it and wrote 5,440 in its first model call. The cache lasts an hour.
 - After a busy day, compare tokens per turn, turns per hour, and repeated or missed messages to sessions.
 
 ## Risks
