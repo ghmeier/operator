@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"encoding/json"
 	"slices"
 	"time"
 
@@ -17,6 +18,7 @@ type Event struct {
 	ID      string
 	Actor   string
 	Time    time.Time
+	Data    json.RawMessage
 }
 
 type eventHub struct {

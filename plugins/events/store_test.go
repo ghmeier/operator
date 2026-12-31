@@ -2,6 +2,7 @@ package events
 
 import (
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func TestStoreKeepsEveryEventThatHasNoID(t *testing.T) {
 	}
 }
 
-func TestStoreOpensADatabaseMadeBeforeEventsHadAnActor(t *testing.T) {
+func TestStoreOpensADatabaseMadeByAnEarlierVersionAndKeepsItsEvents(t *testing.T) {
 	path := databasePathIn(t)
 	old, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -92,13 +93,13 @@ func TestStoreOpensADatabaseMadeBeforeEventsHadAnActor(t *testing.T) {
 	}
 
 	history := openedStore(t, path)
-	recorded := plugin.Event{ID: "comment-1", Actor: "reviewer", Summary: "reviewer commented", Time: time.Now()}
+	recorded := plugin.Event{ID: "comment-1", Actor: "reviewer", Summary: "reviewer commented", Data: json.RawMessage(`{"round":2}`), Time: time.Now()}
 	if err := history.record([]plugin.Event{recorded}); err != nil {
 		t.Fatal(err)
 	}
 
 	loaded, err := history.latest(10)
-	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || loaded[1].Summary != kept.Summary {
+	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || string(loaded[0].Data) != string(recorded.Data) || loaded[1].Summary != kept.Summary {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
 }

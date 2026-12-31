@@ -2,6 +2,7 @@ package agentsessions
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -195,5 +196,46 @@ func TestMessageSessionSaysQueuedForWhenTheProviderOnlyQueuesTheMessage(t *testi
 
 	if failed || !strings.Contains(text, `"queued_for":"`+session.Name+`"`) || strings.Contains(text, "sent_to") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+}
+
+func TestMessageSessionRecordsAMessageOnceWhenItIsDeliveredAndNotWhenSendingFails(t *testing.T) {
+	fixture := newBoardFixture()
+	session := fixture.workingOn("storefront-1", fixture.signIn)
+	provider := &fakeProvider{sessions: []Session{session}, sendErr: errors.New("the session is gone")}
+	listener := &eventListener{}
+	client := fixture.serve(t, provider, listener.plugin())
+	client.Call(t, "message_session", map[string]any{"session_id": session.ID, "message": "This one is lost."})
+	provider.sendErr = nil
+	message := "Please rebase.\nThen push."
+
+	client.Call(t, "message_session", map[string]any{"session_id": session.ID, "message": message})
+
+	eventually(t, "the event", func() bool { return len(listener.received()) > 0 })
+	events := listener.received()
+	event := events[0]
+	if len(events) != 1 || event.Kind != EventSessionMessage || event.Board != pluginName || event.RowKey != "fake/"+session.ID ||
+		event.Summary != "to "+session.Name+": Please rebase." || event.Detail != message || event.Actor != actorAgent {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestAMessageSentFromABoardIsRecordedAsThePersons(t *testing.T) {
+	fixture := newBoardFixture()
+	fixture.noPullRequests = true
+	session := fixture.workingOn("storefront-1", fixture.signIn)
+	listener := &eventListener{}
+	observed := plugintest.Observe(fixture.host(t, &fakeProvider{sessions: []Session{session}}, listener.plugin()).Model())
+	program := plugintest.RunProgram(t, observed)
+	program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
+	observed.WaitForScreen(t, session.Name)
+	message := "Please rename the helper."
+	editorWrites(t, message)
+
+	program.Send(plugintest.KeyMessage("c"))
+
+	eventually(t, "the event", func() bool { return len(listener.received()) == 1 })
+	if event := listener.received()[0]; event.Kind != EventSessionMessage || event.Detail != message || event.Actor != actorPerson {
+		t.Fatalf("event = %+v", event)
 	}
 }

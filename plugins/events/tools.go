@@ -1,6 +1,7 @@
 package events
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ type searchInput struct {
 	Kind  string `json:"kind,omitempty" jsonschema:"only events of this exact kind, such as ci_failed"`
 	Since string `json:"since,omitempty" jsonschema:"only events at or after this time, as RFC 3339"`
 	Limit int    `json:"limit,omitempty" jsonschema:"how many events to return at most; default 50, at most 500"`
+
+	IncludeData bool `json:"include_data,omitempty" jsonschema:"also return the structured record some events carry, such as what woke an operator turn, the tools it called, and the tokens it used"`
 }
 
 type foundEvent struct {
@@ -29,6 +32,8 @@ type foundEvent struct {
 	Actor   string `json:"actor"`
 	Summary string `json:"summary"`
 	Detail  string `json:"detail"`
+
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 func searchTool(history *lazyStore) plugin.Tool {
@@ -38,7 +43,8 @@ func searchTool(history *lazyStore) plugin.Tool {
 		Input:       searchInput{},
 		ReadOnly:    true,
 		Run: func(call plugin.ToolCall) plugin.ToolResult {
-			filter, err := filterFor(call.Arguments.(searchInput))
+			input := call.Arguments.(searchInput)
+			filter, err := filterFor(input)
 			if err != nil {
 				return plugin.ToolError(err)
 			}
@@ -56,6 +62,9 @@ func searchTool(history *lazyStore) plugin.Tool {
 					found[index] = foundEvent{
 						Time: row.Time.Format(time.RFC3339), Board: row.Board, RowKey: row.RowKey,
 						Kind: row.Kind, Actor: row.Actor, Summary: row.Summary, Detail: row.Detail,
+					}
+					if input.IncludeData {
+						found[index].Data = row.Data
 					}
 				}
 				return found, nil

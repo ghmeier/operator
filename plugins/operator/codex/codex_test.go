@@ -36,7 +36,7 @@ not json at all
 {"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"opr","tool":"enable_auto_merge","arguments":{"url": "https://github.com/acme/storefront/pull/1"},"result":null,"error":null,"status":"in_progress"}}
 {"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"opr","tool":"enable_auto_merge","arguments":{"url": "https://github.com/acme/storefront/pull/1"},"result":null,"error":{"message":"refused"},"status":"failed"}}
 {"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Nothing to do"}}
-{"type":"turn.completed","usage":{"input_tokens":51954,"output_tokens":101}}
+{"type":"turn.completed","usage":{"input_tokens":51954,"cached_input_tokens":40000,"cache_write_input_tokens":1000,"output_tokens":101,"reasoning_output_tokens":12}}
 `
 
 func installFakeShell(t *testing.T, outcomes ...outcome) *fakeShell {
@@ -306,5 +306,16 @@ func TestWakeThatHitsTheUsageLimitFailsWithTheResetOfTheFullWindowOrTheLaterOneF
 		if !errors.As(err, &limit) || limit.Provider != "codex" || !limit.ResetsAt.Equal(time.Unix(test.expected, 0)) {
 			t.Fatalf("%s: error = %#v", name, err)
 		}
+	}
+}
+
+func TestWakeReportsTheTokensOfTheTurnWithCachedOnesCountedApart(t *testing.T) {
+	installFakeShell(t)
+
+	reply, err := newProvider(t).Wake(context.Background(), "prompt")
+
+	expected := operator.Usage{InputTokens: 10954, CacheReadTokens: 40000, CacheWriteTokens: 1000, OutputTokens: 101}
+	if err != nil || reply.Usage != expected || reply.Provider != "codex" || reply.Model != "gpt-5" || reply.ConversationID != "01a29524-aaaa" {
+		t.Fatalf("reply = %+v, error = %v, expected usage %+v", reply, err, expected)
 	}
 }

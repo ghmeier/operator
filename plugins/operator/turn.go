@@ -1,8 +1,10 @@
 package operator
 
 import (
+	"encoding/json"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/ui"
 )
 
@@ -23,4 +25,39 @@ func (finished turn) summary() string {
 		return summary
 	}
 	return "no reply"
+}
+
+type turnDocument struct {
+	WokenBy         []wakingEvent `json:"woken_by"`
+	Messages        []string      `json:"messages"`
+	ToolUses        []ToolUse     `json:"tool_uses"`
+	Provider        string        `json:"provider"`
+	Model           string        `json:"model"`
+	ConversationID  string        `json:"conversation_id"`
+	Usage           Usage         `json:"usage"`
+	DurationSeconds float64       `json:"duration_seconds"`
+}
+
+type wakingEvent struct {
+	Time    time.Time `json:"time"`
+	Board   string    `json:"board"`
+	Kind    string    `json:"kind"`
+	RowKey  string    `json:"row_key"`
+	Summary string    `json:"summary"`
+}
+
+func turnData(events []plugin.Event, messages []string, reply Reply, duration time.Duration) json.RawMessage {
+	wokenBy := make([]wakingEvent, len(events))
+	for index, event := range events {
+		wokenBy[index] = wakingEvent{Time: event.Time, Board: event.Board, Kind: event.Kind, RowKey: event.RowKey, Summary: event.Summary}
+	}
+	data, err := json.Marshal(turnDocument{
+		WokenBy: wokenBy, Messages: append([]string{}, messages...), ToolUses: append([]ToolUse{}, reply.ToolUses...),
+		Provider: reply.Provider, Model: reply.Model, ConversationID: reply.ConversationID, Usage: reply.Usage,
+		DurationSeconds: duration.Seconds(),
+	})
+	if err != nil {
+		return nil
+	}
+	return data
 }

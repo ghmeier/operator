@@ -23,6 +23,7 @@ type fakeProvider struct {
 	mutex    sync.Mutex
 	reply    string
 	toolUses []ToolUse
+	account  Reply
 	err      error
 	settings ProviderSettings
 
@@ -53,7 +54,9 @@ func (provider *fakeProvider) Wake(ctx context.Context, prompt string) (Reply, e
 	}
 	provider.mutex.Lock()
 	defer provider.mutex.Unlock()
-	return Reply{Text: provider.reply, ToolUses: provider.toolUses}, provider.err
+	reply := provider.account
+	reply.Text, reply.ToolUses = provider.reply, provider.toolUses
+	return reply, provider.err
 }
 
 func (provider *fakeProvider) endedBecause() error {
@@ -231,6 +234,12 @@ func (fixture *harness) nextPublished() plugin.Event {
 	}
 }
 
+func (fixture *harness) sendMessage(text string) {
+	fixture.t.Helper()
+	fixture.loop.sendMessage(text)
+	fixture.nextPublished()
+}
+
 func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result plugin.Event) {
 	fixture.t.Helper()
 	fixture.loop.receive([]plugin.Event{event})
@@ -241,7 +250,7 @@ func (fixture *harness) completeTurn(event plugin.Event) (prompt string, result 
 
 type publisherPlugin struct {
 	host *plugin.Host
-	seen chan string
+	seen chan plugin.Event
 }
 
 func (*publisherPlugin) Name() string { return "publisher" }
@@ -250,11 +259,11 @@ func (*publisherPlugin) Flags(*flag.FlagSet) {}
 
 func (publisher *publisherPlugin) Setup(host *plugin.Host) error {
 	publisher.host = host
-	publisher.seen = make(chan string, 100)
+	publisher.seen = make(chan plugin.Event, 100)
 	host.Subscribe(func(events []plugin.Event) tea.Cmd {
 		for _, event := range events {
 			select {
-			case publisher.seen <- event.Kind:
+			case publisher.seen <- event:
 			default:
 			}
 		}

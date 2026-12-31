@@ -55,6 +55,7 @@ type startTarget struct {
 	details      string
 	result       map[string]any
 	worksOn      func(Session) bool
+	byAgent      bool
 }
 
 func (starter *sessionStarter) tool() plugin.Tool {
@@ -88,6 +89,7 @@ func (starter *sessionStarter) run(call plugin.ToolCall) plugin.ToolResult {
 		return refuseStart("%v", err)
 	}
 	target.provider = member.name
+	target.byAgent = true
 	start, err := starter.claimed(target, prompt)
 	if err != nil {
 		return refuseStart("%v", err)
@@ -340,6 +342,10 @@ func (starter *sessionStarter) start(target startTarget, prompt string) (any, er
 		}
 		return nil, fmt.Errorf("opening the window: %w", err)
 	}
+	starter.provider.record(plugin.Event{
+		Board: pluginName, Kind: EventSessionStarted, Actor: actorOf(target.byAgent),
+		Summary: "started " + target.sessionName + " " + target.introduction, Detail: prompt,
+	})
 	result := maps.Clone(target.result)
 	result["session_name"] = target.sessionName
 	result["started"] = true

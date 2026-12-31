@@ -138,9 +138,7 @@ func (board *operatorBoard) markDone(selection plugin.Selection) plugin.Effect {
 	if err != nil {
 		return plugin.Effect{Notice: err.Error()}
 	}
-	event := todoEvent(done, eventTodoDone, done.Title)
-	event.Detail = done.Detail
-	board.publish(event)
+	board.publish(todoEvent(done, eventTodoDone, done.Title))
 	return plugin.Effect{Notice: "To-do done", Refresh: true}
 }
 

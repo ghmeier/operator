@@ -2,6 +2,7 @@ package events
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -43,6 +44,7 @@ CREATE INDEX IF NOT EXISTS events_time ON events (time);
 var addedColumns = []string{
 	"actor TEXT NOT NULL DEFAULT ''",
 	"source_id TEXT NOT NULL DEFAULT ''",
+	"data TEXT NOT NULL DEFAULT ''",
 }
 
 const sourceIDIndex = `CREATE UNIQUE INDEX IF NOT EXISTS events_board_source_id ON events (board, source_id) WHERE source_id != ''`
@@ -102,7 +104,7 @@ func (history *store) record(batch []plugin.Event) error {
 		return err
 	}
 	defer transaction.Rollback()
-	insert, err := transaction.Prepare("INSERT OR IGNORE INTO events (time, board, row_key, kind, summary, detail, actor, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+	insert, err := transaction.Prepare("INSERT OR IGNORE INTO events (time, board, row_key, kind, summary, detail, actor, source_id, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	if err != nil {
 		return err
 	}
@@ -112,7 +114,7 @@ func (history *store) record(batch []plugin.Event) error {
 		if happened.IsZero() {
 			happened = time.Now()
 		}
-		if _, err := insert.Exec(happened.UnixNano(), event.Board, event.RowKey, event.Kind, event.Summary, event.Detail, event.Actor, event.ID); err != nil {
+		if _, err := insert.Exec(happened.UnixNano(), event.Board, event.RowKey, event.Kind, event.Summary, event.Detail, event.Actor, event.ID, string(event.Data)); err != nil {
 			return err
 		}
 	}
@@ -153,7 +155,7 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 		conditions = append(conditions, "time >= ?")
 		arguments = append(arguments, filter.since.UnixNano())
 	}
-	query := "SELECT id, time, board, row_key, kind, summary, detail, actor FROM events"
+	query := "SELECT id, time, board, row_key, kind, summary, detail, actor, data FROM events"
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
@@ -169,10 +171,14 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	for rows.Next() {
 		var row eventRow
 		var nanoseconds int64
-		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail, &row.Actor); err != nil {
+		var data string
+		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail, &row.Actor, &data); err != nil {
 			return nil, err
 		}
 		row.Time = time.Unix(0, nanoseconds)
+		if data != "" {
+			row.Data = json.RawMessage(data)
+		}
 		found = append(found, row)
 	}
 	return found, rows.Err()

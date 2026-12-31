@@ -24,7 +24,7 @@ type liveOperator struct {
 	program  *tea.Program
 	client   *plugintest.ToolClient
 	publish  func(events ...plugin.Event)
-	seen     <-chan string
+	seen     <-chan plugin.Event
 	signIn   pullrequests.PullRequest
 	tidy     pullrequests.PullRequest
 }
@@ -120,17 +120,18 @@ func (live *liveOperator) wakeWith(kind string) plugin.Event {
 	return event
 }
 
-func (live *liveOperator) waitForEvent(kind string) {
+func (live *liveOperator) waitForEvent(kind string) plugin.Event {
 	live.t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case seen := <-live.seen:
-			if seen == kind {
-				return
+			if seen.Kind == kind {
+				return seen
 			}
 		case <-deadline:
 			live.t.Fatalf("no %s event", kind)
+			return plugin.Event{}
 		}
 	}
 }
@@ -624,5 +625,16 @@ func TestAddTodoForAPullRequestOutsideTheOperatorsTiersIsAToolError(t *testing.T
 
 	if !failed || !strings.Contains(text, "[operator] tiers") || !strings.Contains(text, "storefront #1") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
+	}
+}
+
+func TestAddingATodoPublishesAnEventWithItsDetail(t *testing.T) {
+	live := startOperator(t, "")
+	detail := "Retarget it onto the release branch, or keep it on main?"
+
+	live.addTodo("Decide on the retarget", detail)
+
+	if event := live.waitForEvent(eventTodo); event.Detail != detail {
+		t.Fatalf("event = %+v", event)
 	}
 }

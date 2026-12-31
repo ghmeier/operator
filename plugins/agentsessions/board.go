@@ -16,7 +16,9 @@ const boardRefreshInterval = 30 * time.Second
 
 type Row struct{ Session Session }
 
-func (row Row) Key() string { return row.Session.Provider + "/" + row.Session.ID }
+func (row Row) Key() string { return row.Session.key() }
+
+func (session Session) key() string { return session.Provider + "/" + session.ID }
 
 func (row Row) MessagePrefill() string {
 	session := row.Session

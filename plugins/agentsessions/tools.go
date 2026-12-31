@@ -13,7 +13,21 @@ import (
 const (
 	EventSessionReply   = "session_reply"
 	EventSessionBlocked = "session_blocked"
+	EventSessionMessage = "session_message"
+	EventSessionStarted = "session_started"
 )
+
+const (
+	actorPerson = "you"
+	actorAgent  = "agent"
+)
+
+func actorOf(byAgent bool) string {
+	if byAgent {
+		return actorAgent
+	}
+	return actorPerson
+}
 
 func answerLine(sessionName string) string {
 	return fmt.Sprintf("To answer, call the opr tool reply with session %q. "+
@@ -37,7 +51,7 @@ func tools(provider combinedProvider) []plugin.Tool {
 			Input:       messageSessionInput{},
 			Run: func(call plugin.ToolCall) plugin.ToolResult {
 				input := call.Arguments.(messageSessionInput)
-				return plugin.ToolResult{Command: func() (any, error) { return messageSession(provider, input) }}
+				return plugin.ToolResult{Command: func() (any, error) { return messageSession(provider.forAgent(), input) }}
 			},
 		},
 	}

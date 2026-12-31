@@ -517,3 +517,24 @@ func TestSessionNamesUseTheRepositoryNameWhenItIsWrittenWithItsOwner(t *testing.
 		})
 	}
 }
+
+func TestAStartedSessionIsRecordedWithItsPromptAndWhatItIsFor(t *testing.T) {
+	fixture, _ := startFixture(t)
+	recordWindowCommands(t)
+	listener := &eventListener{}
+	client := fixture.serve(t, &fakeProvider{}, listener.plugin())
+	eventually(t, "the board to load", func() bool {
+		text, _ := client.Call(t, "list_pull_requests", nil)
+		return strings.Contains(text, fixture.signIn.URL)
+	})
+
+	startSession(t, client, fixture.signIn.URL)
+
+	eventually(t, "the event", func() bool { return len(listener.received()) == 1 })
+	name := fixture.source.Name + "-1"
+	event := listener.received()[0]
+	if event.Kind != EventSessionStarted || event.RowKey != "" || event.Actor != actorAgent ||
+		event.Summary != "started "+name+" for "+fixture.signIn.URL || event.Detail != "CI failed on the lint step. Fix it." {
+		t.Fatalf("event = %+v", event)
+	}
+}

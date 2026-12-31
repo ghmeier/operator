@@ -93,7 +93,7 @@ func (fallback *fallbackProvider) Wake(ctx context.Context, prompt string) (Repl
 			continue
 		}
 		if err != nil {
-			return Reply{}, err
+			return reply, err
 		}
 		fallback.announce(candidate.name, skipped)
 		return reply, nil

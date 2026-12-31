@@ -15,14 +15,26 @@ type Provider interface {
 }
 
 type Reply struct {
-	Text     string
-	ToolUses []ToolUse
+	Text           string
+	ToolUses       []ToolUse
+	Provider       string
+	Model          string
+	ConversationID string
+	Usage          Usage
 }
 
 type ToolUse struct {
-	Name   string
-	Input  string
-	Failed bool
+	Name   string `json:"name"`
+	Input  string `json:"input"`
+	Failed bool   `json:"failed"`
+}
+
+type Usage struct {
+	InputTokens      int `json:"input_tokens"`
+	CacheReadTokens  int `json:"cache_read_tokens"`
+	CacheWriteTokens int `json:"cache_write_tokens"`
+	OutputTokens     int `json:"output_tokens"`
+	ModelCalls       int `json:"model_calls"`
 }
 
 type ProviderSettings struct {

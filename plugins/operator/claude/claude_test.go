@@ -297,3 +297,36 @@ func TestWakeFailsWithAUsageLimitErrorWithoutAResetWhenOnlyTheTextSaysSo(t *test
 		t.Fatalf("error = %#v", err)
 	}
 }
+
+func TestWakeCountsTheTokensOfEachModelCallOnceAndPrefersTheTotalsOfTheResult(t *testing.T) {
+	calls := `{"type":"assistant","message":{"id":"msg_1","model":"claude-sonnet-5","content":[{"type":"thinking"}],"usage":{"input_tokens":2,"cache_read_input_tokens":100,"cache_creation_input_tokens":10,"output_tokens":5}}}
+{"type":"assistant","message":{"id":"msg_1","model":"claude-sonnet-5","content":[{"type":"text","text":"Looking."}],"usage":{"input_tokens":2,"cache_read_input_tokens":100,"cache_creation_input_tokens":10,"output_tokens":5}}}
+{"type":"assistant","message":{"id":"msg_2","model":"claude-sonnet-5","content":[{"type":"text","text":"Done."}],"usage":{"input_tokens":3,"cache_read_input_tokens":110,"cache_creation_input_tokens":20,"output_tokens":7}}}
+`
+	cases := map[string]struct {
+		output   string
+		err      error
+		expected operator.Usage
+	}{
+		"the result reports totals": {
+			output:   calls + `{"type":"result","is_error":false,"result":"Done.","usage":{"input_tokens":6,"cache_read_input_tokens":220,"cache_creation_input_tokens":31,"output_tokens":90}}`,
+			expected: operator.Usage{InputTokens: 6, CacheReadTokens: 220, CacheWriteTokens: 31, OutputTokens: 90, ModelCalls: 2},
+		},
+		"the turn stopped before a result": {
+			output:   calls,
+			err:      context.DeadlineExceeded,
+			expected: operator.Usage{InputTokens: 5, CacheReadTokens: 210, CacheWriteTokens: 30, OutputTokens: 12, ModelCalls: 2},
+		},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			installFakeShell(t, outcome{output: test.output, err: test.err})
+
+			reply, _ := newProvider(t).Wake(context.Background(), "prompt")
+
+			if reply.Usage != test.expected || reply.Model != "claude-sonnet-5" || reply.Provider != "claude" || reply.ConversationID != "session-1" {
+				t.Fatalf("reply = %+v, expected usage %+v", reply, test.expected)
+			}
+		})
+	}
+}

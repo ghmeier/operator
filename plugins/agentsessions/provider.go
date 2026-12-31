@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/internal/registry"
 	"github.com/ghmeier/operator/internal/ui"
 )
@@ -136,6 +137,20 @@ type combinedProvider struct {
 
 	exchange   Exchange
 	answerLine func(sessionName string) string
+
+	publish     func(events ...plugin.Event)
+	sentByAgent bool
+}
+
+func (combined combinedProvider) forAgent() combinedProvider {
+	combined.sentByAgent = true
+	return combined
+}
+
+func (combined combinedProvider) record(event plugin.Event) {
+	if combined.publish != nil {
+		combined.publish(event)
+	}
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -310,6 +325,21 @@ func withID(id string) func(Session) bool {
 }
 
 func (combined combinedProvider) Send(session Session, message string) error {
+	if err := combined.deliver(session, message); err != nil {
+		return err
+	}
+	rowKey := ""
+	if !isMailbox(session.ID) {
+		rowKey = session.key()
+	}
+	combined.record(plugin.Event{
+		Board: pluginName, RowKey: rowKey, Kind: EventSessionMessage, Actor: actorOf(combined.sentByAgent),
+		Summary: "to " + session.Name + ": " + ui.FirstLineOfText(message), Detail: message,
+	})
+	return nil
+}
+
+func (combined combinedProvider) deliver(session Session, message string) error {
 	if isMailbox(session.ID) && combined.exchange == nil {
 		return fmt.Errorf("%s cannot be reached, because the program that delivers messages between sessions is not installed", session.ID)
 	}
