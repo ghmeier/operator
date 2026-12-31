@@ -19,10 +19,11 @@ const (
 	historyDetailLength = 600
 	historyReplyLength  = 1200
 	historyLength       = 40_000
+	toolInputLength     = 200
 )
 
 const (
-	unfinishedHeading = "The user said this and no turn finished it, because opr quit:"
+	unfinishedHeading = "The user sent this, and a turn failed or opr quit before finishing it. Part or all of it may already be done, so check search_events and the current state before doing any of it:"
 	unknownStateNote  = "\nopr did not answer in time, so the state of sessions and pull requests is unknown.\n"
 	restInSearch      = " (search_events has the rest)"
 	olderInSearch     = "(search_events has older ones)\n"
@@ -33,6 +34,7 @@ type promptPart struct {
 	section  int
 	text     string
 	required bool
+	ofFailed bool
 }
 
 func leaveOutOldest(parts []*promptPart) {
@@ -88,7 +90,7 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 			write("Earlier events are not listed " + olderInSearch)
 		}
 		for _, event := range recalled.events {
-			optional(event.Time, slices.Contains(messageKinds(), event.Kind), historyLines(event, now))
+			optional(event.Time, slices.Contains(messageKinds(), event.Kind), historyLines(event, now, known.acting))
 		}
 	}
 	turns := func(heading string, past pastTurns, conversation bool) {
@@ -100,11 +102,15 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 			write("Earlier turns are not listed " + olderInSearch)
 		}
 		for _, turn := range past.turns {
-			text := eventTime(turn.event.Time, now) + " " + outcomeOf(turn)
-			if len(turn.document.Messages) > 0 {
-				text = fmt.Sprintf("%s The user said:\n%s  You answered: %s", eventTime(turn.event.Time, now), indented(turn.document.Messages), outcomeOf(turn))
+			if turn.event.Kind == eventFailed {
+				parts = append(parts, failedTurnParts(turn, section, now)...)
+				continue
 			}
-			optional(turn.event.Time, conversation || turn.event.Kind == eventFailed, text)
+			text := eventTime(turn.event.Time, now) + " " + replyOf(turn.event) + "\n"
+			if len(turn.document.Messages) > 0 {
+				text = fmt.Sprintf("%s The user said:\n%s  You answered: %s\n", eventTime(turn.event.Time, now), indented(turn.document.Messages), replyOf(turn.event))
+			}
+			optional(turn.event.Time, conversation, text)
 		}
 	}
 
@@ -139,7 +145,9 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 		}
 		history(recalled.history)
 	}
-	leaveOutOldest(parts)
+	ofFailed := func(part *promptPart) bool { return part.ofFailed }
+	leaveOutOldest(slices.DeleteFunc(slices.Clone(parts), ofFailed))
+	leaveOutOldest(slices.DeleteFunc(slices.Clone(parts), func(part *promptPart) bool { return !ofFailed(part) }))
 
 	var prompt strings.Builder
 	writeTime(&prompt, now)
@@ -151,9 +159,10 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 	prompt.WriteString("\n")
 	if len(known.unfinished) > 0 {
 		prompt.WriteString(unfinishedHeading + "\n")
-		for _, message := range known.unfinished {
-			fmt.Fprintf(&prompt, "%s\n", eventTime(message.Time, now))
-			writeIndented(&prompt, message.Detail)
+		for _, unfinished := range known.unfinished {
+			fmt.Fprintf(&prompt, "%s\n", eventTime(unfinished.event.Time, now))
+			writeIndented(&prompt, unfinished.event.Detail)
+			prompt.WriteString(actedLines(unfinished.acted))
 		}
 		prompt.WriteString("\n")
 	}
@@ -188,21 +197,41 @@ func replyOf(event plugin.Event) string {
 	return historyText(event.Detail, historyReplyLength)
 }
 
-func outcomeOf(past pastTurn) string {
-	var outcome strings.Builder
-	outcome.WriteString(replyOf(past.event) + "\n")
-	if past.event.Kind != eventFailed {
-		return outcome.String()
+func failedTurnParts(past pastTurn, section int, now time.Time) []*promptPart {
+	part := func(at time.Time, text string) *promptPart {
+		return &promptPart{at: at, section: section, ofFailed: true, text: text}
 	}
+	parts := []*promptPart{part(past.event.Time, eventTime(past.event.Time, now)+" "+replyOf(past.event)+"\n"+actedLines(past.document.ToolUses))}
 	for _, woke := range past.document.WokenBy {
-		fmt.Fprintf(&outcome, "    it was started by %s %s\n", woke.Kind, woke.Summary)
-		if detail := strings.TrimSpace(woke.Detail); detail != "" {
-			for line := range strings.SplitSeq(detail, "\n") {
-				fmt.Fprintf(&outcome, "        %s\n", line)
+		var text strings.Builder
+		if past.followed {
+			fmt.Fprintf(&text, "    it was started by %s %s\n", woke.Kind, historyText(woke.Summary, historyDetailLength))
+		} else {
+			fmt.Fprintf(&text, "    it was started by %s %s\n", woke.Kind, woke.Summary)
+			if detail := strings.TrimSpace(woke.Detail); detail != "" {
+				if runes := []rune(detail); len(runes) > historyLength/2 {
+					detail = string(runes[:historyLength/2]) + restInSearch
+				}
+				for line := range strings.SplitSeq(detail, "\n") {
+					fmt.Fprintf(&text, "        %s\n", line)
+				}
 			}
 		}
+		parts = append(parts, part(woke.Time, text.String()))
 	}
-	return outcome.String()
+	return parts
+}
+
+func actedLines(uses []ToolUse) string {
+	var lines strings.Builder
+	for _, use := range uses {
+		outcome := "it had called"
+		if use.Failed {
+			outcome = "it had tried, and failed,"
+		}
+		fmt.Fprintf(&lines, "    %s %s %s\n", outcome, use.Name, shortened(use.Input, toolInputLength))
+	}
+	return lines.String()
 }
 
 func sentBy(event plugin.Event) string {
@@ -215,9 +244,14 @@ func sentBy(event plugin.Event) string {
 	return "by an agent "
 }
 
-func historyLines(event plugin.Event, now time.Time) string {
+func historyLines(event plugin.Event, now time.Time, acting func(uses []ToolUse) []ToolUse) string {
 	line := eventTime(event.Time, now) + " " + event.Kind + " " + sentBy(event)
-	if event.Kind == eventTurn || event.Kind == eventFailed {
+	if event.Kind == eventFailed {
+		var document turnDocument
+		_ = json.Unmarshal(event.Data, &document)
+		return line + replyOf(event) + "\n" + actedLines(acting(document.ToolUses))
+	}
+	if event.Kind == eventTurn {
 		return line + replyOf(event) + "\n"
 	}
 	summary := shortened(event.Summary, historyDetailLength)

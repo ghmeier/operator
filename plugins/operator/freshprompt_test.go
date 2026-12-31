@@ -104,14 +104,23 @@ func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T
 		event.Time = now.Add(-24 * time.Hour)
 		return pastTurns{turns: []pastTurn{{event: event, document: document}}}
 	}
+	failedWith := func(age time.Duration, followed bool, summary, detail string) pastTurn {
+		return pastTurn{
+			event:    plugin.Event{Kind: eventFailed, Detail: "not logged in", Time: now.Add(-age)},
+			followed: followed,
+			document: turnDocument{WokenBy: []wakingEvent{{Time: now.Add(-age), Kind: agentsessions.EventSessionReply, Summary: summary, Detail: detail}}},
+		}
+	}
 	question := strings.Repeat("why ", historyDetailLength) + "which branch?"
 	known := recollection{
 		sessionsKnown: true,
 		sessions:      []agentsessions.Session{{ID: "abc", Name: "storefront-1", Status: agentsessions.StatusBlocked, Limited: true}},
 		conversation:  longBefore(plugin.Event{Kind: eventTurn, Detail: "Started the deploy workflow."}, turnDocument{Messages: []string{"Start the deploy workflow."}}),
-		earlierTurns: longBefore(plugin.Event{Kind: eventFailed, Detail: "not logged in"}, turnDocument{WokenBy: []wakingEvent{
-			{Kind: agentsessions.EventSessionReply, Summary: "storefront-1: a question", Detail: question},
-		}}),
+		earlierTurns: pastTurns{turns: []pastTurn{
+			failedWith(72*time.Hour, false, "a: the oldest failure", strings.Repeat("y", historyLength*3/4)),
+			failedWith(48*time.Hour, true, "b: a failure since followed", "the detail of the followed failure"),
+			failedWith(24*time.Hour, false, "storefront-1: a question", question+strings.Repeat("z", historyLength/2)),
+		}},
 		sessionHistories: []recalledSession{{key: "claude/abc", history: recalledHistory{events: append([]plugin.Event{asked}, history...)}}},
 	}
 
@@ -123,13 +132,16 @@ func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T
 	}
 	for _, expected := range []string{
 		open.Detail, asked.Detail, history[len(history)-1].Summary, "search_events has it",
-		"Start the deploy workflow.", "Started the deploy workflow.", question,
+		"Start the deploy workflow.", "Started the deploy workflow.", question, "b: a failure since followed",
 	} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q", expected)
 		}
 	}
-	if strings.Contains(prompt, history[0].Summary) || len(prompt) > historyLength+historyDetailLength*2+len(question) {
+	if strings.Contains(prompt, "the detail of the followed failure") || strings.Contains(prompt, "yyyy") {
+		t.Fatal("prompt keeps the detail of a followed failure or of the oldest one past the limit")
+	}
+	if strings.Contains(prompt, history[0].Summary) || len(prompt) > 2*historyLength {
 		t.Fatalf("prompt is %d characters and keeps the oldest: %v", len(prompt), strings.Contains(prompt, history[0].Summary))
 	}
 }
@@ -141,7 +153,7 @@ func TestAFreshTurnIsGivenOnceAMessageThatNoTurnFinished(t *testing.T) {
 	}
 	answered := message("Close the old branch.", 3*time.Hour)
 	turnWithoutRecord := plugin.Event{Board: pluginName, Kind: eventTurn, Summary: "Closed it.", Detail: "Closed it.", Time: time.Now().Add(-2 * time.Hour)}
-	lost := message("Start the deploy workflow.", time.Hour)
+	lost := message(fmt.Sprintf("Ask %s to rebase #%d.", listedSession.Name, live.tidy.Number), time.Hour)
 	live.publish(answered, turnWithoutRecord, lost)
 	live.waitUntilSaved(lost.Detail)
 
@@ -155,7 +167,47 @@ func TestAFreshTurnIsGivenOnceAMessageThatNoTurnFinished(t *testing.T) {
 	if !found || !strings.Contains(unfinished, lost.Detail) || strings.Contains(unfinished, answered.Detail) {
 		t.Fatalf("first prompt:\n%s", first)
 	}
+	for _, expected := range []string{`"title":"` + live.tidy.Title + `"`, listedSession.Name + " (ID " + listedSession.ID + ")"} {
+		if !strings.Contains(first, expected) {
+			t.Fatalf("first prompt lacks %q, which the unfinished message names:\n%s", expected, first)
+		}
+	}
 	if strings.Contains(second, unfinishedHeading) || !strings.Contains(second, lost.Detail) {
 		t.Fatalf("second prompt:\n%s", second)
+	}
+}
+
+func TestARequestWhoseTurnFailedIsCarriedToTheTurnThatFinishesIt(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	said := "Start the deploy workflow."
+	acted := ToolUse{Name: "enable_auto_merge", Input: `{"url":"the one it changed"}`}
+	lookedUp := ToolUse{Name: "pull_request_conversation", Input: `{"url":"the one it read"}`}
+	live.provider.setToolUses(acted, lookedUp)
+	live.provider.setOutcome("", errors.New("claude is not logged in"))
+	live.showOperator()
+	live.say(said)
+	live.nextPrompt()
+	live.waitForEvent(eventFailed)
+	live.provider.setToolUses()
+	turnAfter := func(reply string) string {
+		live.provider.setOutcome(reply, nil)
+		live.wakeWith(pullrequests.EventCIFailed)
+		prompt := live.nextPrompt()
+		live.waitForEvent(eventTurn)
+		return prompt
+	}
+
+	carried := turnAfter("Started it.")
+	for range earlierTurnCount + 1 {
+		turnAfter("Nothing to do")
+	}
+	later := turnAfter("Nothing to do")
+
+	_, unfinished, found := strings.Cut(carried, unfinishedHeading)
+	if !found || !strings.Contains(unfinished, said) || !strings.Contains(unfinished, acted.Input) || strings.Count(carried, acted.Input) != 2 || strings.Contains(carried, lookedUp.Input) {
+		t.Fatalf("the turn after the failure:\n%s", carried)
+	}
+	if !strings.Contains(later, said+"\n  You answered: Started it.") || strings.Count(later, said) != 1 || strings.Contains(later, unfinishedHeading) || strings.Contains(later, "the turn failed") {
+		t.Fatalf("a later turn:\n%s", later)
 	}
 }

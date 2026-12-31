@@ -84,6 +84,7 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 	}
 	loop.openTodos = todos.all
 	loop.recaller.readRows = host.ReadRows
+	loop.recaller.readOnly = host.ToolIsReadOnly
 	if startFresh {
 		loop.recaller.search = host.SearchEvents
 	}

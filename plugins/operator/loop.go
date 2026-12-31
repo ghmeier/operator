@@ -123,6 +123,7 @@ func (loop *turnLoop) receive(events []plugin.Event) bool {
 }
 
 func (loop *turnLoop) sendMessage(text string) {
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	loop.mutex.Lock()
 	message := plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: ui.FirstLineOfText(text), Detail: text, Time: loop.now()}
 	loop.publish(message)
@@ -410,7 +411,7 @@ func (loop *turnLoop) prompt(ctx context.Context, now time.Time, events, message
 	if known.rowsTimedOut {
 		prompt = strings.TrimSuffix(prompt, lookCloser) + unknownStateNote + lookCloser
 	}
-	return prompt, textsOf(known.unfinished)
+	return prompt, textsOf(known.unfinishedEvents())
 }
 
 func (loop *turnLoop) finish(finished turn, event plugin.Event) {
