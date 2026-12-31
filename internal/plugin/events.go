@@ -19,6 +19,7 @@ type Event struct {
 	Actor   string
 	Time    time.Time
 	Data    json.RawMessage
+	Routine bool
 }
 
 type eventHub struct {

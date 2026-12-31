@@ -83,5 +83,16 @@ func eventsOfRun(run Run) []plugin.Event {
 		Detail:  run.URL,
 		Summary: run.Repository.Name + " " + run.Workflow + ": " + text + " (" + run.Title + ")",
 		Time:    happenedAt,
+		Routine: isRoutine(kind, run.Trigger),
 	}}
+}
+
+func isRoutine(kind string, trigger Trigger) bool {
+	switch kind {
+	case EventRunStarted:
+		return trigger != TriggerManual
+	case EventRunSucceeded:
+		return trigger == TriggerSchedule || trigger == TriggerPullRequest
+	}
+	return false
 }

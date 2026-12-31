@@ -79,7 +79,7 @@ func writeTime(prompt *strings.Builder, now time.Time) {
 
 func writeDropped(prompt *strings.Builder, droppedEvents int) {
 	if droppedEvents > 0 {
-		fmt.Fprintf(prompt, "%d older events were dropped because too many queued up; these are the newest.\n\n", droppedEvents)
+		fmt.Fprintf(prompt, "%d events were dropped because too many queued up.\n\n", droppedEvents)
 	}
 }
 

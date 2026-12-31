@@ -543,6 +543,9 @@ provider = "github"
 # board, because anyone can open an issue on a public repository. Setting it replaces the default, and
 # an empty list ignores nothing. The operator agent's to-dos report operator_todo,
 # operator_todo_resolved, and operator_todo_done, and only operator_todo_done wakes it.
+# Some workflow runs are not worth a turn of their own: one that started, unless a person started it by
+# hand, and one that succeeded after a schedule or a pull request started it. The agent is told of them
+# in the next turn that something else starts.
 # The pull_requests board reports opened, left, merged, closed, ci_failed, ci_passed, approved,
 # changes_requested, conflict, conflict_resolved, ready_for_review, converted_to_draft,
 # review_requested, auto_merge_enabled, auto_merge_disabled, commented, reviewed, and pushed. The

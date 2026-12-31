@@ -153,6 +153,41 @@ func TestRunsFeedReportsNothingForARunNoSectionCovers(t *testing.T) {
 	}
 }
 
+func TestEventsOfRunAreRoutineOnlyWhenNothingNeedsDoingAboutThem(t *testing.T) {
+	cases := []struct {
+		trigger Trigger
+		status  RunStatus
+		routine bool
+	}{
+		{TriggerManual, RunStatusRunning, false},
+		{TriggerPush, RunStatusRunning, true},
+		{TriggerPullRequest, RunStatusRunning, true},
+		{TriggerSchedule, RunStatusRunning, true},
+		{TriggerMergeQueue, RunStatusRunning, true},
+		{TriggerOther, RunStatusRunning, true},
+		{TriggerManual, RunStatusSucceeded, false},
+		{TriggerPush, RunStatusSucceeded, false},
+		{TriggerPullRequest, RunStatusSucceeded, true},
+		{TriggerSchedule, RunStatusSucceeded, true},
+		{TriggerMergeQueue, RunStatusSucceeded, false},
+		{TriggerOther, RunStatusSucceeded, false},
+		{TriggerSchedule, RunStatusFailed, false},
+		{TriggerPullRequest, RunStatusFailed, false},
+		{TriggerSchedule, RunStatusCancelled, false},
+		{TriggerPullRequest, RunStatusCancelled, false},
+	}
+	for _, testCase := range cases {
+		run := newWishlistRun("main")
+		run.Trigger, run.Status = testCase.trigger, testCase.status
+
+		events := eventsOfRun(run)
+
+		if len(events) != 1 || events[0].Routine != testCase.routine {
+			t.Errorf("trigger %v, status %v: routine should be %v, got %+v", testCase.trigger, testCase.status, testCase.routine, events)
+		}
+	}
+}
+
 func pollOfSections(t *testing.T, provider *fakeProvider) func() ([]plugin.Event, error) {
 	t.Helper()
 	feed, reported := runFeed(provider, []section{{kind: sectionKindRuns, repositories: []Repository{storefrontRepository, billingRepository}}})
