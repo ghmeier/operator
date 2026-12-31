@@ -34,7 +34,9 @@ Nothing is released since 0.15.1. The running opr is a local build of aa73f7c, w
 2. After a busy day, compare with the old conversation (1,542 turns from 2026-12-28 to 2026-12-31): about 330,000 tokens
    read per turn, 792 turns without a tool call, 213 started only by routine runs. The `operator_turn` events hold the
    numbers; `search_events` returns them with `include_data`.
-3. Look for repeated or missed messages to sessions.
+3. Look for repeated or missed messages to sessions, questions a session leaves only in its own window, and to-dos the
+   operator saves for itself and does not resolve. The plan's notes have three benchmarks from replayed turns that
+   point to these.
 4. Release when the user is satisfied with the test. To-do t5 on the Operator board tracks it.
 
 ## Gotchas
