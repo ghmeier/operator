@@ -50,12 +50,18 @@ Measured on the operator's conversation from 2026-12-28 to 2026-12-30:
 A hold ("do not enable auto-merge on X until Y") or a promise ("when X is live, start Y once") is a to-do. To-dos are
 already saved, listed in every prompt, and shown on the Operator board, where the user can mark one done.
 
-- `add_todo` gains an optional `for_operator`: true when the operator is the one who has to act or wait. There are no
-  new tools and no second list.
-- The board marks those to-dos as the operator's and lists them after the user's.
+- `add_todo` gains an optional `assignee`: `user` (the default), `operator`, or the ID of a live session as
+  `list_sessions` reports it. An unknown session is refused. There are no new tools and no second list. A to-do saved
+  by an earlier version belongs to the user.
+- A to-do for a session records what the operator is waiting for that session to do. Assigning one sends nothing: the
+  operator still tells the session with `message_session`, so that every message to a session goes one way.
+- The session's name is saved with its ID, so the board can still name it after the session ends. The prompt says when
+  an assigned session is no longer live, so that the operator can reassign or resolve the to-do.
+- The board gets an Assignee column showing `you`, `operator`, or the session's name, and lists the user's to-dos first.
+  The to-do mark on the pull request board stays for the user's to-dos only.
 - The prompt gives each open to-do's detail as well as its title, because a title alone does not say what to wait for.
-- The instructions and the tool descriptions, which now say a to-do is only for the person, say when to save one for the
-  operator and to resolve it once it is done.
+- The instructions and the tool descriptions, which now say a to-do is only for the person, say who to assign one
+  to and to resolve it once it is done.
 
 ### What the prompt contains
 
@@ -104,12 +110,13 @@ These run in sequence, because all of them change `plugins/operator`.
   made by an earlier version gains the column. Token use is parsed from canned output of each provider.
 - **Done when:** A message sent from a board and one sent by a tool are both found by `search_events`.
 
-### PR 2: To-dos for the operator
-- **Branch:** `operator-own-todos` (from `main`, after PR 1)
+### PR 2: To-do assignees
+- **Branch:** `todo-assignees` (from `main`, after PR 1)
 - **Scope:** Everything under "To-dos hold what the operator must remember".
 - **Key files:** `plugins/operator/todos.go`, `plugins/operator/board.go`, `plugins/operator/prompt.go`
-- **Tests:** A to-do for the operator keeps its mark after a restart. The prompt includes the detail of open to-dos.
-- **Done when:** A to-do added with `for_operator` shows after the user's on the board and in full in the next prompt.
+- **Tests:** An assignee survives a restart, and a to-do saved without one belongs to the user. An unknown session
+  is refused. The prompt says when an assigned session has ended, and includes the detail of open to-dos.
+- **Done when:** A to-do for each kind of assignee shows on the board under the right name and in full in the next prompt.
 
 ### PR 3: Put state and history in the prompt
 - **Branch:** `operator-prompt-context` (from `main`, after PR 2)
