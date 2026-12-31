@@ -138,19 +138,13 @@ type combinedProvider struct {
 	exchange   Exchange
 	answerLine func(sessionName string) string
 
-	publish     func(events ...plugin.Event)
-	sentByAgent bool
+	publish func(events ...plugin.Event)
+	actor   string
 }
 
-func (combined combinedProvider) forAgent() combinedProvider {
-	combined.sentByAgent = true
+func (combined combinedProvider) sendingAs(actor string) combinedProvider {
+	combined.actor = actor
 	return combined
-}
-
-func (combined combinedProvider) record(event plugin.Event) {
-	if combined.publish != nil {
-		combined.publish(event)
-	}
 }
 
 func (combined combinedProvider) Sessions() ([]Session, error) {
@@ -332,13 +326,21 @@ func (combined combinedProvider) Send(session Session, message string) error {
 	return nil
 }
 
-func (combined combinedProvider) recordMessage(session Session, message, detail string) {
-	rowKey := ""
-	if !isMailbox(session.ID) {
-		rowKey = session.key()
+func (combined combinedProvider) Answer(session Session, question Question, answer string) error {
+	if err := combined.exchange.Answer(question, answer); err != nil {
+		return err
 	}
-	combined.record(plugin.Event{
-		Board: pluginName, RowKey: rowKey, Kind: EventSessionMessage, Actor: actorOf(combined.sentByAgent),
+	detail := question.Text + "\n\n"
+	if question.Detail != "" {
+		detail += question.Detail + "\n\n"
+	}
+	combined.recordMessage(session, answer, detail+answer)
+	return nil
+}
+
+func (combined combinedProvider) recordMessage(session Session, message, detail string) {
+	combined.publish(plugin.Event{
+		Board: pluginName, RowKey: session.rowKey(), Kind: EventSessionMessage, Actor: combined.actor,
 		Summary: "to " + session.Name + ": " + ui.FirstLineOfText(message), Detail: detail,
 	})
 }

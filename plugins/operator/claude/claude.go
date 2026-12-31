@@ -162,19 +162,22 @@ type streamUsage struct {
 	OutputTokens        int `json:"output_tokens"`
 }
 
-func totalUsage(calls map[string]streamUsage, reported streamUsage) operator.Usage {
-	if reported == (streamUsage{}) {
-		for _, call := range calls {
-			reported.InputTokens += call.InputTokens
-			reported.CacheReadTokens += call.CacheReadTokens
-			reported.CacheCreationTokens += call.CacheCreationTokens
-			reported.OutputTokens += call.OutputTokens
-		}
-	}
+func (usage streamUsage) neutral(modelCalls int) operator.Usage {
 	return operator.Usage{
-		InputTokens: reported.InputTokens, CacheReadTokens: reported.CacheReadTokens,
-		CacheWriteTokens: reported.CacheCreationTokens, OutputTokens: reported.OutputTokens, ModelCalls: len(calls),
+		InputTokens: usage.InputTokens, CacheReadTokens: usage.CacheReadTokens,
+		CacheWriteTokens: usage.CacheCreationTokens, OutputTokens: usage.OutputTokens, ModelCalls: modelCalls,
 	}
+}
+
+func totalUsage(calls map[string]streamUsage) operator.Usage {
+	var total streamUsage
+	for _, call := range calls {
+		total.InputTokens += call.InputTokens
+		total.CacheReadTokens += call.CacheReadTokens
+		total.CacheCreationTokens += call.CacheCreationTokens
+		total.OutputTokens += call.OutputTokens
+	}
+	return total.neutral(len(calls))
 }
 
 type contentBlock struct {
@@ -186,14 +189,13 @@ type contentBlock struct {
 	IsError   bool            `json:"is_error"`
 }
 
-func parseStream(output []byte) (reply operator.Reply, err error) {
+func parseStream(output []byte) (operator.Reply, error) {
+	var reply operator.Reply
 	// A failure arrives on a later line than its call, so remember where each call went.
 	positions := map[string]int{}
 	var rejectedResetsAt time.Time
 	// Claude Code prints one assistant line per content block, each repeating its message's id and usage.
 	calls := map[string]streamUsage{}
-	var reported streamUsage
-	defer func() { reply.Usage = totalUsage(calls, reported) }()
 	for text := range strings.SplitSeq(string(output), "\n") {
 		var line streamLine
 		if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &line); err != nil {
@@ -206,6 +208,7 @@ func parseStream(output []byte) (reply operator.Reply, err error) {
 			// A message Claude Code wrote itself, such as a notice of an error, is marked <synthetic>.
 			if line.Message.ID != "" && line.Message.Model != "<synthetic>" {
 				calls[line.Message.ID] = line.Message.Usage
+				reply.Usage = totalUsage(calls)
 				reply.Model = cmp.Or(line.Message.Model, reply.Model)
 			}
 			var blocks []contentBlock
@@ -231,7 +234,9 @@ func parseStream(output []byte) (reply operator.Reply, err error) {
 				rejectedResetsAt = time.Unix(line.RateLimitInfo.ResetsAt, 0)
 			}
 		case "result":
-			reported = line.Usage
+			if line.Usage != (streamUsage{}) {
+				reply.Usage = line.Usage.neutral(len(calls))
+			}
 			if line.IsError {
 				if isUsageLimit(line.Result) {
 					return reply, &operator.UsageLimitError{Provider: "claude", ResetsAt: rejectedResetsAt}

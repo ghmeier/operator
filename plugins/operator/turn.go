@@ -51,13 +51,10 @@ func turnData(events []plugin.Event, messages []string, reply Reply, duration ti
 	for index, event := range events {
 		wokenBy[index] = wakingEvent{Time: event.Time, Board: event.Board, Kind: event.Kind, RowKey: event.RowKey, Summary: event.Summary}
 	}
-	data, err := json.Marshal(turnDocument{
+	data, _ := json.Marshal(turnDocument{
 		WokenBy: wokenBy, Messages: append([]string{}, messages...), ToolUses: append([]ToolUse{}, reply.ToolUses...),
 		Provider: reply.Provider, Model: reply.Model, ConversationID: reply.ConversationID, Usage: reply.Usage,
 		DurationSeconds: duration.Seconds(),
 	})
-	if err != nil {
-		return nil
-	}
 	return data
 }

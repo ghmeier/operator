@@ -443,7 +443,7 @@ func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
 			sent := fixture.nextPublished()
 			result := fixture.nextPublished()
 
-			if sent.Kind != eventMessage || sent.Summary != "Look at the build." || sent.Detail != message || sent.Actor != "you" {
+			if sent.Kind != eventMessage || sent.Summary != "Look at the build." || sent.Detail != message || sent.Actor != agentsessions.ActorPerson {
 				t.Fatalf("sent = %+v", sent)
 			}
 			var recorded turnDocument

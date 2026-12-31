@@ -82,13 +82,9 @@ func sessionsByID(provider Provider) map[string]Session {
 
 func answerEvent(answer Answer, session Session) plugin.Event {
 	summary := ui.FirstLineOfText(answer.Text)
-	sessionName, rowKey := session.Name, ""
-	if session.ID != "" {
-		rowKey = session.key()
-	}
 	switch {
-	case sessionName != "":
-		summary = sessionName + ": " + strings.TrimPrefix(summary, sessionName+": ")
+	case session.Name != "":
+		summary = session.Name + ": " + strings.TrimPrefix(summary, session.Name+": ")
 	case answer.SessionID != "" || answer.Mailbox != "":
 		summary = answer.From + ": " + summary
 	}
@@ -96,7 +92,7 @@ func answerEvent(answer Answer, session Session) plugin.Event {
 	if answer.Mailbox != "" {
 		detail += fmt.Sprintf("\n\nTo answer, call message_session with session_id %q.", answer.Mailbox)
 	}
-	return plugin.Event{Board: pluginName, RowKey: rowKey, Kind: EventSessionReply, Summary: summary, Detail: detail, Time: answer.At, ID: answer.ID}
+	return plugin.Event{Board: pluginName, RowKey: session.rowKey(), Kind: EventSessionReply, Summary: summary, Detail: detail, Time: answer.At, ID: answer.ID}
 }
 
 func exchangeAnswerLine(exchange Exchange, sessionName string) string {

@@ -235,7 +235,7 @@ func TestAMessageSentFromABoardIsRecordedAsThePersons(t *testing.T) {
 	program.Send(plugintest.KeyMessage("c"))
 
 	eventually(t, "the event", func() bool { return len(listener.received()) == 1 })
-	if event := listener.received()[0]; event.Kind != EventSessionMessage || event.Detail != message || event.Actor != actorPerson {
+	if event := listener.received()[0]; event.Kind != EventSessionMessage || event.Detail != message || event.Actor != ActorPerson {
 		t.Fatalf("event = %+v", event)
 	}
 }

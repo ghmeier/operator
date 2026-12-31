@@ -189,11 +189,7 @@ func (screen *questionScreen) sendWritten(question Question, text string) tea.Cm
 func (screen *questionScreen) send(question Question, text string) tea.Cmd {
 	screen.answering, screen.standing = true, "Answering…"
 	return func() tea.Msg {
-		err := screen.provider.exchange.Answer(question, text)
-		if err == nil {
-			screen.provider.recordMessage(screen.session, text, question.Text+"\n\n"+text)
-		}
-		return questionAnsweredMessage{screen: screen, err: err}
+		return questionAnsweredMessage{screen: screen, err: screen.provider.Answer(screen.session, question, text)}
 	}
 }
 

@@ -512,7 +512,11 @@ func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 
 func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOperator(t *testing.T) {
 	live := startOperator(t, "")
-	live.addTodo("Tell me when the release is in production", "Watch the deploy.")
+	detail := "Watch the deploy."
+	live.addTodo("Tell me when the release is in production", detail)
+	if added := live.waitForEvent(eventTodo); added.Detail != detail {
+		t.Fatalf("added = %+v", added)
+	}
 	live.showOperator()
 	live.focusTodos()
 	live.waitFor("Tell me when the release")
@@ -521,7 +525,7 @@ func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOpe
 
 	live.waitUntilGone("Tell me when the release")
 	live.waitForEvent(eventTodoDone)
-	if prompt := live.nextPrompt(); !strings.Contains(prompt, eventTodoDone+" Tell me when the release is in production\n    Watch the deploy.") {
+	if prompt := live.nextPrompt(); !strings.Contains(prompt, eventTodoDone+" Tell me when the release is in production\n    "+detail) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }
@@ -625,16 +629,5 @@ func TestAddTodoForAPullRequestOutsideTheOperatorsTiersIsAToolError(t *testing.T
 
 	if !failed || !strings.Contains(text, "[operator] tiers") || !strings.Contains(text, "storefront #1") {
 		t.Fatalf("text = %q, failed = %v", text, failed)
-	}
-}
-
-func TestAddingATodoPublishesAnEventWithItsDetail(t *testing.T) {
-	live := startOperator(t, "")
-	detail := "Retarget it onto the release branch, or keep it on main?"
-
-	live.addTodo("Decide on the retarget", detail)
-
-	if event := live.waitForEvent(eventTodo); event.Detail != detail {
-		t.Fatalf("event = %+v", event)
 	}
 }

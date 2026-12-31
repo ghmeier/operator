@@ -68,6 +68,7 @@ func (starter *sessionStarter) handOff(limited Session, providerName string, sub
 		subject:      limited.Name,
 		introduction: "to continue the work of " + limited.Provider + " session " + limited.Name,
 		result:       map[string]any{},
+		actor:        ActorPerson,
 	}
 	if _, err := starter.start(target, handoffPrompt(limited, subject)); err != nil {
 		starter.release(cooldownKey)

@@ -20,6 +20,13 @@ func (row Row) Key() string { return row.Session.key() }
 
 func (session Session) key() string { return session.Provider + "/" + session.ID }
 
+func (session Session) rowKey() string {
+	if session.ID == "" || isMailbox(session.ID) {
+		return ""
+	}
+	return session.key()
+}
+
 func (row Row) MessagePrefill() string {
 	session := row.Session
 	text := fmt.Sprintf("About agent session %s\nSession ID: %s\n", session.Name, session.ID)

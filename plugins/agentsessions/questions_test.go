@@ -182,8 +182,8 @@ func TestAnAnswerIsRecordedWithItsQuestionOnceItIsDelivered(t *testing.T) {
 	eventually(t, "the event", func() bool { return len(listener.received()) > 0 })
 	events := listener.received()
 	event := events[0]
-	if !attempted || len(events) != 1 || event.Kind != EventSessionMessage || event.RowKey != "fake/"+session.ID || event.Actor != actorPerson ||
-		event.Summary != "to "+session.Name+": Not yet." || event.Detail != permission.Text+"\n\n"+answer {
+	if !attempted || len(events) != 1 || event.Kind != EventSessionMessage || event.RowKey != "fake/"+session.ID || event.Actor != ActorPerson ||
+		event.Summary != "to "+session.Name+": Not yet." || event.Detail != permission.Text+"\n\n"+permission.Detail+"\n\n"+answer {
 		t.Fatalf("events = %+v", events)
 	}
 }

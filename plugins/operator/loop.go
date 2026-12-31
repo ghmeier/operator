@@ -113,7 +113,7 @@ func (loop *turnLoop) receive(events []plugin.Event) bool {
 }
 
 func (loop *turnLoop) sendMessage(text string) {
-	loop.publish(plugin.Event{Board: pluginName, Kind: eventMessage, Actor: "you", Summary: ui.FirstLineOfText(text), Detail: text})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: ui.FirstLineOfText(text), Detail: text})
 	loop.mutex.Lock()
 	loop.messages = append(loop.messages, text)
 	loop.version++
@@ -355,6 +355,7 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 		open = loop.openTodos()
 	}
 	reply, err := loop.provider.Wake(ctx, promptFor(now, events, messages, droppedEvents, open))
+	data := turnData(events, messages, reply, loop.now().Sub(now))
 	if err != nil {
 		if loop.quit.Err() != nil {
 			loop.abandonTurn()
@@ -366,19 +367,13 @@ func (loop *turnLoop) runTurn(events []plugin.Event, messages []string, droppedE
 		}
 		finished.failure = message
 		loop.record(finished)
-		loop.publish(plugin.Event{
-			Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message,
-			Data: turnData(events, messages, reply, loop.now().Sub(now)),
-		})
+		loop.publish(plugin.Event{Board: pluginName, Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data})
 		return
 	}
 	text := strings.TrimSpace(reply.Text)
 	finished.reply, finished.toolUses = text, reply.ToolUses
 	loop.record(finished)
-	loop.publish(plugin.Event{
-		Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text,
-		Data: turnData(events, messages, reply, loop.now().Sub(now)),
-	})
+	loop.publish(plugin.Event{Board: pluginName, Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data})
 }
 
 func (loop *turnLoop) endTurn() {

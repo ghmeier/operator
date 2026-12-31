@@ -132,7 +132,7 @@ func TestWakeAsksForTheInstructionsOnEveryTurnAndFailsWhenTheyCannotBeRead(t *te
 	}
 }
 
-func TestWakeReturnsTheLastMessageAndTheToolCallsWithTheFailedOneMarked(t *testing.T) {
+func TestWakeReturnsTheLastMessageTheToolCallsAndWhatTheTurnUsed(t *testing.T) {
 	installFakeShell(t)
 
 	reply, err := newProvider(t).Wake(context.Background(), "prompt")
@@ -143,6 +143,10 @@ func TestWakeReturnsTheLastMessageAndTheToolCallsWithTheFailedOneMarked(t *testi
 	}
 	if err != nil || reply.Text != "Nothing to do" || !slices.Equal(reply.ToolUses, expected) {
 		t.Fatalf("reply = %+v, error = %v, expected tool uses %+v", reply, err, expected)
+	}
+	used := operator.Usage{InputTokens: 10954, CacheReadTokens: 40000, CacheWriteTokens: 1000, OutputTokens: 101}
+	if reply.Usage != used || reply.Provider != "codex" || reply.Model != "gpt-5" || reply.ConversationID != "01a29524-aaaa" {
+		t.Fatalf("reply = %+v, expected usage %+v", reply, used)
 	}
 }
 
@@ -306,16 +310,5 @@ func TestWakeThatHitsTheUsageLimitFailsWithTheResetOfTheFullWindowOrTheLaterOneF
 		if !errors.As(err, &limit) || limit.Provider != "codex" || !limit.ResetsAt.Equal(time.Unix(test.expected, 0)) {
 			t.Fatalf("%s: error = %#v", name, err)
 		}
-	}
-}
-
-func TestWakeReportsTheTokensOfTheTurnWithCachedOnesCountedApart(t *testing.T) {
-	installFakeShell(t)
-
-	reply, err := newProvider(t).Wake(context.Background(), "prompt")
-
-	expected := operator.Usage{InputTokens: 10954, CacheReadTokens: 40000, CacheWriteTokens: 1000, OutputTokens: 101}
-	if err != nil || reply.Usage != expected || reply.Provider != "codex" || reply.Model != "gpt-5" || reply.ConversationID != "01a29524-aaaa" {
-		t.Fatalf("reply = %+v, error = %v, expected usage %+v", reply, err, expected)
 	}
 }
