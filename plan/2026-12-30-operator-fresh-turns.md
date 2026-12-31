@@ -1,6 +1,6 @@
 ---
 title: Start every operator turn fresh
-status: draft
+status: active
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
@@ -45,21 +45,21 @@ Measured on the operator's conversation from 2026-12-28 to 2026-12-30:
 - None of the new kinds can start a turn. This is fixed in `isInteresting`, not left to `ignored_events`, because a
   turn started by the operator's own message would repeat forever.
 
-### Follow-ups
+### To-dos hold what the operator must remember
 
-A follow-up is something the operator has to remember: a hold ("do not enable auto-merge on X until Y") or a promise
-("when X is live, start Y once"). It works like a to-do, but the operator is the one who acts on it.
+A hold ("do not enable auto-merge on X until Y") or a promise ("when X is live, start Y once") is a to-do. To-dos are
+already saved, listed in every prompt, and shown on the Operator board, where the user can mark one done.
 
-- Tools: `add_follow_up` (`text`, `waiting_for`, optional `pull_request`, optional `id` to update) and
-  `finish_follow_up` (`id`, `outcome`). Both publish events.
-- Saved in their own state file, with the storage code of `todoBook` shared rather than copied.
-- Every prompt lists all open follow-ups in full.
-- They appear on the Operator board below the user's to-dos, marked as the operator's, and the user can remove one
-  with the key that marks a to-do done.
+- `add_todo` gains an optional `for_operator`: true when the operator is the one who has to act or wait. There are no
+  new tools and no second list.
+- The board marks those to-dos as the operator's and lists them after the user's.
+- The prompt gives each open to-do's detail as well as its title, because a title alone does not say what to wait for.
+- The instructions and the tool descriptions, which now say a to-do is only for the person, say when to save one for the
+  operator and to resolve it once it is done.
 
 ### What the prompt contains
 
-In this order: the time, open follow-ups, open to-dos, live sessions, the recent conversation with the user, the
+In this order: the time, open to-dos, live sessions, the recent conversation with the user, the
 operator's last turns, the events or messages of this turn, and, for each pull request they are about, its current state
 and history.
 
@@ -80,14 +80,14 @@ Two host methods, each used by this change:
 
 ### Fresh turns
 
-- `Provider.Wake` starts a new conversation every time. The Claude and Codex providers lose their saved IDs and their
-  resume paths. The handoff text of `fallbackProvider`, `ProviderSettings.StatePath`, and
-  `takeOverEarlierConversation` go too, because the prompt now carries everything a second provider needs.
+- Fresh turns are on when the `events` plugin is on, and there is no setting for it. Without `events` there is no
+  history to look back on, so the operator keeps one continuing conversation, as it does now.
+- `ProviderSettings` gains `StartFresh bool`. When it is true, `Wake` starts a new conversation every time and neither
+  reads nor writes the saved ID, and `fallbackProvider` adds no handoff text. When it is false, resuming, the saved ID,
+  and the handoff text work as they do now.
 - Transcripts are still saved, so that a turn can be reviewed.
-- The fixed instructions say that nothing is remembered between turns, that a hold or promise must be saved as a
-  follow-up before the turn ends, and that `search_events` has older history.
-- The operator needs the `events` plugin. Without it, setup fails with an error that names the `plugins` list.
-- No new settings.
+- With fresh turns, the fixed instructions say that nothing is remembered between turns, that a hold or promise must be
+  saved as a to-do before the turn ends, and that `search_events` has older history.
 
 ## PRs
 
@@ -104,16 +104,17 @@ These run in sequence, because all of them change `plugins/operator`.
   made by an earlier version gains the column. Token use is parsed from canned output of each provider.
 - **Done when:** A message sent from a board and one sent by a tool are both found by `search_events`.
 
-### PR 2: Follow-ups
-- **Branch:** `operator-follow-ups` (from `main`, after PR 1)
-- **Scope:** Everything under "Follow-ups", and the instructions that say when to add and finish one.
+### PR 2: To-dos for the operator
+- **Branch:** `operator-own-todos` (from `main`, after PR 1)
+- **Scope:** Everything under "To-dos hold what the operator must remember".
 - **Key files:** `plugins/operator/todos.go`, `plugins/operator/board.go`, `plugins/operator/prompt.go`
-- **Tests:** A follow-up survives a restart and is in the next prompt until finished. The user can remove one from the board.
-- **Done when:** It is released and the running conversation has copied its holds and promises into follow-ups.
+- **Tests:** A to-do for the operator keeps its mark after a restart. The prompt includes the detail of open to-dos.
+- **Done when:** A to-do added with `for_operator` shows after the user's on the board and in full in the next prompt.
 
 ### PR 3: Put state and history in the prompt
 - **Branch:** `operator-prompt-context` (from `main`, after PR 2)
-- **Scope:** The two host methods and everything under "What the prompt contains". Conversations still continue.
+- **Scope:** The two host methods and everything under "What the prompt contains". Without
+  `events`, the prompt has everything except the history.
 - **Key files:** `internal/plugin/host.go`, `internal/plugin/tools.go`, `plugins/events/store.go`, `plugins/operator/prompt.go`
 - **Tests:** A pull request's prompt includes a message sent to its session. `#79` does not bring in `#790`. History over
   the limit drops the oldest and says so. `ReadRows` returns when opr shuts down.
@@ -121,28 +122,25 @@ These run in sequence, because all of them change `plugins/operator`.
 
 ### PR 4: Start every turn fresh
 - **Branch:** `operator-fresh-turns` (from `main`, after PR 3)
-- **Scope:** Everything under "Fresh turns", and the starter file's comment that each provider keeps its own conversation.
+- **Scope:** Everything under "Fresh turns", and the starter file's comment about each provider's conversation.
 - **Key files:** `plugins/operator/claude/claude.go`, `plugins/operator/codex/codex.go`, `plugins/operator/fallback.go`,
   `plugins/operator/plugin.go`, `plugins/operator/prompt.go`, `internal/config/config.go`
-- **Tests:** The exact command line of each provider has no resume argument on the second turn.
-- **Done when:** About 30 recorded turns, run again with every acting tool switched off, lead to the same decisions as the
-  originals, or the differences are understood.
+- **Tests:** The exact command line of each provider has no resume argument on the second turn when
+  `events` is on, and still has one when it is off.
+- **Done when:** Two turns in a row run in different conversations with `events` on.
 
 ## Switching over
 
-1. Release PRs 1 and 2, and restart opr.
-2. The user asks the operator to save every open hold and promise as a follow-up, and checks the list on the board.
-3. Release PRs 3 and 4 and restart. The old transcript stays on disk.
-4. After a day, compare tokens per turn from the turn records with the figures above, and look for repeated or missed
-   messages to sessions.
+A hard cutover: the user releases and restarts, and the old conversation is left behind without copying anything from it.
+After a day, compare tokens per turn from the turn records with the figures above, and look for repeated or missed
+messages to sessions.
 
-## Risks and open decisions
+## Risks
 
-- **A forgotten promise.** The operator can fail to save a follow-up. The turn records show when this happens, and its
+- **A forgotten promise.** The operator can fail to save a to-do. The turn records show when this happens, and its
   last turns are in every prompt, which covers the short term.
 - **Many small conversations.** Up to 60 an hour. PR 4 checks that they do not appear as sessions on the Sessions board,
   in `ase who`, or in search results there, and hides them if they do.
 - **Stale rows.** Board rows can be a refresh behind. Tools that act already check the current state themselves.
-- **User decision:** whether follow-ups appear on the Operator board. The plan assumes they do.
 
 ## Review Patterns
