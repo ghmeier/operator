@@ -1,6 +1,6 @@
 ---
 title: Fresh operator turns
-status: open
+status: picked-up
 tags: [operator]
 branch: main
 created: 2026-12-31
