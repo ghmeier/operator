@@ -97,10 +97,7 @@ func searchHistory(history *lazyStore) plugin.EventSearch {
 		if err != nil {
 			return nil, err
 		}
-		stored, err := opened.search(searchFilter{
-			boards: query.Boards, rowKeys: query.RowKeys, kinds: query.Kinds, actors: query.Actors, mentions: query.Mentions,
-			since: query.Since, limit: query.Limit, withData: true,
-		})
+		stored, err := opened.search(searchFilter{EventQuery: query, withData: true})
 		if err != nil {
 			return nil, err
 		}

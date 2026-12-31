@@ -27,22 +27,27 @@ func (live *liveOperator) waitUntilSaved(text string) {
 	})
 }
 
-func TestAFreshTurnIsGivenTheStateOfItsPullRequestAndTheMessagesThatNamedIt(t *testing.T) {
+func TestAFreshTurnIsGivenTheStateOfThePullRequestsItsEventsAndSessionsNameAndTheMessagesThatNamedThem(t *testing.T) {
 	live := startOperatorWithHistory(t)
 	sent := plugin.Event{Board: agentsessions.BoardName, RowKey: "fake_sessions/abc", Kind: agentsessions.EventSessionMessage, Summary: "to storefront-fix: rebase", Detail: "Rebase " + live.signIn.Label() + " onto main."}
 	other := plugin.Event{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionMessage, Summary: "to someone: unrelated", Detail: "Look at #10."}
 	live.publish(sent, other)
 	live.waitUntilSaved(other.Detail)
 
-	live.wakeWith(pullrequests.EventCIFailed)
+	reply := plugin.Event{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionReply, Summary: "someone: ready", Detail: fmt.Sprintf("Please merge #%d.", live.tidy.Number)}
+	live.publish(reply, plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventCIFailed, Summary: "CI failed"})
 	prompt := live.nextPrompt()
 
-	for _, expected := range []string{sent.Detail, `"title":"` + live.signIn.Title + `"`, listedSession.ID + " | " + listedSession.Name} {
+	ofEvent, ofReply := strings.Index(prompt, `"title":"`+live.signIn.Title+`"`), strings.Index(prompt, `"title":"`+live.tidy.Title+`"`)
+	if ofEvent < 0 || ofReply < ofEvent {
+		t.Fatalf("the pull request of the event is at %d and the one the session named at %d:\n%s", ofEvent, ofReply, prompt)
+	}
+	for _, expected := range []string{sent.Detail, listedSession.ID + " | " + listedSession.Name} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q:\n%s", expected, prompt)
 		}
 	}
-	if strings.Contains(prompt, other.Detail) || strings.Contains(prompt, `"draft"`) {
+	if strings.Contains(prompt, other.Detail) || strings.Contains(prompt, `"draft"`) || strings.Contains(prompt, "\n\n\n") {
 		t.Fatalf("prompt has what it should leave out:\n%s", prompt)
 	}
 }
@@ -77,7 +82,7 @@ func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T
 	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	var history []plugin.Event
 	for index := range historyLength/historyDetailLength + 10 {
-		history = append(history, plugin.Event{Kind: "session_reply", Summary: fmt.Sprintf("reply %03d", index), Detail: strings.Repeat("x", historyDetailLength), Time: now.Add(time.Duration(index) * time.Second)})
+		history = append(history, plugin.Event{Kind: agentsessions.EventSessionReply, Summary: fmt.Sprintf("reply %03d", index), Detail: strings.Repeat("x", historyDetailLength), Time: now.Add(time.Duration(index) * time.Second)})
 	}
 	asked := plugin.Event{Kind: eventMessage, Summary: "Keep the old API.", Detail: "Keep the old API.", Time: now.Add(-time.Hour)}
 	open := todo{ID: "t1", Title: "Hold auto-merge", Detail: "Until the backfill has run.", Assignee: assignee{Kind: assignedToOperator}}

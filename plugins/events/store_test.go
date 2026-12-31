@@ -98,7 +98,7 @@ func TestStoreOpensADatabaseMadeByAnEarlierVersionAndKeepsItsEvents(t *testing.T
 		t.Fatal(err)
 	}
 
-	loaded, err := history.search(searchFilter{limit: 10, withData: true})
+	loaded, err := history.search(searchFilter{EventQuery: plugin.EventQuery{Limit: 10}, withData: true})
 	if err != nil || len(loaded) != 2 || loaded[0].Actor != recorded.Actor || string(loaded[0].Data) != string(recorded.Data) || loaded[1].Summary != kept.Summary {
 		t.Fatalf("loaded = %+v, error = %v", loaded, err)
 	}
@@ -129,7 +129,7 @@ func TestStoreSearchForAMentionCountsOnlyEventsThatNameItAsAWholeTowardsTheLimit
 		t.Fatal(err)
 	}
 
-	found, err := history.search(searchFilter{mentions: []string{"#79"}, limit: 2})
+	found, err := history.search(searchFilter{EventQuery: plugin.EventQuery{Mentions: []string{"#79"}, Limit: 2}})
 
 	if err != nil || len(found) != 2 || found[0].Summary != inDetail.Summary || found[1].Summary != named.Summary {
 		t.Fatalf("found = %+v, error = %v", found, err)

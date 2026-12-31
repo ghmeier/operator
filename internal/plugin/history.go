@@ -1,11 +1,9 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 type EventQuery struct {
@@ -26,11 +24,11 @@ func (host *Host) ProvideEventHistory(search EventSearch) {
 	host.histories = append(host.histories, pendingHistory{plugin: host.current, search: search})
 }
 
-func (host *Host) EventHistory() (EventSearch, bool) {
+func (host *Host) SearchEvents(query EventQuery) ([]Event, error) {
 	if len(host.histories) == 0 {
-		return nil, false
+		return nil, errors.New("no plugin provides the event history")
 	}
-	return host.histories[0].search, true
+	return host.histories[0].search(query)
 }
 
 func (host *Host) validateEventHistory() error {
@@ -43,28 +41,4 @@ func (host *Host) validateEventHistory() error {
 		return fmt.Errorf("plugins %q and %q both provide the event history", host.histories[0].plugin, host.histories[1].plugin)
 	}
 	return nil
-}
-
-func MentionsAsWhole(text, mention string) bool {
-	text, mention = strings.ToLower(text), strings.ToLower(mention)
-	if mention == "" {
-		return false
-	}
-	for start := 0; ; {
-		found := strings.Index(text[start:], mention)
-		if found < 0 {
-			return false
-		}
-		from := start + found
-		before, _ := utf8.DecodeLastRuneInString(text[:from])
-		after, _ := utf8.DecodeRuneInString(text[from+len(mention):])
-		if !isLetterOrDigit(before) && !isLetterOrDigit(after) {
-			return true
-		}
-		start = from + 1
-	}
-}
-
-func isLetterOrDigit(character rune) bool {
-	return unicode.IsLetter(character) || unicode.IsDigit(character)
 }

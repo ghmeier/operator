@@ -27,11 +27,7 @@ func init() {
 }
 
 func newClaudeProvider(settings operator.ProviderSettings) *provider {
-	made := &provider{settings: settings}
-	if !settings.StartFresh {
-		made.sessionID = savedSessionID(settings.StatePath)
-	}
-	return made
+	return &provider{settings: settings, sessionID: savedSessionID(settings.StatePath)}
 }
 
 const defaultModel = "sonnet"

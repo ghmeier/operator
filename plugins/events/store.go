@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/wholeword"
 
 	// The driver is pure Go, because releases are built without cgo.
 	_ "modernc.org/sqlite"
@@ -123,18 +124,12 @@ func (history *store) record(batch []plugin.Event) error {
 }
 
 func (history *store) latest(limit int) ([]eventRow, error) {
-	return history.search(searchFilter{limit: limit})
+	return history.search(searchFilter{EventQuery: plugin.EventQuery{Limit: limit}})
 }
 
 type searchFilter struct {
+	plugin.EventQuery
 	words    []string
-	boards   []string
-	rowKeys  []string
-	kinds    []string
-	actors   []string
-	mentions []string
-	since    time.Time
-	limit    int
 	withData bool
 }
 
@@ -160,21 +155,21 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 			arguments = append(arguments, value)
 		}
 	}
-	oneOf("board", filter.boards)
-	oneOf("row_key", filter.rowKeys)
-	oneOf("kind", filter.kinds)
-	oneOf("actor", filter.actors)
-	if len(filter.mentions) > 0 {
-		named := make([]string, len(filter.mentions))
-		for index, mention := range filter.mentions {
+	oneOf("board", filter.Boards)
+	oneOf("row_key", filter.RowKeys)
+	oneOf("kind", filter.Kinds)
+	oneOf("actor", filter.Actors)
+	if len(filter.Mentions) > 0 {
+		named := make([]string, len(filter.Mentions))
+		for index, mention := range filter.Mentions {
 			named[index] = summaryOrDetailLike
 			arguments = append(arguments, likePattern(mention), likePattern(mention))
 		}
 		conditions = append(conditions, "("+strings.Join(named, " OR ")+")")
 	}
-	if !filter.since.IsZero() {
+	if !filter.Since.IsZero() {
 		conditions = append(conditions, "time >= ?")
-		arguments = append(arguments, filter.since.UnixNano())
+		arguments = append(arguments, filter.Since.UnixNano())
 	}
 	data := "''"
 	if filter.withData {
@@ -185,8 +180,8 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
 	query += " ORDER BY time DESC, id DESC"
-	if len(filter.mentions) == 0 && filter.limit > 0 {
-		query += " LIMIT " + strconv.Itoa(filter.limit)
+	if len(filter.Mentions) == 0 && filter.Limit > 0 {
+		query += " LIMIT " + strconv.Itoa(filter.Limit)
 	}
 
 	rows, err := history.database.Query(query, arguments...)
@@ -195,14 +190,14 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	}
 	defer rows.Close()
 	found := []eventRow{}
-	for (filter.limit <= 0 || len(found) < filter.limit) && rows.Next() {
+	for (filter.Limit <= 0 || len(found) < filter.Limit) && rows.Next() {
 		var row eventRow
 		var nanoseconds int64
 		var data string
 		if err := rows.Scan(&row.id, &nanoseconds, &row.Board, &row.RowKey, &row.Kind, &row.Summary, &row.Detail, &row.Actor, &data); err != nil {
 			return nil, err
 		}
-		if len(filter.mentions) > 0 && !namesAny(row.Event, filter.mentions) {
+		if len(filter.Mentions) > 0 && !namesAny(row.Event, filter.Mentions) {
 			continue
 		}
 		row.Time = time.Unix(0, nanoseconds)
@@ -216,7 +211,7 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 
 func namesAny(event plugin.Event, mentions []string) bool {
 	return slices.ContainsFunc(mentions, func(mention string) bool {
-		return plugin.MentionsAsWhole(event.Summary, mention) || plugin.MentionsAsWhole(event.Detail, mention)
+		return wholeword.Contains(event.Summary, mention) || wholeword.Contains(event.Detail, mention)
 	})
 }
 

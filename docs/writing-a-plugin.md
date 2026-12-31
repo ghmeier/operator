@@ -568,13 +568,12 @@ or `Publish`. The handler runs on the update loop, so it returns quickly, and sl
 the command it returns. The `events` and `operator` plugins are subscribers.
 
 A plugin that keeps events can offer them to other plugins with
-`host.ProvideEventHistory(search)`, as `events` does. Only one plugin may. `host.EventHistory()`
-returns that function once every plugin is set up, and false when none offers it, so call it when
-the history is needed rather than in `Setup`. An `EventQuery` narrows by `Boards`, `RowKeys`,
-`Kinds`, `Actors`, `Mentions` (the summary or detail names at least one, with no letter or digit
-next to it, which `plugin.MentionsAsWhole` also tests), `Since`, and `Limit`; a field left empty narrows
-nothing. The search returns the newest events first, with their `Data`, and reads from disk, so
-call it from a background goroutine.
+`host.ProvideEventHistory(search)`, as `events` does. Only one plugin may. `host.SearchEvents(query)`
+searches them once every plugin is set up, and fails when no plugin offers them. An `EventQuery`
+narrows by `Boards`, `RowKeys`, `Kinds`, `Actors`, `Mentions` (the summary or detail names at least
+one, with no letter or digit next to it), `Since`, and `Limit`; a field left empty narrows nothing.
+The search returns the newest events first, with their `Data`, and reads from disk, so call it from
+a background goroutine.
 
 ## Feeds
 
@@ -609,8 +608,7 @@ Code on a background goroutine that is not answering a tool call reads a board w
 `host.ReadRows(ctx, boardName)`. It returns the rows and their cells as `call.Rows` does, and
 `loaded` is false for a board that does not exist or has not loaded yet. It waits for the update
 loop, so never call it from the update loop, and it returns the context's error when `ctx` ends
-first, as it does when the interface is not running. The host answers it when some plugin adds a
-tool or subscribes to events, which a plugin that reads rows does.
+first. It fails at once under `--once` and after opr shuts down.
 
 ## Setup checks
 

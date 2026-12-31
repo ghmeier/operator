@@ -15,6 +15,7 @@ type turn struct {
 	reply    string
 	toolUses []ToolUse
 	failure  string
+	event    plugin.Event
 }
 
 func (finished turn) summary() string {

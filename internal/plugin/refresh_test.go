@@ -70,7 +70,7 @@ func startedModel(t *testing.T, plugins ...Plugin) *refreshHarness {
 		harness.started = append(harness.started, startedTimer{board: board, generation: generation, delay: delay})
 		return nil
 	}
-	plugintest.Settle(t, harness.model, harness.model.Init())
+	plugintest.Settle(t, harness.model, harness.model.startWork())
 	return harness
 }
 

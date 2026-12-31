@@ -27,17 +27,17 @@ func (s setup) servedBoard(t *testing.T) *plugintest.ToolClient {
 	return client
 }
 
-func listPullRequests(t *testing.T, client *plugintest.ToolClient) []Summary {
+func listPullRequests(t *testing.T, client *plugintest.ToolClient) []pullRequestSummary {
 	t.Helper()
 	text, failed := client.Call(t, "list_pull_requests", nil)
-	var summaries []Summary
+	var summaries []pullRequestSummary
 	if err := json.Unmarshal([]byte(text), &summaries); failed || err != nil {
 		t.Fatalf("list_pull_requests = %q, failed = %v, err = %v", text, failed, err)
 	}
 	return summaries
 }
 
-func summaryOf(t *testing.T, summaries []Summary, pr PullRequest) Summary {
+func summaryOf(t *testing.T, summaries []pullRequestSummary, pr PullRequest) pullRequestSummary {
 	t.Helper()
 	for _, summary := range summaries {
 		if summary.URL == pr.URL {
@@ -45,7 +45,7 @@ func summaryOf(t *testing.T, summaries []Summary, pr PullRequest) Summary {
 		}
 	}
 	t.Fatalf("no summary for %s in %+v", pr.URL, summaries)
-	return Summary{}
+	return pullRequestSummary{}
 }
 
 func TestListPullRequestsReportsEachPullRequestsFieldsAndCells(t *testing.T) {

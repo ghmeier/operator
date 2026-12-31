@@ -127,8 +127,8 @@ func TestWorksOnPullRequestCountsWhatASessionWorksOnAndNotWhatItMentions(t *test
 		"named for it by a hand off":                   {handedOff, true},
 		"named for it in another owner's":              {named(pullRequestSessionName(pullRequest), otherOwner), false},
 	} {
-		if found := worksOnPullRequest(tested.session, pullRequest); found != tested.expected {
-			t.Errorf("%s: worksOnPullRequest = %v, expected %v", name, found, tested.expected)
+		if found := tested.session.WorksOnPullRequest(pullRequest); found != tested.expected {
+			t.Errorf("%s: WorksOnPullRequest = %v, expected %v", name, found, tested.expected)
 		}
 	}
 }

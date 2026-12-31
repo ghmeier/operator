@@ -25,11 +25,7 @@ func init() {
 }
 
 func newCodexProvider(settings operator.ProviderSettings) *provider {
-	made := &provider{settings: settings}
-	if !settings.StartFresh {
-		made.threadID = savedThreadID(settings.StatePath)
-	}
-	return made
+	return &provider{settings: settings, threadID: savedThreadID(settings.StatePath)}
 }
 
 var cacheDirectory = os.UserCacheDir

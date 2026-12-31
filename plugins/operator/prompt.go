@@ -63,6 +63,7 @@ func instructionsFor(loaded settings, startFresh bool) (string, error) {
 func promptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int, openTodos []todo, liveSessions []string) string {
 	var prompt strings.Builder
 	writeTime(&prompt, now)
+	prompt.WriteString("\n")
 	writeDropped(&prompt, droppedEvents)
 	writeStarting(&prompt, now, events, messages)
 	writeTodos(&prompt, openTodos, liveSessions, false)
@@ -73,7 +74,7 @@ func promptFor(now time.Time, events []plugin.Event, messages []string, droppedE
 const lookCloser = "\nUse the opr tools to look closer before acting.\n"
 
 func writeTime(prompt *strings.Builder, now time.Time) {
-	fmt.Fprintf(prompt, "The time is %s.\n\n", now.Format("2006-01-02 15:04:05 MST"))
+	fmt.Fprintf(prompt, "The time is %s.\n", now.Format("2006-01-02 15:04:05 MST"))
 }
 
 func writeDropped(prompt *strings.Builder, droppedEvents int) {

@@ -50,7 +50,7 @@ type changeLabelsInput struct {
 	Remove []string `json:"remove" jsonschema:"names of labels to remove"`
 }
 
-type Summary struct {
+type pullRequestSummary struct {
 	Repository         string            `json:"repository"`
 	Number             int               `json:"number"`
 	Title              string            `json:"title"`
@@ -86,22 +86,22 @@ func (decision ReviewDecision) String() string {
 
 func (board *pullRequestBoard) listPullRequests(call plugin.ToolCall) plugin.ToolResult {
 	rows := call.Rows(BoardName)
-	summaries := make([]Summary, len(rows))
+	summaries := make([]pullRequestSummary, len(rows))
 	for index, toolRow := range rows {
 		summaries[index] = SummaryOf(toolRow)
 	}
 	return plugin.ToolResult{Value: summaries}
 }
 
-func SummaryOf(toolRow plugin.ToolRow) Summary {
+func SummaryOf(toolRow plugin.ToolRow) pullRequestSummary {
 	row := toolRow.Row.(Row)
 	pullRequest := row.PullRequest
-	return Summary{
+	return pullRequestSummary{
 		Repository: pullRequest.Repository.FullName(), Number: pullRequest.Number, Title: pullRequest.Title, URL: pullRequest.URL, Author: pullRequest.Author, ViewerIsAuthor: strings.EqualFold(pullRequest.Author, row.Viewer),
 		Draft: pullRequest.IsDraft, HeadBranch: pullRequest.HeadBranch, BaseBranch: pullRequest.BaseBranch, ReviewDecision: pullRequest.ReviewDecision.String(),
 		Conflict: pullRequest.HasConflicts(), MergeState: pullRequest.MergeState.String(), AutoMerge: pullRequest.AutoMerge, InMergeQueue: pullRequest.InMergeQueue,
 		RequestedReviewers: nonNil(pullRequest.RequestedUsers), RequestedTeams: nonNil(pullRequest.RequestedTeams), Labels: nonNil(pullRequest.Labels),
-		Tier: row.Tier, Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
+		Tier: row.tier, Tiers: matchingTiers(row), AgentsMayChange: row.AgentsMayChange, Cells: toolRow.Cells,
 	}
 }
 

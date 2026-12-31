@@ -1,7 +1,6 @@
 package operator
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -84,14 +83,9 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 		return err
 	}
 	loop.openTodos = todos.all
-	loop.recaller.readRows = func(ctx context.Context, boardName string) ([]plugin.ToolRow, bool, error) {
-		if !host.Enabled(boardName) {
-			return nil, false, nil
-		}
-		return host.ReadRows(ctx, boardName)
-	}
+	loop.recaller.readRows = host.ReadRows
 	if startFresh {
-		loop.recaller.history = host.EventHistory
+		loop.recaller.search = host.SearchEvents
 	}
 	host.AddTool(addTodoTool(todos, loaded.tiers, host.Publish))
 	host.AddTool(resolveTodoTool(todos, host.Publish))

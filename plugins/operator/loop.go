@@ -32,8 +32,6 @@ const capWindow = time.Hour
 
 const keptTurns = 200
 
-const keptOwnTurns = 30
-
 const maxQueuedEvents = 200
 
 var turnTimeLimit = 10 * time.Minute
@@ -81,7 +79,6 @@ type turnLoop struct {
 
 	turnStarts     []time.Time
 	pauseAnnounced bool
-	ownTurns       []plugin.Event
 }
 
 func newTurnLoop(provider Provider, maxTurnsPerHour int, ignoredEvents []ignoredEvent, publish func(events ...plugin.Event)) *turnLoop {
@@ -376,14 +373,12 @@ func (loop *turnLoop) runTurn(events, messages []plugin.Event, droppedEvents int
 			message = "the turn did not finish within " + describeLimit(turnTimeLimit)
 		}
 		finished.failure = message
-		loop.record(finished)
-		loop.publishTurn(plugin.Event{Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data}, texts)
+		loop.finish(finished, plugin.Event{Kind: eventFailed, Summary: "turn failed: " + ui.FirstLineOfText(message), Detail: message, Data: data})
 		return
 	}
 	text := strings.TrimSpace(reply.Text)
 	finished.reply, finished.toolUses = text, reply.ToolUses
-	loop.record(finished)
-	loop.publishTurn(plugin.Event{Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data}, texts)
+	loop.finish(finished, plugin.Event{Kind: eventTurn, Summary: finished.summary(), Detail: text, Data: data})
 }
 
 func (loop *turnLoop) prompt(ctx context.Context, now time.Time, events, messages []plugin.Event, droppedEvents int) string {
@@ -391,21 +386,31 @@ func (loop *turnLoop) prompt(ctx context.Context, now time.Time, events, message
 	if loop.openTodos != nil {
 		open = loop.openTodos()
 	}
-	known := loop.recaller.recall(ctx, now, events, messages, loop.ownTurns)
-	if loop.recaller.history == nil {
+	known := loop.recaller.recall(ctx, now, events, messages, loop.finishedEvents())
+	if loop.recaller.search == nil {
 		return promptFor(now, events, textsOf(messages), droppedEvents, open, known.liveSessionIDs())
 	}
 	return freshPromptFor(now, events, textsOf(messages), droppedEvents, open, known)
 }
 
-func (loop *turnLoop) publishTurn(event plugin.Event, messages []string) {
+func (loop *turnLoop) finish(finished turn, event plugin.Event) {
 	event.Board, event.Time = pluginName, loop.now()
-	if len(messages) > 0 {
+	if len(finished.messages) > 0 {
 		event.Actor = agentsessions.ActorPerson
 	}
-	kept := append(loop.ownTurns, event)
-	loop.ownTurns = kept[max(len(kept)-keptOwnTurns, 0):]
+	finished.event = event
+	loop.record(finished)
 	loop.publish(event)
+}
+
+func (loop *turnLoop) finishedEvents() []plugin.Event {
+	loop.mutex.Lock()
+	defer loop.mutex.Unlock()
+	events := make([]plugin.Event, len(loop.finished))
+	for index, finished := range loop.finished {
+		events[index] = finished.event
+	}
+	return events
 }
 
 func (loop *turnLoop) endTurn() {

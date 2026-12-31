@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
+	"github.com/ghmeier/operator/internal/wholeword"
 	"github.com/ghmeier/operator/plugins/agentsessions"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 )
@@ -25,7 +26,7 @@ const (
 
 type recaller struct {
 	readRows func(ctx context.Context, boardName string) ([]plugin.ToolRow, bool, error)
-	history  func() (plugin.EventSearch, bool)
+	search   plugin.EventSearch
 }
 
 type recollection struct {
@@ -49,7 +50,6 @@ type pastTurn struct {
 }
 
 type recalledPullRequest struct {
-	url         string
 	pullRequest pullrequests.PullRequest
 	onBoard     *plugin.ToolRow
 	history     []plugin.Event
@@ -88,7 +88,7 @@ func (source recaller) recall(ctx context.Context, now time.Time, events, messag
 	for _, row := range sessionRows {
 		known.sessions = append(known.sessions, row.Row.(agentsessions.Row).Session)
 	}
-	if source.history == nil {
+	if source.search == nil {
 		return known
 	}
 	pullRequestRows, pullRequestsKnown := source.rows(ctx, pullrequests.BoardName)
@@ -100,22 +100,17 @@ func (source recaller) recall(ctx context.Context, now time.Time, events, messag
 	}
 	known.sessionHistories = sessionsOfTurn(known.sessions, events, known.pullRequests)
 
-	reader := historyReader{listed: map[eventIdentity]bool{}, shownMessages: map[string]bool{}, ownTurns: ownTurns}
+	reader := historyReader{search: source.search, listed: map[eventIdentity]bool{}, shownMessages: map[string]bool{}, ownTurns: ownTurns}
 	for _, event := range slices.Concat(events, messages) {
 		reader.listed[identityOf(event)] = true
 	}
-	search, found := source.history()
-	if !found {
-		search = func(plugin.EventQuery) ([]plugin.Event, error) { return nil, errNoHistory }
-	}
-	reader.search = search
 	known.conversation = reader.turns(plugin.EventQuery{Actors: []string{agentsessions.ActorPerson}, Since: now.Add(-conversationAge)}, conversationTurns)
 	known.earlierTurns = reader.turns(plugin.EventQuery{}, earlierTurnCount)
 	for index := range known.pullRequests {
 		recalled := &known.pullRequests[index]
 		recalled.history = reader.events(pullRequestEventCount,
-			plugin.EventQuery{RowKeys: []string{recalled.url}},
-			plugin.EventQuery{Boards: []string{agentsessions.BoardName, pluginName}, Mentions: namesOf(*recalled, pullRequestRows)},
+			plugin.EventQuery{RowKeys: []string{recalled.pullRequest.URL}},
+			plugin.EventQuery{Boards: []string{agentsessions.BoardName, pluginName}, Mentions: namesOf(recalled.pullRequest, pullRequestRows)},
 		)
 	}
 	for index := range known.sessionHistories {
@@ -214,47 +209,58 @@ func (reader *historyReader) turns(query plugin.EventQuery, limit int) []pastTur
 
 func pullRequestsOfTurn(rows []plugin.ToolRow, events, messages []plugin.Event) []recalledPullRequest {
 	var recalled []recalledPullRequest
-	add := func(url string, pullRequest pullrequests.PullRequest) {
-		if url == "" || slices.ContainsFunc(recalled, func(added recalledPullRequest) bool { return added.url == url }) {
+	add := func(pullRequest pullrequests.PullRequest) {
+		if pullRequest.URL == "" || slices.ContainsFunc(recalled, func(added recalledPullRequest) bool { return added.pullRequest.URL == pullRequest.URL }) {
 			return
 		}
-		next := recalledPullRequest{url: url, pullRequest: pullRequest}
-		if index := slices.IndexFunc(rows, func(row plugin.ToolRow) bool { return row.Row.Key() == url }); index >= 0 {
-			next.onBoard = &rows[index]
-			next.pullRequest = rows[index].Row.(pullrequests.Row).PullRequest
-		}
-		recalled = append(recalled, next)
+		recalled = append(recalled, recalledPullRequest{pullRequest: pullRequest, onBoard: rowWithURL(rows, pullRequest.URL)})
 	}
+	var sessionReplies []string
 	for _, event := range events {
-		onBoard := slices.ContainsFunc(rows, func(row plugin.ToolRow) bool { return row.Row.Key() == event.RowKey })
-		if event.Board != pullrequests.BoardName && !onBoard {
-			continue
+		if event.Kind == agentsessions.EventSessionReply {
+			sessionReplies = append(sessionReplies, event.Detail)
 		}
-		row, _ := event.Row.(pullrequests.Row)
-		add(event.RowKey, row.PullRequest)
+		if row := rowWithURL(rows, event.RowKey); row != nil {
+			add(pullRequestOf(*row))
+		} else if event.Board == pullrequests.BoardName {
+			departed, _ := event.Row.(pullrequests.Row)
+			departed.PullRequest.URL = event.RowKey
+			add(departed.PullRequest)
+		}
 	}
-	for _, message := range messages {
+	for _, text := range append(textsOf(messages), sessionReplies...) {
 		for _, row := range rows {
-			pullRequest := row.Row.(pullrequests.Row).PullRequest
-			names := namesOf(recalledPullRequest{url: row.Row.Key(), pullRequest: pullRequest, onBoard: &row}, rows)
-			if slices.ContainsFunc(names, func(name string) bool { return plugin.MentionsAsWhole(message.Detail, name) }) {
-				add(row.Row.Key(), pullRequest)
+			pullRequest := pullRequestOf(row)
+			if slices.ContainsFunc(namesOf(pullRequest, rows), func(name string) bool { return wholeword.Contains(text, name) }) {
+				add(pullRequest)
 			}
 		}
 	}
 	return recalled
 }
 
-func namesOf(recalled recalledPullRequest, rows []plugin.ToolRow) []string {
-	names := []string{recalled.url}
-	number := recalled.pullRequest.Number
-	if number == 0 {
+func pullRequestOf(row plugin.ToolRow) pullrequests.PullRequest {
+	return row.Row.(pullrequests.Row).PullRequest
+}
+
+func rowWithURL(rows []plugin.ToolRow, url string) *plugin.ToolRow {
+	index := slices.IndexFunc(rows, func(row plugin.ToolRow) bool { return pullRequestOf(row).URL == url })
+	if index < 0 {
+		return nil
+	}
+	return &rows[index]
+}
+
+func namesOf(pullRequest pullrequests.PullRequest, rows []plugin.ToolRow) []string {
+	names := []string{pullRequest.URL}
+	if pullRequest.Number == 0 {
 		return names
 	}
-	short := "#" + strconv.Itoa(number)
-	names = append(names, recalled.pullRequest.Label(), recalled.pullRequest.Repository.Name+short)
+	short := "#" + strconv.Itoa(pullRequest.Number)
+	names = append(names, pullRequest.Label(), pullRequest.Repository.Name+short)
 	shared := slices.ContainsFunc(rows, func(row plugin.ToolRow) bool {
-		return row.Row.Key() != recalled.url && row.Row.(pullrequests.Row).PullRequest.Number == number
+		other := pullRequestOf(row)
+		return other.URL != pullRequest.URL && other.Number == pullRequest.Number
 	})
 	if !shared {
 		names = append(names, short)

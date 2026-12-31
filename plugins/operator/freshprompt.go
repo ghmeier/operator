@@ -1,10 +1,9 @@
 package operator
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -22,59 +21,45 @@ const (
 	historyLength       = 40_000
 )
 
-var errNoHistory = errors.New("no plugin provides the event history")
-
-type historyText struct {
+type promptPart struct {
 	at       time.Time
 	text     string
 	required bool
-	leftOut  bool
 }
 
-func (entry *historyText) String() string {
-	if entry.leftOut {
-		return ""
-	}
-	return entry.text
-}
-
-type historyBudget struct{ entries []*historyText }
-
-func (budget *historyBudget) entry(at time.Time, required bool, text string) *historyText {
-	added := &historyText{at: at, required: required, text: text}
-	budget.entries = append(budget.entries, added)
-	return added
-}
-
-func (budget *historyBudget) leaveOutOldest() (leftOut bool) {
-	var optional []*historyText
+func leaveOutOldest(parts []*promptPart) (leftOut bool) {
+	var optional []*promptPart
 	length := 0
-	for _, entry := range budget.entries {
-		if !entry.required {
-			optional = append(optional, entry)
-			length += utf8.RuneCountInString(entry.text)
+	for _, part := range parts {
+		if !part.required {
+			optional = append(optional, part)
+			length += utf8.RuneCountInString(part.text)
 		}
 	}
-	slices.SortStableFunc(optional, func(first, second *historyText) int { return first.at.Compare(second.at) })
-	for _, entry := range optional {
+	slices.SortStableFunc(optional, func(first, second *promptPart) int { return first.at.Compare(second.at) })
+	for _, part := range optional {
 		if length <= historyLength {
 			break
 		}
-		length -= utf8.RuneCountInString(entry.text)
-		entry.leftOut, leftOut = true, true
+		length -= utf8.RuneCountInString(part.text)
+		part.text, leftOut = "", true
 	}
 	return leftOut
 }
 
 func freshPromptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int, openTodos []todo, known recollection) string {
-	var budget historyBudget
-	var parts []*historyText
+	var parts []*promptPart
 	write := func(format string, values ...any) {
-		parts = append(parts, &historyText{text: fmt.Sprintf(format, values...)})
+		parts = append(parts, &promptPart{required: true, text: fmt.Sprintf(format, values...)})
+	}
+	separate := func(index int) {
+		if index > 0 {
+			write("\n")
+		}
 	}
 	history := func(events []plugin.Event) {
 		for _, event := range events {
-			parts = append(parts, budget.entry(event.Time, event.Kind == eventMessage, historyLines(event, now)))
+			parts = append(parts, &promptPart{at: event.Time, required: event.Kind == eventMessage, text: historyLines(event, now)})
 		}
 	}
 	turns := func(heading string, past []pastTurn) {
@@ -84,11 +69,11 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 		for _, turn := range past {
 			at := eventTime(turn.event.Time, now)
 			if len(turn.document.Messages) == 0 {
-				parts = append(parts, budget.entry(turn.event.Time, false, at+" "+outcomeOf(turn)))
+				parts = append(parts, &promptPart{at: turn.event.Time, text: at + " " + outcomeOf(turn)})
 				continue
 			}
 			write("%s The user said:\n%s", at, indented(turn.document.Messages))
-			parts = append(parts, budget.entry(turn.event.Time, false, "  You answered: "+outcomeOf(turn)))
+			parts = append(parts, &promptPart{at: turn.event.Time, text: "  You answered: " + outcomeOf(turn)})
 		}
 	}
 
@@ -98,10 +83,11 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 	turns("Your conversation with the user", known.conversation)
 	turns("Your latest turns", known.earlierTurns)
 	if len(known.pullRequests) > 0 {
-		write("\nPull requests of this turn:\n")
+		write("\nPull requests of this turn, as list_pull_requests gives them. A field or cell left out is empty or false:\n")
 	}
-	for _, about := range known.pullRequests {
-		write("\n%s\n", stateOf(about, known.pullRequestsKnown))
+	for index, about := range known.pullRequests {
+		separate(index)
+		write("%s\n", stateOf(about, known.pullRequestsKnown))
 		history(about.history)
 	}
 	if known.pullRequestsLeftOut > 0 {
@@ -110,15 +96,16 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 	if len(known.sessionHistories) > 0 {
 		write("\nHistory of the sessions of this turn:\n")
 	}
-	for _, recalled := range known.sessionHistories {
+	for index, recalled := range known.sessionHistories {
+		separate(index)
 		if recalled.live {
-			write("\n%s (ID %s)\n", recalled.session.Name, recalled.session.ID)
+			write("%s (ID %s)\n", recalled.session.Name, recalled.session.ID)
 		} else {
-			write("\n%s, which is not live\n", recalled.key)
+			write("%s, which is not live\n", recalled.key)
 		}
 		history(recalled.history)
 	}
-	if budget.leaveOutOldest() {
+	if leaveOutOldest(parts) {
 		write("\nThe oldest history was left out to keep this short; search_events has it.\n")
 	}
 
@@ -127,13 +114,12 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 	writeTodos(&prompt, openTodos, known.liveSessionIDs(), true)
 	writeSessions(&prompt, known)
 	for _, part := range parts {
-		prompt.WriteString(part.String())
+		prompt.WriteString(part.text)
 	}
 	prompt.WriteString("\n")
 	writeDropped(&prompt, droppedEvents)
 	writeStarting(&prompt, now, events, messages)
-	prompt.WriteString(lookCloser)
-	return prompt.String()
+	return strings.TrimRight(prompt.String(), "\n") + "\n" + lookCloser
 }
 
 func indented(messages []string) string {
@@ -213,9 +199,9 @@ func sessionStatus(session agentsessions.Session) string {
 }
 
 func stateOf(about recalledPullRequest, boardLoaded bool) string {
-	name := about.url
+	name := about.pullRequest.URL
 	if about.pullRequest.Number != 0 {
-		name = pullRequestName(about.pullRequest) + " " + about.url
+		name = pullRequestName(about.pullRequest) + " " + name
 	}
 	switch {
 	case about.onBoard != nil:
@@ -231,46 +217,25 @@ func pullRequestName(pullRequest pullrequests.PullRequest) string {
 }
 
 func compactSummary(row plugin.ToolRow) string {
-	encoded, err := json.Marshal(pullrequests.SummaryOf(row))
-	if err != nil {
-		return row.Row.Key()
-	}
+	encoded, _ := json.Marshal(pullrequests.SummaryOf(row))
 	var fields map[string]any
-	if json.Unmarshal(encoded, &fields) != nil {
-		return row.Row.Key()
-	}
-	withoutEmpty(fields)
-	var written bytes.Buffer
+	_ = json.Unmarshal(encoded, &fields)
+	var written strings.Builder
 	encoder := json.NewEncoder(&written)
 	encoder.SetEscapeHTML(false)
-	if encoder.Encode(fields) != nil {
-		return row.Row.Key()
-	}
+	_ = encoder.Encode(withoutEmpty(fields))
 	return strings.TrimSpace(written.String())
 }
 
-func withoutEmpty(fields map[string]any) {
-	for name, value := range fields {
+func withoutEmpty(fields map[string]any) map[string]any {
+	maps.DeleteFunc(fields, func(_ string, value any) bool {
 		switch value := value.(type) {
-		case nil:
-			delete(fields, name)
-		case string:
-			if value == "" {
-				delete(fields, name)
-			}
-		case bool:
-			if !value {
-				delete(fields, name)
-			}
 		case []any:
-			if len(value) == 0 {
-				delete(fields, name)
-			}
+			return len(value) == 0
 		case map[string]any:
-			withoutEmpty(value)
-			if len(value) == 0 {
-				delete(fields, name)
-			}
+			return len(withoutEmpty(value)) == 0
 		}
-	}
+		return value == nil || value == "" || value == false
+	})
+	return fields
 }

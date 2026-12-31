@@ -7,7 +7,7 @@ type Row struct {
 	RepositoryLabels []string
 	Checkout         string
 	AgentsMayChange  bool
-	Tier             string
+	tier             string
 }
 
 func (row Row) Key() string {

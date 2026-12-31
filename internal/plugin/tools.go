@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -91,6 +92,8 @@ type toolHub struct {
 	address  string
 	tools    []Tool
 	requests *inbox[*toolRequest]
+	running  context.Context
+	stop     context.CancelFunc
 }
 
 func newToolHub(host *Host) *toolHub {
@@ -98,7 +101,8 @@ func newToolHub(host *Host) *toolHub {
 	for index, added := range host.tools {
 		tools[index] = added.tool
 	}
-	return &toolHub{address: host.file.MCP.Address, tools: tools, requests: newInbox[*toolRequest]()}
+	running, stop := context.WithCancel(context.Background())
+	return &toolHub{address: host.file.MCP.Address, tools: tools, requests: newInbox[*toolRequest](), running: running, stop: stop}
 }
 
 type toolRequest struct {
@@ -121,6 +125,8 @@ func (hub *toolHub) call(ctx context.Context, tool Tool, arguments any) (any, er
 		return reply.value, reply.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-hub.running.Done():
+		return nil, errors.New("the interface of opr is not running")
 	}
 }
 
@@ -157,10 +163,6 @@ type toolFinishedMessage struct {
 	err     error
 	reload  []int
 	after   tea.Cmd
-}
-
-func (m *Model) answersReads() bool {
-	return len(m.tools.tools) > 0 || len(m.events.handlers) > 0
 }
 
 func (m *Model) listenForToolCalls() tea.Cmd {
