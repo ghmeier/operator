@@ -92,6 +92,35 @@ func TestTheNextFreshTurnIsGivenWhatTheUserSaidAndWhatAFailedTurnWasStartedBy(t 
 	}
 }
 
+func TestAFreshPromptListsTheLatestTurnsThatActedOrSaidSomething(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	age := time.Hour
+	finished := func(reply string, toolUses ...ToolUse) plugin.Event {
+		age -= time.Minute
+		data := turnData(nil, nil, Reply{ToolUses: toolUses}, 0, nil)
+		return plugin.Event{Board: pluginName, Kind: eventTurn, Summary: reply, Detail: reply, Data: data, Time: time.Now().Add(-age)}
+	}
+	acted := finished(idleReply+" else after enabling auto-merge.", ToolUse{Name: "enable_auto_merge"})
+	told := finished("The deploy finished.")
+	history := []plugin.Event{acted, told}
+	for index := range earlierTurnCount * 2 {
+		history = append(history, finished(fmt.Sprintf("%s (%d)", idleReply, index)))
+	}
+	live.publish(history...)
+	live.waitUntilSaved(history[len(history)-1].Detail)
+
+	live.wakeWith(pullrequests.EventCIFailed)
+	prompt := live.nextPrompt()
+
+	_, turns, _ := strings.Cut(prompt, "Your latest turns")
+	if !strings.Contains(turns, acted.Detail) || !strings.Contains(turns, told.Detail) {
+		t.Fatalf("prompt lacks a turn that acted or said something:\n%s", prompt)
+	}
+	if strings.Contains(prompt, history[len(history)-1].Detail) || strings.Contains(prompt, "Earlier turns are not listed") {
+		t.Fatalf("prompt counts the idle turns:\n%s", prompt)
+	}
+}
+
 func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T) {
 	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	var history []plugin.Event
@@ -199,9 +228,9 @@ func TestARequestWhoseTurnFailedIsCarriedToTheTurnThatFinishesIt(t *testing.T) {
 
 	carried := turnAfter("Started it.")
 	for range earlierTurnCount + 1 {
-		turnAfter("Nothing to do")
+		turnAfter("Checked CI.")
 	}
-	later := turnAfter("Nothing to do")
+	later := turnAfter("Checked CI.")
 
 	_, unfinished, found := strings.Cut(carried, unfinishedHeading)
 	if !found || !strings.Contains(unfinished, said) || !strings.Contains(unfinished, acted.Input) || strings.Count(carried, acted.Input) != 2 || strings.Contains(carried, lookedUp.Input) {
