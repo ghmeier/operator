@@ -158,6 +158,12 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	oneOf("board", filter.Boards)
 	oneOf("row_key", filter.RowKeys)
 	oneOf("kind", filter.Kinds)
+	if len(filter.ExceptKinds) > 0 {
+		conditions = append(conditions, "kind NOT IN (?"+strings.Repeat(", ?", len(filter.ExceptKinds)-1)+")")
+		for _, kind := range filter.ExceptKinds {
+			arguments = append(arguments, kind)
+		}
+	}
 	oneOf("actor", filter.Actors)
 	if len(filter.Mentions) > 0 {
 		named := make([]string, len(filter.Mentions))
@@ -170,6 +176,10 @@ func (history *store) search(filter searchFilter) ([]eventRow, error) {
 	if !filter.Since.IsZero() {
 		conditions = append(conditions, "time >= ?")
 		arguments = append(arguments, filter.Since.UnixNano())
+	}
+	if !filter.Until.IsZero() {
+		conditions = append(conditions, "time <= ?")
+		arguments = append(arguments, filter.Until.UnixNano())
 	}
 	data := "''"
 	if filter.withData {

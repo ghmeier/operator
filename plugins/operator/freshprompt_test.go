@@ -31,13 +31,27 @@ func TestAFreshTurnIsGivenTheStateOfThePullRequestsItsEventsAndSessionsNameAndTh
 	live := startOperatorWithHistory(t)
 	sent := plugin.Event{Board: agentsessions.BoardName, RowKey: "fake_sessions/abc", Kind: agentsessions.EventSessionMessage, Summary: "to storefront-fix: rebase", Detail: "Rebase " + live.signIn.Label() + " onto main."}
 	other := plugin.Event{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionMessage, Summary: "to someone: unrelated", Detail: "Look at #10."}
+	sent.Actor = "agent"
 	live.publish(sent, other)
+	var filler []plugin.Event
+	for index := range pullRequestEventCount * 2 {
+		filler = append(filler, plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventOpened, Summary: fmt.Sprintf("filler %02d", index)})
+	}
+	live.publish(filler...)
+	live.publish(other)
+	live.waitUntilSaved(filler[len(filler)-1].Summary)
 	live.waitUntilSaved(other.Detail)
 
 	reply := plugin.Event{Board: agentsessions.BoardName, Kind: agentsessions.EventSessionReply, Summary: "someone: ready", Detail: fmt.Sprintf("Please merge #%d.", live.tidy.Number)}
 	live.publish(reply, plugin.Event{Board: pullrequests.BoardName, RowKey: live.signIn.URL, Kind: pullrequests.EventCIFailed, Summary: "CI failed"})
 	prompt := live.nextPrompt()
 
+	if line := lineContaining(t, prompt, sent.Summary); !strings.Contains(line, "by an agent") {
+		t.Fatalf("the message is listed as %q", line)
+	}
+	if strings.Contains(prompt, filler[0].Summary) || !strings.Contains(prompt, filler[len(filler)-1].Summary) || !strings.Contains(prompt, "search_events has older ones") {
+		t.Fatalf("the busy pull request's history is not cut as expected:\n%s", prompt)
+	}
 	ofEvent, ofReply := strings.Index(prompt, `"title":"`+live.signIn.Title+`"`), strings.Index(prompt, `"title":"`+live.tidy.Title+`"`)
 	if ofEvent < 0 || ofReply < ofEvent {
 		t.Fatalf("the pull request of the event is at %d and the one the session named at %d:\n%s", ofEvent, ofReply, prompt)
@@ -86,16 +100,62 @@ func TestAFreshPromptLeavesOutTheOldestHistoryOverTheLimitAndSaysSo(t *testing.T
 	}
 	asked := plugin.Event{Kind: eventMessage, Summary: "Keep the old API.", Detail: "Keep the old API.", Time: now.Add(-time.Hour)}
 	open := todo{ID: "t1", Title: "Hold auto-merge", Detail: "Until the backfill has run.", Assignee: assignee{Kind: assignedToOperator}}
-	known := recollection{sessionHistories: []recalledSession{{key: "claude/abc", history: append([]plugin.Event{asked}, history...)}}}
+	longBefore := func(event plugin.Event, document turnDocument) pastTurns {
+		event.Time = now.Add(-24 * time.Hour)
+		return pastTurns{turns: []pastTurn{{event: event, document: document}}}
+	}
+	question := strings.Repeat("why ", historyDetailLength) + "which branch?"
+	known := recollection{
+		sessionsKnown: true,
+		sessions:      []agentsessions.Session{{ID: "abc", Name: "storefront-1", Status: agentsessions.StatusBlocked, Limited: true}},
+		conversation:  longBefore(plugin.Event{Kind: eventTurn, Detail: "Started the deploy workflow."}, turnDocument{Messages: []string{"Start the deploy workflow."}}),
+		earlierTurns: longBefore(plugin.Event{Kind: eventFailed, Detail: "not logged in"}, turnDocument{WokenBy: []wakingEvent{
+			{Kind: agentsessions.EventSessionReply, Summary: "storefront-1: a question", Detail: question},
+		}}),
+		sessionHistories: []recalledSession{{key: "claude/abc", history: recalledHistory{events: append([]plugin.Event{asked}, history...)}}},
+	}
 
 	prompt := freshPromptFor(now, nil, nil, 0, []todo{open}, known)
 
-	for _, expected := range []string{open.Detail, asked.Detail, history[len(history)-1].Summary, "search_events has it"} {
+	session := lineContaining(t, prompt, "abc | storefront-1")
+	if !strings.Contains(session, "blocked") || !strings.Contains(session, "limited") {
+		t.Fatalf("session line = %q", session)
+	}
+	for _, expected := range []string{
+		open.Detail, asked.Detail, history[len(history)-1].Summary, "search_events has it",
+		"Start the deploy workflow.", "Started the deploy workflow.", question,
+	} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt lacks %q", expected)
 		}
 	}
-	if strings.Contains(prompt, history[0].Summary) || len(prompt) > historyLength+historyDetailLength*2 {
+	if strings.Contains(prompt, history[0].Summary) || len(prompt) > historyLength+historyDetailLength*2+len(question) {
 		t.Fatalf("prompt is %d characters and keeps the oldest: %v", len(prompt), strings.Contains(prompt, history[0].Summary))
+	}
+}
+
+func TestAFreshTurnIsGivenOnceAMessageThatNoTurnFinished(t *testing.T) {
+	live := startOperatorWithHistory(t)
+	message := func(text string, age time.Duration) plugin.Event {
+		return plugin.Event{Board: pluginName, Kind: eventMessage, Actor: agentsessions.ActorPerson, Summary: text, Detail: text, Time: time.Now().Add(-age)}
+	}
+	answered := message("Close the old branch.", 3*time.Hour)
+	turnWithoutRecord := plugin.Event{Board: pluginName, Kind: eventTurn, Summary: "Closed it.", Detail: "Closed it.", Time: time.Now().Add(-2 * time.Hour)}
+	lost := message("Start the deploy workflow.", time.Hour)
+	live.publish(answered, turnWithoutRecord, lost)
+	live.waitUntilSaved(lost.Detail)
+
+	live.wakeWith(pullrequests.EventCIFailed)
+	first := live.nextPrompt()
+	live.waitForEvent(eventTurn)
+	live.wakeWith(pullrequests.EventApproved)
+	second := live.nextPrompt()
+
+	_, unfinished, found := strings.Cut(first, unfinishedHeading)
+	if !found || !strings.Contains(unfinished, lost.Detail) || strings.Contains(unfinished, answered.Detail) {
+		t.Fatalf("first prompt:\n%s", first)
+	}
+	if strings.Contains(second, unfinishedHeading) || !strings.Contains(second, lost.Detail) {
+		t.Fatalf("second prompt:\n%s", second)
 	}
 }

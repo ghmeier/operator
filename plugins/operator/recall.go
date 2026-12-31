@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,19 +23,29 @@ const (
 	recalledPullRequestLimit = 10
 	pullRequestEventCount    = 15
 	sessionEventCount        = 8
+	sentMessageCount         = 10
 )
+
+var rowReadLimit = 10 * time.Second
+
+func messageKinds() []string {
+	return []string{agentsessions.EventSessionMessage, agentsessions.EventSessionStarted, eventMessage}
+}
 
 type recaller struct {
 	readRows func(ctx context.Context, boardName string) ([]plugin.ToolRow, bool, error)
 	search   plugin.EventSearch
+	waiting  func() []plugin.Event
 }
 
 type recollection struct {
+	rowsTimedOut  bool
 	sessionsKnown bool
 	sessions      []agentsessions.Session
 
-	conversation []pastTurn
-	earlierTurns []pastTurn
+	conversation pastTurns
+	earlierTurns pastTurns
+	unfinished   []plugin.Event
 
 	pullRequestsKnown   bool
 	pullRequests        []recalledPullRequest
@@ -42,6 +53,17 @@ type recollection struct {
 	sessionHistories    []recalledSession
 
 	historyFailure error
+}
+
+type pastTurns struct {
+	turns []pastTurn
+	older bool
+}
+
+type recalledHistory struct {
+	events        []plugin.Event
+	olderMessages bool
+	olderEvents   bool
 }
 
 type pastTurn struct {
@@ -52,14 +74,14 @@ type pastTurn struct {
 type recalledPullRequest struct {
 	pullRequest pullrequests.PullRequest
 	onBoard     *plugin.ToolRow
-	history     []plugin.Event
+	history     recalledHistory
 }
 
 type recalledSession struct {
 	key     string
 	session agentsessions.Session
 	live    bool
-	history []plugin.Event
+	history recalledHistory
 }
 
 func (known recollection) liveSessionIDs() []string {
@@ -73,26 +95,28 @@ func (known recollection) liveSessionIDs() []string {
 	return ids
 }
 
-func (source recaller) rows(ctx context.Context, boardName string) ([]plugin.ToolRow, bool) {
+func (source recaller) rows(ctx context.Context, boardName string) (rows []plugin.ToolRow, loaded, timedOut bool) {
 	if source.readRows == nil {
-		return nil, false
+		return nil, false, false
 	}
 	rows, loaded, err := source.readRows(ctx, boardName)
-	return rows, loaded && err == nil
+	return rows, loaded && err == nil, errors.Is(err, context.DeadlineExceeded)
 }
 
-func (source recaller) recall(ctx context.Context, now time.Time, events, messages, ownTurns []plugin.Event) recollection {
+func (source recaller) recall(ctx context.Context, takenAt time.Time, events, messages, ownTurns []plugin.Event) recollection {
 	var known recollection
-	sessionRows, sessionsKnown := source.rows(ctx, agentsessions.BoardName)
-	known.sessionsKnown = sessionsKnown
+	reading, stopReading := context.WithTimeout(ctx, rowReadLimit)
+	defer stopReading()
+	sessionRows, sessionsKnown, timedOut := source.rows(reading, agentsessions.BoardName)
+	known.sessionsKnown, known.rowsTimedOut = sessionsKnown, timedOut
 	for _, row := range sessionRows {
 		known.sessions = append(known.sessions, row.Row.(agentsessions.Row).Session)
 	}
 	if source.search == nil {
 		return known
 	}
-	pullRequestRows, pullRequestsKnown := source.rows(ctx, pullrequests.BoardName)
-	known.pullRequestsKnown = pullRequestsKnown
+	pullRequestRows, pullRequestsKnown, timedOut := source.rows(reading, pullrequests.BoardName)
+	known.pullRequestsKnown, known.rowsTimedOut = pullRequestsKnown, known.rowsTimedOut || timedOut
 	known.pullRequests = pullRequestsOfTurn(pullRequestRows, events, messages)
 	if excess := len(known.pullRequests) - recalledPullRequestLimit; excess > 0 {
 		known.pullRequests = known.pullRequests[:recalledPullRequestLimit]
@@ -100,15 +124,17 @@ func (source recaller) recall(ctx context.Context, now time.Time, events, messag
 	}
 	known.sessionHistories = sessionsOfTurn(known.sessions, events, known.pullRequests)
 
-	reader := historyReader{search: source.search, listed: map[eventIdentity]bool{}, shownMessages: map[string]bool{}, ownTurns: ownTurns}
+	reader := historyReader{search: source.search, until: takenAt, listed: map[eventIdentity]bool{}, shownMessages: map[string]bool{}, ownTurns: ownTurns}
 	for _, event := range slices.Concat(events, messages) {
 		reader.listed[identityOf(event)] = true
 	}
-	known.conversation = reader.turns(plugin.EventQuery{Actors: []string{agentsessions.ActorPerson}, Since: now.Add(-conversationAge)}, conversationTurns)
+	since := takenAt.Add(-conversationAge)
+	known.unfinished = reader.unfinished(since)
+	known.conversation = reader.turns(plugin.EventQuery{Actors: []string{agentsessions.ActorPerson}, Since: since}, conversationTurns)
 	known.earlierTurns = reader.turns(plugin.EventQuery{}, earlierTurnCount)
 	for index := range known.pullRequests {
 		recalled := &known.pullRequests[index]
-		recalled.history = reader.events(pullRequestEventCount,
+		recalled.history = reader.history(pullRequestEventCount,
 			plugin.EventQuery{RowKeys: []string{recalled.pullRequest.URL}},
 			plugin.EventQuery{Boards: []string{agentsessions.BoardName, pluginName}, Mentions: namesOf(recalled.pullRequest, pullRequestRows)},
 		)
@@ -122,10 +148,27 @@ func (source recaller) recall(ctx context.Context, now time.Time, events, messag
 				Mentions: []string{recalled.session.Name, recalled.session.ID},
 			})
 		}
-		recalled.history = reader.events(sessionEventCount, queries...)
+		recalled.history = reader.history(sessionEventCount, queries...)
 	}
 	known.historyFailure = reader.failure
+	if source.waiting != nil {
+		known.leaveOut(source.waiting())
+	}
 	return known
+}
+
+func (known *recollection) leaveOut(waiting []plugin.Event) {
+	queued := map[eventIdentity]bool{}
+	for _, event := range waiting {
+		queued[identityOf(event)] = true
+	}
+	isQueued := func(event plugin.Event) bool { return queued[identityOf(event)] }
+	for index := range known.pullRequests {
+		known.pullRequests[index].history.events = slices.DeleteFunc(known.pullRequests[index].history.events, isQueued)
+	}
+	for index := range known.sessionHistories {
+		known.sessionHistories[index].history.events = slices.DeleteFunc(known.sessionHistories[index].history.events, isQueued)
+	}
 }
 
 type eventIdentity struct {
@@ -139,6 +182,7 @@ func identityOf(event plugin.Event) eventIdentity {
 
 type historyReader struct {
 	search        plugin.EventSearch
+	until         time.Time
 	ownTurns      []plugin.Event
 	listed        map[eventIdentity]bool
 	shownMessages map[string]bool
@@ -149,6 +193,7 @@ func (reader *historyReader) find(query plugin.EventQuery) []plugin.Event {
 	if reader.failure != nil {
 		return nil
 	}
+	query.Until = reader.until
 	found, err := reader.search(query)
 	if err != nil {
 		reader.failure = err
@@ -156,42 +201,111 @@ func (reader *historyReader) find(query plugin.EventQuery) []plugin.Event {
 	return found
 }
 
-func (reader *historyReader) newest(found []plugin.Event, limit int) []plugin.Event {
+func (reader *historyReader) newest(found []plugin.Event, limit int) (kept []plugin.Event, older bool) {
 	slices.SortStableFunc(found, func(first, second plugin.Event) int { return second.Time.Compare(first.Time) })
-	var kept []plugin.Event
 	for _, event := range found {
 		repeatsMessage := event.Kind == eventMessage && reader.shownMessages[event.Detail]
-		if len(kept) == limit || reader.listed[identityOf(event)] || repeatsMessage {
+		if reader.listed[identityOf(event)] || repeatsMessage {
 			continue
+		}
+		if len(kept) == limit {
+			older = true
+			break
 		}
 		reader.listed[identityOf(event)] = true
 		kept = append(kept, event)
 	}
 	slices.Reverse(kept)
-	return kept
+	return kept, older
 }
 
-func (reader *historyReader) events(limit int, queries ...plugin.EventQuery) []plugin.Event {
+func (reader *historyReader) limitFor(shown int) int { return shown + len(reader.listed) + 1 }
+
+func (reader *historyReader) events(limit int, queries []plugin.EventQuery, narrow func(query *plugin.EventQuery)) ([]plugin.Event, bool) {
 	var found []plugin.Event
 	for _, query := range queries {
-		query.Limit = limit + len(reader.listed)
+		narrow(&query)
+		query.Limit = reader.limitFor(limit)
 		found = append(found, reader.find(query)...)
 	}
 	return reader.newest(found, limit)
 }
 
-func (reader *historyReader) turns(query plugin.EventQuery, limit int) []pastTurn {
+func (reader *historyReader) history(limit int, queries ...plugin.EventQuery) recalledHistory {
+	sent, olderMessages := reader.events(sentMessageCount, queries, func(query *plugin.EventQuery) { query.Kinds = messageKinds() })
+	others, olderEvents := reader.events(limit, queries, func(query *plugin.EventQuery) { query.ExceptKinds = messageKinds() })
+	all := append(sent, others...)
+	slices.SortStableFunc(all, func(first, second plugin.Event) int { return first.Time.Compare(second.Time) })
+	return recalledHistory{events: all, olderMessages: olderMessages, olderEvents: olderEvents}
+}
+
+func (reader *historyReader) unfinished(since time.Time) []plugin.Event {
+	found := reader.find(plugin.EventQuery{Boards: []string{pluginName}, Kinds: []string{eventMessage}, Since: since})
+	open := slices.DeleteFunc(found, func(message plugin.Event) bool { return reader.listed[identityOf(message)] })
+	if len(open) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(open, func(first, second plugin.Event) int { return second.Time.Compare(first.Time) })
+	turns := reader.find(plugin.EventQuery{Boards: []string{pluginName}, Kinds: []string{eventTurn, eventFailed}, Since: open[len(open)-1].Time})
+	known := map[eventIdentity]bool{}
+	for _, turn := range turns {
+		known[identityOf(turn)] = true
+	}
+	for _, own := range reader.ownTurns {
+		if !known[identityOf(own)] {
+			turns = append(turns, own)
+		}
+	}
+	slices.SortStableFunc(turns, func(first, second plugin.Event) int { return first.Time.Compare(second.Time) })
+	for _, turn := range turns {
+		open = withoutAnswered(open, turn)
+	}
+	if reader.failure != nil {
+		return nil
+	}
+	slices.Reverse(open)
+	for _, message := range open {
+		reader.listed[identityOf(message)] = true
+		reader.shownMessages[message.Detail] = true
+	}
+	return open
+}
+
+func withoutAnswered(open []plugin.Event, turn plugin.Event) []plugin.Event {
+	before := func(message plugin.Event) bool { return !message.Time.After(turn.Time) }
+	if savedByAnEarlierVersion := len(turn.Data) == 0; savedByAnEarlierVersion {
+		return slices.DeleteFunc(open, before)
+	}
+	var document turnDocument
+	_ = json.Unmarshal(turn.Data, &document)
+	for _, text := range document.Messages {
+		index := slices.IndexFunc(open, func(message plugin.Event) bool { return message.Detail == text && before(message) })
+		if index >= 0 {
+			open = slices.Delete(open, index, index+1)
+		}
+	}
+	return open
+}
+
+func (reader *historyReader) turns(query plugin.EventQuery, limit int) pastTurns {
 	query.Boards, query.Kinds = []string{pluginName}, []string{eventTurn, eventFailed}
-	query.Limit = limit + len(reader.listed)
+	query.Limit = reader.limitFor(limit)
 	found := reader.find(query)
 	for _, own := range reader.ownTurns {
 		byActor := len(query.Actors) == 0 || slices.Contains(query.Actors, own.Actor)
-		if byActor && !own.Time.Before(query.Since) {
+		if byActor && !own.Time.Before(query.Since) && !own.Time.After(reader.until) {
 			found = append(found, own)
 		}
 	}
-	var past []pastTurn
-	for _, event := range reader.newest(found, limit) {
+	seen := map[eventIdentity]bool{}
+	found = slices.DeleteFunc(found, func(event plugin.Event) bool {
+		repeated := seen[identityOf(event)]
+		seen[identityOf(event)] = true
+		return repeated
+	})
+	events, older := reader.newest(found, limit)
+	past := pastTurns{older: older}
+	for _, event := range events {
 		turn := pastTurn{event: event}
 		_ = json.Unmarshal(event.Data, &turn.document)
 		for _, message := range turn.document.Messages {
@@ -202,7 +316,7 @@ func (reader *historyReader) turns(query plugin.EventQuery, limit int) []pastTur
 				reader.listed[identityOf(plugin.Event{Time: woke.Time, Board: woke.Board, Kind: woke.Kind, RowKey: woke.RowKey, Summary: woke.Summary})] = true
 			}
 		}
-		past = append(past, turn)
+		past.turns = append(past.turns, turn)
 	}
 	return past
 }

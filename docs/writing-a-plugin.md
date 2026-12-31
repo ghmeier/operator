@@ -570,8 +570,8 @@ the command it returns. The `events` and `operator` plugins are subscribers.
 A plugin that keeps events can offer them to other plugins with
 `host.ProvideEventHistory(search)`, as `events` does. Only one plugin may. `host.SearchEvents(query)`
 searches them once every plugin is set up, and fails when no plugin offers them. An `EventQuery`
-narrows by `Boards`, `RowKeys`, `Kinds`, `Actors`, `Mentions` (the summary or detail names at least
-one, with no letter or digit next to it), `Since`, and `Limit`; a field left empty narrows nothing.
+narrows by `Boards`, `RowKeys`, `Kinds`, `ExceptKinds`, `Actors`, `Mentions` (the summary or detail names at least
+one, with no letter or digit next to it), `Since`, `Until`, and `Limit`; a field left empty narrows nothing.
 The search returns the newest events first, with their `Data`, and reads from disk, so call it from
 a background goroutine.
 

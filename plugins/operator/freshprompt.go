@@ -21,13 +21,21 @@ const (
 	historyLength       = 40_000
 )
 
+const (
+	unfinishedHeading = "The user said this and no turn finished it, because opr quit:"
+	unknownStateNote  = "\nopr did not answer in time, so the state of sessions and pull requests is unknown.\n"
+	restInSearch      = " (search_events has the rest)"
+	olderInSearch     = "(search_events has older ones)\n"
+)
+
 type promptPart struct {
 	at       time.Time
+	section  int
 	text     string
 	required bool
 }
 
-func leaveOutOldest(parts []*promptPart) (leftOut bool) {
+func leaveOutOldest(parts []*promptPart) {
 	var optional []*promptPart
 	length := 0
 	for _, part := range parts {
@@ -37,18 +45,29 @@ func leaveOutOldest(parts []*promptPart) (leftOut bool) {
 		}
 	}
 	slices.SortStableFunc(optional, func(first, second *promptPart) int { return first.at.Compare(second.at) })
+	leftOut := map[*promptPart]bool{}
 	for _, part := range optional {
 		if length <= historyLength {
 			break
 		}
 		length -= utf8.RuneCountInString(part.text)
-		part.text, leftOut = "", true
+		leftOut[part] = true
 	}
-	return leftOut
+	said := map[int]bool{}
+	for _, part := range parts {
+		if !leftOut[part] {
+			continue
+		}
+		part.text = ""
+		if !said[part.section] {
+			part.text, said[part.section] = "(older history is left out here to keep this short; search_events has it)\n", true
+		}
+	}
 }
 
 func freshPromptFor(now time.Time, events []plugin.Event, messages []string, droppedEvents int, openTodos []todo, known recollection) string {
 	var parts []*promptPart
+	section := 0
 	write := func(format string, values ...any) {
 		parts = append(parts, &promptPart{required: true, text: fmt.Sprintf(format, values...)})
 	}
@@ -57,31 +76,43 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 			write("\n")
 		}
 	}
-	history := func(events []plugin.Event) {
-		for _, event := range events {
-			parts = append(parts, &promptPart{at: event.Time, required: event.Kind == eventMessage, text: historyLines(event, now)})
+	optional := func(at time.Time, required bool, text string) {
+		parts = append(parts, &promptPart{at: at, section: section, required: required, text: text})
+	}
+	history := func(recalled recalledHistory) {
+		section++
+		if recalled.olderMessages {
+			write("Earlier messages are not listed " + olderInSearch)
+		}
+		if recalled.olderEvents {
+			write("Earlier events are not listed " + olderInSearch)
+		}
+		for _, event := range recalled.events {
+			optional(event.Time, slices.Contains(messageKinds(), event.Kind), historyLines(event, now))
 		}
 	}
-	turns := func(heading string, past []pastTurn) {
-		if len(past) > 0 {
+	turns := func(heading string, past pastTurns, conversation bool) {
+		section++
+		if len(past.turns) > 0 {
 			write("\n%s, oldest first:\n", heading)
 		}
-		for _, turn := range past {
-			at := eventTime(turn.event.Time, now)
-			if len(turn.document.Messages) == 0 {
-				parts = append(parts, &promptPart{at: turn.event.Time, text: at + " " + outcomeOf(turn)})
-				continue
+		if past.older {
+			write("Earlier turns are not listed " + olderInSearch)
+		}
+		for _, turn := range past.turns {
+			text := eventTime(turn.event.Time, now) + " " + outcomeOf(turn)
+			if len(turn.document.Messages) > 0 {
+				text = fmt.Sprintf("%s The user said:\n%s  You answered: %s", eventTime(turn.event.Time, now), indented(turn.document.Messages), outcomeOf(turn))
 			}
-			write("%s The user said:\n%s", at, indented(turn.document.Messages))
-			parts = append(parts, &promptPart{at: turn.event.Time, text: "  You answered: " + outcomeOf(turn)})
+			optional(turn.event.Time, conversation || turn.event.Kind == eventFailed, text)
 		}
 	}
 
 	if known.historyFailure != nil {
 		write("\nThe event history could not be read, so parts of it are missing below: %s\n", ui.FirstLineOfText(known.historyFailure.Error()))
 	}
-	turns("Your conversation with the user", known.conversation)
-	turns("Your latest turns", known.earlierTurns)
+	turns("Your conversation with the user", known.conversation, true)
+	turns("Your latest turns", known.earlierTurns, false)
 	if len(known.pullRequests) > 0 {
 		write("\nPull requests of this turn, as list_pull_requests gives them. A field or cell left out is empty or false:\n")
 	}
@@ -91,23 +122,24 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 		history(about.history)
 	}
 	if known.pullRequestsLeftOut > 0 {
-		write("\n%d more pull requests are not shown.\n", known.pullRequestsLeftOut)
+		write("\n%d more pull requests are not shown; list_pull_requests and search_events have them.\n", known.pullRequestsLeftOut)
 	}
 	if len(known.sessionHistories) > 0 {
 		write("\nHistory of the sessions of this turn:\n")
 	}
 	for index, recalled := range known.sessionHistories {
 		separate(index)
-		if recalled.live {
+		switch {
+		case recalled.live:
 			write("%s (ID %s)\n", recalled.session.Name, recalled.session.ID)
-		} else {
+		case known.sessionsKnown:
 			write("%s, which is not live\n", recalled.key)
+		default:
+			write("%s\n", recalled.key)
 		}
 		history(recalled.history)
 	}
-	if leaveOutOldest(parts) {
-		write("\nThe oldest history was left out to keep this short; search_events has it.\n")
-	}
+	leaveOutOldest(parts)
 
 	var prompt strings.Builder
 	writeTime(&prompt, now)
@@ -117,7 +149,18 @@ func freshPromptFor(now time.Time, events []plugin.Event, messages []string, dro
 		prompt.WriteString(part.text)
 	}
 	prompt.WriteString("\n")
+	if len(known.unfinished) > 0 {
+		prompt.WriteString(unfinishedHeading + "\n")
+		for _, message := range known.unfinished {
+			fmt.Fprintf(&prompt, "%s\n", eventTime(message.Time, now))
+			writeIndented(&prompt, message.Detail)
+		}
+		prompt.WriteString("\n")
+	}
 	writeDropped(&prompt, droppedEvents)
+	if droppedEvents > 0 {
+		prompt.WriteString("search_events has the dropped ones.\n\n")
+	}
 	writeStarting(&prompt, now, events, messages)
 	return strings.TrimRight(prompt.String(), "\n") + "\n" + lookCloser
 }
@@ -130,41 +173,66 @@ func indented(messages []string) string {
 	return said.String()
 }
 
+func historyText(text string, limit int) string {
+	short := shortened(text, limit)
+	if short == strings.Join(strings.Fields(text), " ") {
+		return short
+	}
+	return short + restInSearch
+}
+
 func replyOf(event plugin.Event) string {
 	if event.Kind == eventFailed {
-		return "the turn failed: " + shortened(event.Detail, historyReplyLength)
+		return "the turn failed: " + historyText(event.Detail, historyReplyLength)
 	}
-	return shortened(event.Detail, historyReplyLength)
+	return historyText(event.Detail, historyReplyLength)
 }
 
 func outcomeOf(past pastTurn) string {
-	outcome := replyOf(past.event) + "\n"
+	var outcome strings.Builder
+	outcome.WriteString(replyOf(past.event) + "\n")
 	if past.event.Kind != eventFailed {
-		return outcome
+		return outcome.String()
 	}
 	for _, woke := range past.document.WokenBy {
-		outcome += "    it was started by " + woke.Kind + " " + shortened(woke.Summary, historyDetailLength) + "\n"
+		fmt.Fprintf(&outcome, "    it was started by %s %s\n", woke.Kind, woke.Summary)
+		if detail := strings.TrimSpace(woke.Detail); detail != "" {
+			for line := range strings.SplitSeq(detail, "\n") {
+				fmt.Fprintf(&outcome, "        %s\n", line)
+			}
+		}
 	}
-	return outcome
+	return outcome.String()
+}
+
+func sentBy(event plugin.Event) string {
+	if !slices.Contains(messageKinds(), event.Kind) || event.Actor == "" {
+		return ""
+	}
+	if event.Actor == agentsessions.ActorPerson {
+		return "by the user "
+	}
+	return "by an agent "
 }
 
 func historyLines(event plugin.Event, now time.Time) string {
-	line := eventTime(event.Time, now) + " " + event.Kind + " "
+	line := eventTime(event.Time, now) + " " + event.Kind + " " + sentBy(event)
 	if event.Kind == eventTurn || event.Kind == eventFailed {
 		return line + replyOf(event) + "\n"
 	}
 	summary := shortened(event.Summary, historyDetailLength)
 	detail := shortened(event.Detail, historyDetailLength)
+	whole := historyText(event.Detail, historyDetailLength)
 	opening, rest, found := strings.Cut(event.Summary, ": ")
 	switch {
 	case detail == "":
 		return line + summary + "\n"
 	case strings.HasPrefix(detail, summary):
-		return line + detail + "\n"
+		return line + whole + "\n"
 	case found && strings.HasPrefix(detail, shortened(rest, historyDetailLength)):
-		return line + opening + ": " + detail + "\n"
+		return line + opening + ": " + whole + "\n"
 	}
-	return line + summary + "\n    " + detail + "\n"
+	return line + summary + "\n    " + whole + "\n"
 }
 
 func writeSessions(prompt *strings.Builder, known recollection) {
@@ -187,15 +255,21 @@ func writeSessions(prompt *strings.Builder, known recollection) {
 }
 
 func sessionStatus(session agentsessions.Session) string {
-	switch {
-	case session.Limited && !session.LimitedUntil.IsZero():
-		return "limited until " + session.LimitedUntil.Local().Format("2006-01-02 15:04")
-	case session.Limited:
-		return "limited"
-	case session.Status == agentsessions.StatusBlocked && session.WaitingFor != "":
-		return "blocked, waits for the user: " + shortened(session.WaitingFor, historyDetailLength)
+	status := string(session.Status)
+	if session.Status == agentsessions.StatusBlocked && session.WaitingFor != "" {
+		status = "blocked, waits for the user: " + shortened(session.WaitingFor, historyDetailLength)
 	}
-	return string(session.Status)
+	if !session.Limited {
+		return status
+	}
+	limited := "limited"
+	if !session.LimitedUntil.IsZero() {
+		limited += " until " + session.LimitedUntil.Local().Format("2006-01-02 15:04")
+	}
+	if session.Status == agentsessions.StatusBlocked {
+		return status + "; " + limited
+	}
+	return limited
 }
 
 func stateOf(about recalledPullRequest, boardLoaded bool) string {
@@ -207,7 +281,7 @@ func stateOf(about recalledPullRequest, boardLoaded bool) string {
 	case about.onBoard != nil:
 		return compactSummary(*about.onBoard)
 	case !boardLoaded:
-		return name + ": its state is not known, because the pull request board has not loaded."
+		return name + ": its state is unknown, because the pull request board could not be read."
 	}
 	return name + " is no longer on the board."
 }

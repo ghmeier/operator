@@ -45,12 +45,13 @@ type wakingEvent struct {
 	Kind    string    `json:"kind"`
 	RowKey  string    `json:"row_key"`
 	Summary string    `json:"summary"`
+	Detail  string    `json:"detail"`
 }
 
 func turnData(events []plugin.Event, messages []string, reply Reply, duration time.Duration) json.RawMessage {
 	wokenBy := make([]wakingEvent, len(events))
 	for index, event := range events {
-		wokenBy[index] = wakingEvent{Time: event.Time, Board: event.Board, Kind: event.Kind, RowKey: event.RowKey, Summary: event.Summary}
+		wokenBy[index] = wakingEvent{Time: event.Time, Board: event.Board, Kind: event.Kind, RowKey: event.RowKey, Summary: event.Summary, Detail: event.Detail}
 	}
 	data, _ := json.Marshal(turnDocument{
 		WokenBy: wokenBy, Messages: append([]string{}, messages...), ToolUses: append([]ToolUse{}, reply.ToolUses...),

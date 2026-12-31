@@ -435,6 +435,7 @@ func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			fixture := newHarness(t, 30)
 			woke := pullRequestEvent(pullrequests.EventCIFailed, "acme/storefront#1: CI failed")
+			woke.Detail = "the whole log\nof the failure"
 			call := ToolUse{Name: "message_session", Input: `{"session_id":"storefront-1"}`, Failed: true}
 			account := Reply{Provider: "claude", Model: "sonnet", ConversationID: "session-1", Usage: Usage{InputTokens: 3, CacheReadTokens: 900, CacheWriteTokens: 40, OutputTokens: 70, ModelCalls: 2}}
 			fixture.provider.account = account
@@ -457,7 +458,7 @@ func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
 			if err := json.Unmarshal(result.Data, &recorded); err != nil || result.Kind != kind {
 				t.Fatalf("result = %+v, error = %v", result, err)
 			}
-			wokenBy := []wakingEvent{{Time: woke.Time, Board: woke.Board, Kind: woke.Kind, RowKey: woke.RowKey, Summary: woke.Summary}}
+			wokenBy := []wakingEvent{{Time: woke.Time, Board: woke.Board, Kind: woke.Kind, RowKey: woke.RowKey, Summary: woke.Summary, Detail: woke.Detail}}
 			if !slices.Equal(recorded.WokenBy, wokenBy) || !slices.Equal(recorded.Messages, []string{message}) || !slices.Equal(recorded.ToolUses, []ToolUse{call}) {
 				t.Fatalf("recorded = %+v", recorded)
 			}
@@ -465,5 +466,56 @@ func TestATurnsEventCarriesWhatWokeItAndWhatItDid(t *testing.T) {
 				t.Fatalf("recorded = %+v, expected the account %+v", recorded, account)
 			}
 		})
+	}
+}
+
+func TestATurnRunsWhenItsRowsCannotBeReadWithinOneSharedLimit(t *testing.T) {
+	limit := rowReadLimit
+	rowReadLimit = 20 * time.Millisecond
+	t.Cleanup(func() { rowReadLimit = limit })
+	fixture := newHarness(t, 30)
+	var deadlines []time.Time
+	fixture.loop.recaller.readRows = func(ctx context.Context, _ string) ([]plugin.ToolRow, bool, error) {
+		deadline, _ := ctx.Deadline()
+		deadlines = append(deadlines, deadline)
+		<-ctx.Done()
+		return nil, false, ctx.Err()
+	}
+	fixture.loop.recaller.search = func(plugin.EventQuery) ([]plugin.Event, error) { return nil, nil }
+
+	prompt, result := fixture.completeTurn(replyEvent("a reply."))
+
+	if result.Kind != eventTurn || !strings.Contains(prompt, unknownStateNote) {
+		t.Fatalf("result = %+v, prompt:\n%s", result, prompt)
+	}
+	if len(deadlines) != 2 || !deadlines[0].Equal(deadlines[1]) {
+		t.Fatalf("deadlines = %v", deadlines)
+	}
+}
+
+func TestAFreshTurnLeavesOutWhatArrivesAfterItTookItsWork(t *testing.T) {
+	fixture := newHarness(t, 30)
+	woke := replyEvent("storefront-1: Done.")
+	woke.RowKey = "claude/abc"
+	history := func(summary string, at time.Time) plugin.Event {
+		return plugin.Event{Board: agentsessions.BoardName, RowKey: woke.RowKey, Kind: agentsessions.EventSessionReply, Summary: summary, Time: at}
+	}
+	saved := history("storefront-1: saved before.", fixture.start)
+	later := history("storefront-1: written afterwards.", fixture.start.Add(time.Hour))
+	arriving := history("storefront-1: arrives while the history is read.", fixture.start.Add(time.Second))
+	var arrived sync.Once
+	fixture.loop.recaller.search = func(query plugin.EventQuery) ([]plugin.Event, error) {
+		if !slices.Contains(query.RowKeys, woke.RowKey) || len(query.Kinds) > 0 {
+			return nil, nil
+		}
+		arrived.Do(func() { fixture.loop.receive([]plugin.Event{arriving}) })
+		found := []plugin.Event{saved, later, arriving}
+		return slices.DeleteFunc(found, func(event plugin.Event) bool { return !query.Until.IsZero() && event.Time.After(query.Until) }), nil
+	}
+
+	prompt, _ := fixture.completeTurn(woke)
+
+	if !strings.Contains(prompt, saved.Summary) || strings.Contains(prompt, later.Summary) || strings.Contains(prompt, arriving.Summary) {
+		t.Fatalf("prompt:\n%s", prompt)
 	}
 }

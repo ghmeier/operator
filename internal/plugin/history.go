@@ -8,8 +8,8 @@ import (
 
 type EventQuery struct {
 	Boards, RowKeys, Kinds, Actors []string
-	Mentions                       []string
-	Since                          time.Time
+	ExceptKinds, Mentions          []string
+	Since, Until                   time.Time
 	Limit                          int
 }
 
