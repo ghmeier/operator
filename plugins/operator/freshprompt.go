@@ -220,9 +220,9 @@ func failedTurnParts(past pastTurn, section int, now time.Time) []*promptPart {
 	for _, woke := range past.document.WokenBy {
 		var text strings.Builder
 		if past.followed {
-			fmt.Fprintf(&text, "    it was started by %s %s\n", woke.Kind, historyText(woke.Summary, historyDetailLength))
+			fmt.Fprintf(&text, "    it was given %s %s\n", woke.Kind, historyText(woke.Summary, historyDetailLength))
 		} else {
-			fmt.Fprintf(&text, "    it was started by %s %s\n", woke.Kind, woke.Summary)
+			fmt.Fprintf(&text, "    it was given %s %s\n", woke.Kind, woke.Summary)
 			if detail := strings.TrimSpace(woke.Detail); detail != "" {
 				if runes := []rune(detail); len(runes) > historyLength/2 {
 					detail = string(runes[:historyLength/2]) + restInSearch

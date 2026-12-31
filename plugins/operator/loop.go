@@ -116,36 +116,31 @@ func (loop *turnLoop) receive(events []plugin.Event) bool {
 		loop.queued = withoutLeastNeeded(loop.queued, excess)
 		loop.droppedEvents += excess
 	}
-	startingEvents := countNotRoutine(interesting)
-	loop.receivedEvents += startingEvents
+	startsTurn := slices.ContainsFunc(interesting, isNotRoutine)
+	if startsTurn {
+		loop.receivedEvents += len(interesting)
+	}
 	loop.mutex.Unlock()
-	if startingEvents == 0 {
+	if !startsTurn {
 		return false
 	}
 	loop.signal(loop.wake)
 	return true
 }
 
-func countNotRoutine(events []plugin.Event) int {
-	count := 0
-	for _, event := range events {
-		if !event.Routine {
-			count++
-		}
-	}
-	return count
+func isNotRoutine(event plugin.Event) bool {
+	return !event.Routine
 }
 
 func withoutLeastNeeded(events []plugin.Event, excess int) []plugin.Event {
-	routineToDrop := excess
 	kept := slices.DeleteFunc(events, func(event plugin.Event) bool {
-		if !event.Routine || routineToDrop == 0 {
+		if !event.Routine || excess == 0 {
 			return false
 		}
-		routineToDrop--
+		excess--
 		return true
 	})
-	return slices.Clone(kept[routineToDrop:])
+	return slices.Clone(kept[excess:])
 }
 
 func (loop *turnLoop) sendMessage(text string) {
@@ -210,7 +205,7 @@ func (loop *turnLoop) hasWork() bool {
 }
 
 func (loop *turnLoop) readyToWorkLocked() bool {
-	return !loop.paused && (countNotRoutine(loop.queued) > 0 || len(loop.messages) > 0)
+	return !loop.paused && (slices.ContainsFunc(loop.queued, isNotRoutine) || len(loop.messages) > 0)
 }
 
 func (loop *turnLoop) pauseState() (paused bool, since time.Time) {
