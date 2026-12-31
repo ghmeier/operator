@@ -68,14 +68,16 @@ type todo struct {
 var errTodoNotOpen = errors.New("not an open to-do")
 
 type todoDocument struct {
-	Todos []todo `json:"todos"`
+	Todos      []todo `json:"todos"`
+	LastNumber int    `json:"last_number"`
 }
 
 type todoBook struct {
-	path  string
-	now   func() time.Time
-	mutex sync.Mutex
-	todos []todo
+	path       string
+	now        func() time.Time
+	mutex      sync.Mutex
+	todos      []todo
+	lastNumber int
 }
 
 func openTodoBook(path string, now func() time.Time) (*todoBook, error) {
@@ -92,6 +94,7 @@ func openTodoBook(path string, now func() time.Time) (*todoBook, error) {
 		return nil, fmt.Errorf("[%s] to-dos in %s are not valid JSON: %w", pluginName, path, err)
 	}
 	book.todos = document.Todos
+	book.lastNumber = max(document.LastNumber, highestNumber(document.Todos))
 	return book, nil
 }
 
@@ -119,9 +122,10 @@ func (book *todoBook) add(fill func(added *todo)) (todo, error) {
 	book.mutex.Lock()
 	defer book.mutex.Unlock()
 	now := book.now()
-	added := todo{ID: book.nextID(), RaisedAt: now, UpdatedAt: now}
+	number := book.lastNumber + 1
+	added := todo{ID: "t" + strconv.Itoa(number), RaisedAt: now, UpdatedAt: now}
 	fill(&added)
-	return added, book.save(append([]todo{added}, book.todos...))
+	return added, book.save(append([]todo{added}, book.todos...), number)
 }
 
 func (book *todoBook) update(id string, change func(open *todo)) (todo, error) {
@@ -134,7 +138,7 @@ func (book *todoBook) update(id string, change func(open *todo)) (todo, error) {
 	updated := slices.Clone(book.todos)
 	change(&updated[index])
 	updated[index].UpdatedAt = book.now()
-	return updated[index], book.save(updated)
+	return updated[index], book.save(updated, book.lastNumber)
 }
 
 func (book *todoBook) remove(id string) (todo, error) {
@@ -145,28 +149,28 @@ func (book *todoBook) remove(id string) (todo, error) {
 		return todo{}, errTodoNotOpen
 	}
 	removed := book.todos[index]
-	return removed, book.save(slices.Delete(slices.Clone(book.todos), index, index+1))
+	return removed, book.save(slices.Delete(slices.Clone(book.todos), index, index+1), book.lastNumber)
 }
 
 func (book *todoBook) indexOf(id string) int {
 	return slices.IndexFunc(book.todos, func(open todo) bool { return open.ID == id })
 }
 
-func (book *todoBook) nextID() string {
+func highestNumber(todos []todo) int {
 	highest := 0
-	for _, open := range book.todos {
+	for _, open := range todos {
 		if number, err := strconv.Atoi(strings.TrimPrefix(open.ID, "t")); err == nil {
 			highest = max(highest, number)
 		}
 	}
-	return "t" + strconv.Itoa(highest+1)
+	return highest
 }
 
-func (book *todoBook) save(updated []todo) error {
-	if err := plugin.WriteStateFile(book.path, todoDocument{Todos: updated}); err != nil {
+func (book *todoBook) save(updated []todo, lastNumber int) error {
+	if err := plugin.WriteStateFile(book.path, todoDocument{Todos: updated, LastNumber: lastNumber}); err != nil {
 		return fmt.Errorf("to-dos could not be saved to %s: %w", book.path, err)
 	}
-	book.todos = updated
+	book.todos, book.lastNumber = updated, lastNumber
 	return nil
 }
 

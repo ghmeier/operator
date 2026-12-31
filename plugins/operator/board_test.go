@@ -523,6 +523,24 @@ func TestTodosAreLoadedByANewOperatorThatSharesTheStateDirectory(t *testing.T) {
 	second.waitFor(todoMark)
 }
 
+func TestTheIdOfAResolvedTodoIsNotGivenAgainAfterARestart(t *testing.T) {
+	stateHome := t.TempDir()
+	var resolved string
+	t.Run("earlier run", func(t *testing.T) {
+		first := startOperatorSavingTodosIn(t, stateHome, "", nil)
+		text, _ := first.addTodo("Run the backfill", "After the deploy.")
+		resolved = addedTodoID(t, text)
+		first.resolveTodo(resolved, "The backfill ran.")
+	})
+
+	second := startOperatorSavingTodosIn(t, stateHome, "", nil)
+	text, failed := second.addTodo("Turn off the feature flag", "After the release.")
+
+	if added := addedTodoID(t, text); failed || added == resolved {
+		t.Fatalf("added = %q, resolved = %q, failed = %v", added, resolved, failed)
+	}
+}
+
 func TestMarkingATodoDoneRemovesItAndPublishesAnEventWithItsTitleThatWakesTheOperator(t *testing.T) {
 	live := startOperator(t, "")
 	detail := "Watch the deploy."
