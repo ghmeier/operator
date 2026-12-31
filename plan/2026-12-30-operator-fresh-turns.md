@@ -78,8 +78,11 @@ turns, the state and history of what this turn is about, and last the events or 
 - Sessions of this turn: those in its events and those working on its pull requests, each with its last 8 events.
 - Messages to sessions, sessions started, and the user's messages do not count towards the 15 or the 8: the newest 10
   of them are always listed. Each says who sent it. Whenever a limit is reached, the prompt says that older events exist.
-- A past request and its answer are kept or dropped together. A failed turn lists its events in full.
-- A user message that no turn finished, because opr quit, is listed as unfinished.
+- A past request and its answer are kept or dropped together. The conversation lists finished turns only.
+- A user message is unfinished until a finished turn has it. It is carried into the next turn after a failure or after opr
+  quit, with a warning that part of it may already be done, and with the state and history of what it names.
+- A failed turn lists the actions it took before it failed. Its events are listed in full until a finished turn follows.
+  Failed turns share their own limit of 40,000 characters.
 - Reading rows gives up after 10 seconds, and the prompt then says that the state is unknown.
 - No event is listed twice. Long details are shortened, and history as a whole is limited to 40,000 characters, dropping
   the oldest first. The prompt says when something was left out and that `search_events` has it.
