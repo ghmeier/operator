@@ -81,7 +81,7 @@ Comments added to a pending review are lost if you quit before submitting it wit
 | 💥 / ⏫ | Conflicts with / behind the base branch |
 | 🟢 / 🔴 / 🟡 | CI passing / failing / running |
 | 🤖 | An agent session is working on it; ⚡ busy, ❗ waiting for you, ⛔ at its usage limit |
-| ☐ | The operator agent raised a to-do about it |
+| ☐ | The operator agent raised a to-do for you about it |
 
 ## Plugins
 
@@ -128,6 +128,8 @@ are requested, it messages the session working on that pull request. It turns on
 requests once CI passes and comments are answered, and raises a to-do when it needs you. Any connected session can write to
 it and get an answer, whether or not it is linked to a pull request, plan, or request. A session that stops to wait for
 you becomes a to-do.
+It also keeps to-dos for itself, such as a hold you gave it, and for sessions it waits on; the Assignee column names
+whose each one is, and the ☐ mark is only for yours.
 
 In its tab, press `enter` to chat with it, `p` on the to-dos to pause it, and `x` to mark a to-do done.
 `[operator] tiers` sets which pull requests it acts on.

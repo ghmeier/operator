@@ -108,6 +108,13 @@ func (*operatorPlugin) Setup(host *plugin.Host) error {
 		}))
 	}
 	if host.Enabled(agentsessions.BoardName) {
+		loop.liveSessions = func() []string {
+			var ids []string
+			for _, row := range host.Rows(agentsessions.BoardName) {
+				ids = append(ids, row.(agentsessions.Row).Session.ID)
+			}
+			return ids
+		}
 		host.AddAction(agentsessions.BoardName, messageAction(loop, func(row plugin.Row) string {
 			return row.(agentsessions.Row).MessagePrefill()
 		}))

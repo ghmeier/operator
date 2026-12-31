@@ -2,6 +2,7 @@ package operator
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/ghmeier/operator/internal/plugin"
@@ -40,10 +41,36 @@ func (board *operatorBoard) load() ([]plugin.Row, error) {
 	if paused, since := board.loop.pauseState(); paused {
 		rows = append(rows, pausedRow{since: since})
 	}
-	for _, open := range board.todos.all() {
+	todos := board.todos.all()
+	slices.SortStableFunc(todos, userTodosFirst)
+	for _, open := range todos {
 		rows = append(rows, todoRow{open})
 	}
 	return rows, nil
+}
+
+func userTodosFirst(first, second todo) int {
+	switch {
+	case first.Assignee.isUser() == second.Assignee.isUser():
+		return 0
+	case first.Assignee.isUser():
+		return -1
+	}
+	return 1
+}
+
+func assigneeCell(row plugin.Row, _ any) []ui.Segment {
+	open, isTodo := row.(todoRow)
+	if !isTodo {
+		return nil
+	}
+	switch open.Assignee.Kind {
+	case assignedToOperator:
+		return ui.PlainSegments(assignedToOperator)
+	case assignedToSession:
+		return ui.PlainSegments(open.Assignee.SessionName)
+	}
+	return ui.PlainSegments("you")
 }
 
 func section(row plugin.Row) int {
@@ -79,6 +106,7 @@ func (board *operatorBoard) todosSpec() plugin.Board {
 			{Header: "Time", Cell: func(row plugin.Row, _ any) []ui.Segment {
 				return ui.PlainSegments(eventTime(timeOf(row), time.Now()))
 			}},
+			{Header: "Assignee", MaxWidth: 24, Cell: assigneeCell},
 			{Header: "Pull request", MaxWidth: 40, Cell: func(row plugin.Row, _ any) []ui.Segment {
 				if row, isTodo := row.(todoRow); isTodo {
 					return ui.PlainSegments(row.Label)
@@ -138,7 +166,11 @@ func (board *operatorBoard) markDone(selection plugin.Selection) plugin.Effect {
 	if err != nil {
 		return plugin.Effect{Notice: err.Error()}
 	}
-	board.publish(todoEvent(done, eventTodoDone, done.Title))
+	summary := done.Title
+	if !done.Assignee.isUser() {
+		summary = "removed by the user, not reported as done: " + summary
+	}
+	board.publish(todoEvent(done, eventTodoDone, summary))
 	return plugin.Effect{Notice: "To-do done", Refresh: true}
 }
 
