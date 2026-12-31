@@ -155,3 +155,35 @@ func TestAQuestionShowsCharactersThatWouldHideText(t *testing.T) {
 		t.Fatalf("screen = %q", screenLines(fixture.Model))
 	}
 }
+
+func TestAnAnswerIsRecordedWithItsQuestionOnceItIsDelivered(t *testing.T) {
+	fixture := newBoardFixture()
+	fixture.noPullRequests = true
+	session := fixture.workingOn("storefront-1", fixture.signIn)
+	session.Status = StatusBlocked
+	attempted := false
+	exchange := &fakeExchange{questions: map[string][]Question{session.ID: {permission}}}
+	exchange.fails = func() { attempted = true }
+	useExchange(t, exchange)
+	listener := &eventListener{}
+	observed := plugintest.Observe(fixture.host(t, &fakeProvider{sessions: []Session{session}}, listener.plugin()).Model())
+	program := plugintest.RunProgram(t, observed)
+	program.Send(tea.WindowSizeMsg{Width: 200, Height: 30})
+	observed.WaitForScreen(t, session.Name)
+	program.Send(plugintest.KeyMessage("a"))
+	observed.WaitForScreen(t, permission.Text)
+	answer := "Not yet.\nRun the tests first."
+	editorWrites(t, answer)
+	program.Send(plugintest.KeyMessage("t"))
+	observed.WaitForScreen(t, "Not answered")
+
+	program.Send(plugintest.KeyMessage("t"))
+
+	eventually(t, "the event", func() bool { return len(listener.received()) > 0 })
+	events := listener.received()
+	event := events[0]
+	if !attempted || len(events) != 1 || event.Kind != EventSessionMessage || event.RowKey != "fake/"+session.ID || event.Actor != actorPerson ||
+		event.Summary != "to "+session.Name+": Not yet." || event.Detail != permission.Text+"\n\n"+answer {
+		t.Fatalf("events = %+v", events)
+	}
+}

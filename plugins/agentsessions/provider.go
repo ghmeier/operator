@@ -328,15 +328,19 @@ func (combined combinedProvider) Send(session Session, message string) error {
 	if err := combined.deliver(session, message); err != nil {
 		return err
 	}
+	combined.recordMessage(session, message, message)
+	return nil
+}
+
+func (combined combinedProvider) recordMessage(session Session, message, detail string) {
 	rowKey := ""
 	if !isMailbox(session.ID) {
 		rowKey = session.key()
 	}
 	combined.record(plugin.Event{
 		Board: pluginName, RowKey: rowKey, Kind: EventSessionMessage, Actor: actorOf(combined.sentByAgent),
-		Summary: "to " + session.Name + ": " + ui.FirstLineOfText(message), Detail: message,
+		Summary: "to " + session.Name + ": " + ui.FirstLineOfText(message), Detail: detail,
 	})
-	return nil
 }
 
 func (combined combinedProvider) deliver(session Session, message string) error {

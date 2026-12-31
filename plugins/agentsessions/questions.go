@@ -30,7 +30,7 @@ type QuestionOption struct {
 
 const settlingTime = 500 * time.Millisecond
 
-func answerAction(exchange Exchange) plugin.Action {
+func answerAction(provider combinedProvider) plugin.Action {
 	return plugin.Action{
 		Key:   "a",
 		Label: "answer",
@@ -39,7 +39,7 @@ func answerAction(exchange Exchange) plugin.Action {
 			return isSession && row.Session.Status == StatusBlocked && row.Session.Provider != exchangeName
 		},
 		Run: func(selection plugin.Selection) plugin.Effect {
-			return plugin.Effect{Screen: newQuestionScreen(exchange, selection, selection.Row.(Row).Session)}
+			return plugin.Effect{Screen: newQuestionScreen(provider, selection, selection.Row.(Row).Session)}
 		},
 	}
 }
@@ -57,7 +57,7 @@ type questionAnsweredMessage struct {
 
 type questionScreen struct {
 	plugin.ScrollBody
-	exchange  Exchange
+	provider  combinedProvider
 	selection plugin.Selection
 	session   Session
 
@@ -72,16 +72,16 @@ type questionScreen struct {
 	chosen    []int
 }
 
-func newQuestionScreen(exchange Exchange, selection plugin.Selection, session Session) *questionScreen {
+func newQuestionScreen(provider combinedProvider, selection plugin.Selection, session Session) *questionScreen {
 	return &questionScreen{
-		exchange: exchange, selection: selection, session: session, standing: "Loading…",
+		provider: provider, selection: selection, session: session, standing: "Loading…",
 		ScrollBody: plugin.ScrollBody{Width: 120, Height: 30},
 	}
 }
 
 func (screen *questionScreen) Init() tea.Cmd {
 	return func() tea.Msg {
-		questions, err := screen.exchange.Questions(screen.session.ID)
+		questions, err := screen.provider.exchange.Questions(screen.session.ID)
 		return questionsLoadedMessage{screen: screen, questions: questions, err: err}
 	}
 }
@@ -189,7 +189,11 @@ func (screen *questionScreen) sendWritten(question Question, text string) tea.Cm
 func (screen *questionScreen) send(question Question, text string) tea.Cmd {
 	screen.answering, screen.standing = true, "Answering…"
 	return func() tea.Msg {
-		return questionAnsweredMessage{screen: screen, err: screen.exchange.Answer(question, text)}
+		err := screen.provider.exchange.Answer(question, text)
+		if err == nil {
+			screen.provider.recordMessage(screen.session, text, question.Text+"\n\n"+text)
+		}
+		return questionAnsweredMessage{screen: screen, err: err}
 	}
 }
 

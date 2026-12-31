@@ -80,7 +80,7 @@ func (sessions *agentSessionsPlugin) Setup(host *plugin.Host) error {
 	host.AddAction(BoardName, messageAction(provider, sessionTopic, settings.chat))
 	host.AddAction(BoardName, handoffAction(provider, starter, sessionHandoff))
 	if provider.exchange != nil {
-		host.AddAction(BoardName, answerAction(provider.exchange))
+		host.AddAction(BoardName, answerAction(provider))
 	}
 	host.AddAction(BoardName, openAction("s"))
 	if host.Enabled(pullrequests.BoardName) || host.Enabled(agentplans.BoardName) || host.Enabled(requests.BoardName) {
