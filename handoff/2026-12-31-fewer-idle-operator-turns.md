@@ -29,11 +29,13 @@ Nothing is released since 0.15.1. The running opr is a local build of aa73f7c, w
 
 ## Next steps
 
-1. Release #132 to #136 and restart opr. To-do t5 on the Operator board tracks the release.
+1. Do not release yet. The user wants to test #132 to #136 on a local build first, because they change how the operator
+   works. Run `make install` on `main` and restart opr.
 2. After a busy day, compare with the old conversation (1,542 turns from 2026-12-28 to 2026-12-31): about 330,000 tokens
    read per turn, 792 turns without a tool call, 213 started only by routine runs. The `operator_turn` events hold the
    numbers; `search_events` returns them with `include_data`.
 3. Look for repeated or missed messages to sessions.
+4. Release when the user is satisfied with the test. To-do t5 on the Operator board tracks it.
 
 ## Gotchas
 

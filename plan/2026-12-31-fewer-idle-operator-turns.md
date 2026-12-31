@@ -3,7 +3,7 @@ title: Fewer idle operator turns
 status: completed
 tags: [operator]
 last_pr: 136
-next_step: Release, restart opr, and measure a busy day
+next_step: Test on a local build for a busy day, then release
 created: 2026-12-31
 updated: 2026-12-31
 ---
