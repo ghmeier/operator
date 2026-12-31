@@ -5,7 +5,7 @@ tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
 last_pr: 133
-next_step: Refactor pass and review of operator-fresh-turns, then release 132, 133 and it together
+next_step: Fix the review findings on operator-fresh-turns, then release 132, 133 and it together
 ---
 
 # Implementation Plan: Start every operator turn fresh
@@ -76,6 +76,11 @@ turns, the state and history of what this turn is about, and last the events or 
   the board has. At most 10. Each gets the fields `list_pull_requests` reports and its last 15 events: its own, and
   those of the sessions and operator boards that name it. `#79` does not match `#790`.
 - Sessions of this turn: those in its events and those working on its pull requests, each with its last 8 events.
+- Messages to sessions, sessions started, and the user's messages do not count towards the 15 or the 8: the newest 10
+  of them are always listed. Each says who sent it. Whenever a limit is reached, the prompt says that older events exist.
+- A past request and its answer are kept or dropped together. A failed turn lists its events in full.
+- A user message that no turn finished, because opr quit, is listed as unfinished.
+- Reading rows gives up after 10 seconds, and the prompt then says that the state is unknown.
 - No event is listed twice. Long details are shortened, and history as a whole is limited to 40,000 characters, dropping
   the oldest first. The prompt says when something was left out and that `search_events` has it.
 - When the history cannot be read, the turn still runs and the prompt says so.
