@@ -4,8 +4,8 @@ status: active
 tags: [operator]
 created: 2026-12-31
 updated: 2026-12-31
-last_pr:
-next_step: Get the plan approved
+last_pr: 132
+next_step: Build to-do assignees on todo-assignees, stacked on 132
 ---
 
 # Implementation Plan: Start every operator turn fresh
@@ -111,7 +111,7 @@ These run in sequence, because all of them change `plugins/operator`.
 - **Done when:** A message sent from a board and one sent by a tool are both found by `search_events`.
 
 ### PR 2: To-do assignees
-- **Branch:** `todo-assignees` (from `main`, after PR 1)
+- **Branch:** `todo-assignees` (from `record-operator-history`)
 - **Scope:** Everything under "To-dos hold what the operator must remember".
 - **Key files:** `plugins/operator/todos.go`, `plugins/operator/board.go`, `plugins/operator/prompt.go`
 - **Tests:** An assignee survives a restart, and a to-do saved without one belongs to the user. An unknown session
@@ -151,3 +151,8 @@ messages to sessions.
 - **Stale rows.** Board rows can be a refresh behind. Tools that act already check the current state themselves.
 
 ## Review Patterns
+
+- An event kind that only records history must be excluded in `isInteresting`, unless its board is the operator's own.
+- `Reply`'s conversation, model, provider, and usage can be filled when `Wake` returns an error.
+- Fold a new assertion into the existing test of the same behavior; the test judge refused two tests that stood alone.
+- `actor` is `agent` for any caller of the tools, so it does not tell the operator from another agent.
