@@ -533,7 +533,7 @@ provider = "github"
 # provider's default. For external commands set the model in command instead.
 # model = "sonnet"
 # How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
-# leaves it to the provider. Omit effort for Antigravity and external commands. Pi supports up to xhigh.
+# leaves it to the provider. Omit effort for Antigravity and external commands.
 # effort = ""
 # The pull request tiers the operator agent acts on and wakes for; see agent_tiers above for the names.
 # A pull request outside them is only read, and its events do not wake the operator agent. Agents are

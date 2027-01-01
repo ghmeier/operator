@@ -23,7 +23,7 @@ type harness struct {
 }
 
 var harnesses = []harness{
-	{"pi", []string{"pi"}, []string{"pi", "--no-session", "--tools", "mcp__opr__*", "--exclude-tools", "mcp__opr__reply", "-p"}},
+	{"pi", []string{"pi"}, []string{"pi", "--no-session", "--no-extensions", "-e", "builtin:mcp", "--no-skills", "--no-context-files", "--tools", "mcp__opr__*", "--exclude-tools", "mcp__opr__reply", "-p"}},
 	{"antigravity", []string{"agy", "-i"}, []string{"agy", "-p"}},
 }
 
@@ -82,7 +82,7 @@ func newWorker(name string, command []string, settings operator.ProviderSettings
 	if len(command) == 0 || command[0] == "" {
 		return worker{}, errors.New("[operator] external needs command, the program to run for each turn")
 	}
-	if settings.Effort != "" && (name != "pi" || settings.Effort == "max") {
+	if settings.Effort != "" && name != "pi" {
 		return worker{}, fmt.Errorf("[operator] %s does not support effort %q", name, settings.Effort)
 	}
 	args := slices.Clone(command)

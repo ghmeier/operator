@@ -138,7 +138,7 @@ Set `provider = "pi"` or `provider = "antigravity"` under `[operator]` to choose
 These providers run `pi -p` or `agy -p` in a fresh directory for each turn. Configure the `opr` MCP
 server above first. Pi needs built-in MCP support. Use the `events` plugin for history across turns.
 These text responses carry no token counts, tool traces or usage-limit signals for failover.
-Pi selects only `opr` tools and excludes `reply`. Antigravity uses its configured tools and permissions.
+Pi gets only the `opr` tools, without `reply`, and none of your extensions, skills or context files. Antigravity uses its configured tools and permissions.
 
 For another CLI, set `provider = "external"` and `command = ["my-agent", "--print"]` under `[operator]`.
 The command receives instructions, the server URL and the prompt on stdin. It must print the final answer

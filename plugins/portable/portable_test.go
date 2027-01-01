@@ -40,12 +40,29 @@ func TestHarnesses(t *testing.T) {
 			if args[0] != want[0] || args[1] != "--model" || args[2] != "small" || args[n-2] != "-p" || !strings.HasSuffix(args[n-1], prompt) || !strings.Contains(args[n-1], "instructions") || input != "" {
 				t.Fatal(args)
 			}
+			if h.name == "pi" && !strings.Contains(strings.Join(args, " "), "--no-extensions -e builtin:mcp") {
+				t.Fatal("the user's extensions would run in every turn", args)
+			}
 			return []byte("reply\n"), nil
 		}
 		reply, err := w.Wake(t.Context(), prompt)
 		if err != nil || reply.Provider != h.name || reply.Text != "reply" {
 			t.Fatal(reply, err)
 		}
+	}
+}
+
+func TestOnlyPiTakesAnEffort(t *testing.T) {
+	settings := operator.ProviderSettings{Effort: "max", Instructions: func() (string, error) { return "", nil }}
+
+	worker, err := newWorker("pi", []string{"pi", "-p"}, settings)
+	_, antigravityErr := newWorker("antigravity", []string{"agy", "-p"}, settings)
+
+	if err != nil || !slices.Equal(worker.command, []string{"pi", "--thinking", settings.Effort, "-p"}) {
+		t.Fatal(worker.command, err)
+	}
+	if antigravityErr == nil {
+		t.Fatal("accepted an effort for Antigravity")
 	}
 }
 
