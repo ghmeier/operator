@@ -32,7 +32,7 @@ var setupProgram = plugin.SetupProgram{
 	CheckCommand:   []string{"apl", "setup", "--check"},
 	SetupCommand:   []string{"apl", "setup"},
 	UnknownCommand: "unknown command 'setup'",
-	NeedsOneOf:     []string{"claude", "codex"},
+	NeedsOneOf:     []string{"claude", "codex", "pi", "agy"},
 }
 
 type commandDocuments struct {

@@ -303,3 +303,26 @@ func TestTheProviderTablesOfAPluginThatIsOffStayInTheFile(t *testing.T) {
 		})
 	}
 }
+
+func TestPortableHarnessConfiguration(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	const base = `plugins = ["agent_sessions", "operator"]
+[agent_sessions]
+providers = ["pi", "antigravity", "codex", "claude"]
+[mcp]
+address = "127.0.0.1:8317"
+[operator]
+`
+	for _, provider := range []string{`provider = "pi"`, `provider = "antigravity"`, `provider = "external"
+command = ["my-agent", "--print"]`, `provider = ["claude", "pi"]`} {
+		if _, err := buildHostFromText(t, base+provider); err != nil {
+			t.Fatal(provider, err)
+		}
+	}
+	for _, settings := range []string{`provider = "external"`, `provider = "external"
+command = []`, `provider = "external"
+command = [""]`, `provider = "pi"
+command = ["other"]`} {
+		assertRejectedNamingTheFileOnce(t, base+settings, "[operator]", "command")
+	}
+}

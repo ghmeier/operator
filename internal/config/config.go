@@ -486,12 +486,12 @@ provider = "github"
 # [agent_sessions]
 # Where sessions come from, in order: every listed provider's sessions show on the boards, a message
 # goes to the provider of its session, and start_session starts a session with the first one.
-# "claude", "codex", and "external" are supported. The sessions of Claude Code and Codex are listed and messaged
-# through ase (https://github.com/ghmeier/agent-session), so they need it and its plugin. A message to an idle Codex
-# session is read with your next prompt there. Leave it out to use every supported provider whose program is installed. The older single-name key, provider = "claude", still works
+# "claude", "codex", "pi", "antigravity" and "external" are supported. Built-in sessions are listed and messaged
+# through ase (https://github.com/ghmeier/agent-session), so run ase setup. An idle Codex, Pi or Antigravity
+# session reads messages with your next prompt there. Leave it out to use every supported provider whose program is installed. The older single-name key, provider = "claude", still works
 # but cannot be set together with providers.
 # providers = ["claude", "codex"]
-# A third provider, "external", is a program of your own that lists sessions, sends them messages, and
+# The "external" provider is a program of your own that lists sessions, sends them messages, and
 # starts them; docs/connecting-an-agent.md in operator's repository describes what it must do. Setting
 # command adds it to the default providers.
 # command = ["~/bin/agents"]
@@ -519,19 +519,21 @@ provider = "github"
 # you have to decide or do something, it raises a to-do on its own tab, which is saved across restarts.
 # It keeps to-dos there for itself and for sessions it waits on too.
 # [operator]
-# Where the agent comes from: "claude" or "codex"; each uses the login of its own command. A list, such
+# Where the agent comes from: "claude", "codex", "pi", "antigravity" or "external"; each uses the login of its own command. A list, such
 # as ["claude", "codex"], is tried in order: when the provider answering reaches its usage limit, the
 # next one answers the same wake, and the first answers again once its limit resets. Names must be
 # supported and listed once.
 # With "events" in plugins, every turn starts a new conversation, and the agent is given its to-dos, the
-# live sessions, its recent turns, and the history of what the turn is about. Without it, each provider
-# keeps its own conversation from one turn to the next.
+# live sessions, its recent turns, and the history of what the turn is about. Without it, Claude and Codex
+# keep their conversations. Pi, Antigravity and external commands always start fresh.
 # provider = "claude"
+# For external, set command = ["my-agent", "--print"]. It reads a prompt on stdin.
+# Configure the opr MCP server in Pi, Antigravity or your external harness before use.
 # The model that runs each turn, passed to every provider in the list. Leaving it out uses each
-# provider's default: "sonnet" for claude, and whatever codex is set to use for codex.
+# provider's default. For external commands set the model in command instead.
 # model = "sonnet"
 # How hard the model thinks: "low", "medium", "high", "xhigh", or "max". Empty passes no flag, which
-# leaves it to the provider.
+# leaves it to the provider. Omit effort for Antigravity and external commands. Pi supports up to xhigh.
 # effort = ""
 # The pull request tiers the operator agent acts on and wakes for; see agent_tiers above for the names.
 # A pull request outside them is only read, and its events do not wake the operator agent. Agents are

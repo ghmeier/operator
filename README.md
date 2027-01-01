@@ -92,13 +92,22 @@ Switch plugins on with `opr --setup`. Where one needs settings of its own, fill 
 | `pull_requests` | The pull request board. On by default. | `gh` |
 | `requests` | GitHub issues and Shortcut stories. `n` starts an agent session on one. | `gh`, or `short` for Shortcut |
 | `agent_plans` | Plans, research, and handoffs, with their pull requests. | [`apl`](https://github.com/ghmeier/agent-plan) |
-| `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, `a` answers what one waits for, and `H` hands off one at its usage limit. | [`ase`](https://github.com/ghmeier/agent-session), and `claude` or `codex` |
+| `agent_sessions` | Your live agent sessions, and a mark on the work they are on. `c` messages one, `a` answers what one waits for, and `H` hands off one at its usage limit. | [`ase`](https://github.com/ghmeier/agent-session), and a supported harness |
 | `workflows` | CI runs, logs, and merge queues. `x` starts or reruns a workflow. | `gh` |
 | `events` | A searchable history of what changed on the boards. | |
-| `operator` | An agent that follows your pull requests and sessions (see below). | `claude` or `codex`, and `[mcp]` |
+| `operator` | An agent that follows your pull requests and sessions (see below). | A configured harness and `[mcp]` |
 
-`opr` lists and messages Claude Code and Codex sessions through [`ase`](https://github.com/ghmeier/agent-session), including
-those on your other devices. A session shows once the `ase` plugin runs in it.
+`opr` lists and messages Claude Code, Codex, Pi and Antigravity sessions through [`ase`](https://github.com/ghmeier/agent-session), including
+those on your other devices. A session shows once its `ase` hooks run. Use `ase setup` and restart the harness.
+The first provider starts new sessions when you configure `window_command`. For example, to start
+Pi sessions and also see the other three, set this in your config.
+
+```toml
+[agent_sessions]
+providers = ["pi", "antigravity", "claude", "codex"]
+```
+
+Other harnesses can use the [external session provider](docs/connecting-an-agent.md).
 
 ## Tools for agents
 
@@ -109,12 +118,14 @@ those on your other devices. A session shows once the `ase` plugin runs in it.
 address = "127.0.0.1:7341"
 ```
 
-With `agent_sessions` on, `opr --setup` then offers to add it to Claude Code and Codex, whichever you have. To add it by
+With `agent_sessions` on, `opr --setup` then offers to add it to the supported harnesses you have. To add it by
 hand:
 
 ```bash
 claude mcp add --transport http --scope user opr http://127.0.0.1:7341/mcp
 codex mcp add opr --url http://127.0.0.1:7341/mcp
+pi mcp add opr --url http://127.0.0.1:7341/mcp --exposure direct
+agy mcp add --type http opr http://127.0.0.1:7341/mcp
 ```
 
 Agents can change only the pull requests in `[pull_requests] agent_tiers`, by default your own, and start only the
@@ -122,6 +133,17 @@ workflows in `[workflows] agent_workflows`, by default none. They cannot merge o
 can turn on auto-merge.
 
 ## The operator agent
+
+Set `provider = "pi"` or `provider = "antigravity"` under `[operator]` to choose the background agent.
+These providers run `pi -p` or `agy -p` in a fresh directory for each turn. Configure the `opr` MCP
+server above first. Pi needs built-in MCP support. Use the `events` plugin for history across turns.
+These text responses carry no token counts, tool traces or usage-limit signals for failover.
+Pi selects only `opr` tools and excludes `reply`. Antigravity uses its configured tools and permissions.
+
+For another CLI, set `provider = "external"` and `command = ["my-agent", "--print"]` under `[operator]`.
+The command receives instructions, the server URL and the prompt on stdin. It must print the final answer
+on stdout and exit zero on success. Configure its tools and model in the harness or command arguments.
+This command is independent of the session board's `list` and `send` adapter.
 
 The `operator` plugin wakes an agent when something happens on your boards. When CI fails, a conflict appears, or changes
 are requested, it messages the session working on that pull request. It turns on auto-merge for your approved pull

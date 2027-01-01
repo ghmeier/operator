@@ -31,7 +31,7 @@ func (exchange) SetupPrograms() []plugin.SetupProgram {
 		CheckCommand:   []string{program, "setup", "--check"},
 		SetupCommand:   []string{program, "setup"},
 		UnknownCommand: `there is no command "setup"`,
-		NeedsOneOf:     []string{"claude", "codex"},
+		NeedsOneOf:     []string{"claude", "codex", "pi", "agy"},
 	}}
 }
 

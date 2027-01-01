@@ -1,6 +1,7 @@
 package agentsessions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -119,6 +120,14 @@ func defaultProviders(settings ProviderSettings) ([]namedProvider, error) {
 		}
 	}
 	if len(available) > 0 {
+		// Keep existing launch preferences when a new harness is also installed.
+		priority := func(member namedProvider) int {
+			if p, ok := member.provider.(interface{ DefaultOrder() int }); ok {
+				return p.DefaultOrder()
+			}
+			return 0
+		}
+		slices.SortStableFunc(available, func(a, b namedProvider) int { return cmp.Compare(priority(a), priority(b)) })
 		return available, nil
 	}
 	provider, err := newProvider(defaultProviderName, settings)

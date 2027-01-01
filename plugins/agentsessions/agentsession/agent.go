@@ -10,8 +10,8 @@ import (
 type Agent string
 
 var (
-	errNotInstalled = errors.New("ase is not installed, and Claude Code and Codex sessions are listed through it; run opr --setup")
-	errTooOld       = errors.New("ase is too old to list Claude Code and Codex sessions; upgrade it, for example with brew upgrade --cask ghmeier/tap/ase")
+	errNotInstalled = errors.New("ase is not installed, and agent sessions are listed through it; run opr --setup")
+	errTooOld       = errors.New("ase is too old to list agent sessions; upgrade it, for example with brew upgrade --cask ghmeier/tap/ase")
 )
 
 func (agent Agent) Available() bool {
