@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ghmeier/operator/internal/config"
 	"github.com/ghmeier/operator/internal/plugin"
 	"github.com/ghmeier/operator/plugins/pullrequests"
 	"github.com/ghmeier/operator/plugins/requests"
@@ -79,6 +80,7 @@ func checkProviderNames(names []string) error {
 }
 
 type settings struct {
+	command          []string
 	providerNames    []string
 	model            string
 	effort           string
@@ -92,6 +94,7 @@ type settings struct {
 
 func loadSettings(decodeSection func(name string, target any) error, resolvePath func(path string) (string, error)) (settings, error) {
 	var section struct {
+		Command []string `toml:"command"`
 		plugin.Display
 		Provider        providerNames `toml:"provider"`
 		Model           *string       `toml:"model"`
@@ -108,7 +111,12 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 	if err := decodeSection(pluginName, &section); err != nil {
 		return settings{}, err
 	}
+	command, err := config.ResolveCommand(section.Command, resolvePath)
+	if err != nil {
+		return settings{}, fmt.Errorf("[operator] command: %w", err)
+	}
 	loaded := settings{
+		command:         command,
 		providerNames:   section.Provider.names,
 		effort:          section.Effort,
 		maxTurnsPerHour: defaultMaxTurnsPerHour,
@@ -123,6 +131,9 @@ func loadSettings(decodeSection func(name string, target any) error, resolvePath
 		}
 	} else {
 		loaded.providerNames = []string{defaultProviderName}
+	}
+	if section.Command != nil && !slices.Contains(loaded.providerNames, "external") {
+		return settings{}, fmt.Errorf("[operator] command requires the external provider")
 	}
 	if section.Model != nil {
 		loaded.model = *section.Model

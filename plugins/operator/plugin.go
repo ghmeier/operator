@@ -30,7 +30,7 @@ func (*operatorPlugin) Name() string { return pluginName }
 func (*operatorPlugin) Description() plugin.Description {
 	return plugin.Description{
 		Adds:           "an agent that acts on board events, such as failing checks",
-		Needs:          "[mcp] address and claude",
+		Needs:          "[mcp] address and a coding harness",
 		UsesToolServer: true,
 	}
 }
@@ -170,7 +170,8 @@ func buildProviders(host *plugin.Host, loaded settings, startFresh bool) ([]name
 			}
 		}
 		provider, err := newProvider(name, ProviderSettings{
-			Model: loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
+			Command: loaded.command,
+			Model:   loaded.model, Effort: loaded.effort, ToolServerURL: host.ToolServerURL(),
 			Instructions: func() (string, error) { return instructionsFor(loaded, startFresh) },
 			StatePath:    statePath,
 			StartFresh:   startFresh,

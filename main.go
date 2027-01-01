@@ -28,6 +28,7 @@ import (
 	_ "github.com/ghmeier/operator/plugins/operator"
 	_ "github.com/ghmeier/operator/plugins/operator/claude"
 	_ "github.com/ghmeier/operator/plugins/operator/codex"
+	_ "github.com/ghmeier/operator/plugins/portable"
 	_ "github.com/ghmeier/operator/plugins/pullrequests"
 	_ "github.com/ghmeier/operator/plugins/pullrequests/github"
 	_ "github.com/ghmeier/operator/plugins/requests"

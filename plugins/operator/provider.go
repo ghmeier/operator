@@ -48,6 +48,7 @@ func (usage Usage) plus(other Usage) Usage {
 }
 
 type ProviderSettings struct {
+	Command       []string
 	Model         string
 	Effort        string
 	Instructions  func() (string, error)
