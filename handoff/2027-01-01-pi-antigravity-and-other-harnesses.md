@@ -18,6 +18,7 @@ Pi, Antigravity and any other command-line harness can be used with opr, ase and
 - agent-plan #27: `apl setup` installs the skill and hooks for both (`src/lib/portable.ts`), and `--skills-dir` installs only the skill.
 - operator #138: `plugins/portable` holds the session and operator providers for `pi`, `antigravity` and `external`.
 - Tested with Pi 1.12.0 against a fake model and MCP server: setup, listing, queued mail, last reply, session exit, and the operator agent's command.
+- Antigravity: the user tried it after the merge and reported that it works. They did not say which parts they tried.
 
 ## In progress
 
@@ -25,7 +26,6 @@ Nothing.
 
 ## Next steps
 
-- Try a real `agy` session. Its hooks, `agy -p` turns and `agy mcp add` have never run against the real program; the names come from its changelog and search results.
 - Release ase, apl and opr. Pi and Antigravity sessions do not show in opr until ase is released.
 - Find a way to keep the operator agent's Antigravity turns out of ase. They probably register as sessions and are told about the operator's own mailbox. No flag that turns agy's hooks off was found.
 
